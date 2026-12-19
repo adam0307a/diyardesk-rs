@@ -2,7 +2,7 @@
 pkgname=diyardesk
 pkgver=0.6.1
 pkgrel=1
-pkgdesc="DiyarDesk — native Rust OpenGL 3.3 & HTML/CSS/JS adaptive wallpaper that follows desktop icons"
+pkgdesc="DiyarDesk — native Rust + OpenGL 3.3 Core adaptive wallpaper that follows desktop icons"
 arch=('x86_64' 'aarch64')
 url="https://github.com/adam0307a/DiyarDesk"
 license=('GPL-3.0-only')
@@ -16,7 +16,6 @@ depends=(
   'python-gobject'
   'python-cairo'
   'gtk3'
-  'webkit2gtk-4.1'
   'libayatana-appindicator'
   'xdg-utils'
   'libglvnd'
@@ -24,7 +23,8 @@ depends=(
 optdepends=(
   'gtk-layer-shell: Wayland layer-shell wallpaper backend'
   'xdotool: automatic pause on X11'
-  'gst-plugins-good: background audio playback in WebKitGTK themes'
+  'mpv: hardware-accelerated native video wallpapers'
+  'gst-plugins-good: GStreamer video and audio playback'
   'qt6-declarative: native Rust OpenGL 3.3 KDE Plasma 6 wallpaper plugin'
 )
 source=("$pkgname-$pkgver.tar.gz::https://github.com/adam0307a/DiyarDesk/archive/refs/tags/v$pkgver.tar.gz")
@@ -45,7 +45,7 @@ package() {
   local src="$srcdir/DiyarDesk-$pkgver"
 
   install -d "$pkgdir/usr/lib/deskland/linux/deskland_linux" \
-             "$pkgdir/usr/lib/deskland/prototype" \
+             "$pkgdir/usr/lib/deskland/resources" \
              "$pkgdir/usr/bin" \
              "$pkgdir/usr/share/applications" \
              "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
@@ -55,7 +55,7 @@ package() {
              "$pkgdir/usr/share/licenses/$pkgname"
 
   cp -a "$src/linux/deskland_linux/." "$pkgdir/usr/lib/deskland/linux/deskland_linux/"
-  cp -a "$src/prototype/." "$pkgdir/usr/lib/deskland/prototype/"
+  cp -a "$src/resources/." "$pkgdir/usr/lib/deskland/resources/"
   cp -a "$src/linux/plasma-wallpaper/org.deskland.preview" "$pkgdir/usr/share/plasma/wallpapers/"
   cp -a "$src/linux/kde-iconspy/org.deskland.iconspy" "$pkgdir/usr/share/plasma/plasmoids/"
   cp -a "$src/linux/gnome-extension/deskland@deskland.app" "$pkgdir/usr/share/gnome-shell/extensions/"
@@ -89,7 +89,7 @@ package() {
   cat > "$pkgdir/usr/bin/deskland-linux" <<'EOF'
 #!/bin/sh
 export PYTHONPATH="/usr/lib/deskland/linux${PYTHONPATH:+:$PYTHONPATH}"
-export DESKLAND_PROTOTYPE="${DESKLAND_PROTOTYPE:-/usr/lib/deskland/prototype}"
+export DESKLAND_RESOURCES="${DESKLAND_RESOURCES:-/usr/lib/deskland/resources}"
 exec python3 -m deskland_linux "$@"
 EOF
   chmod 755 "$pkgdir/usr/bin/deskland-linux"

@@ -20,8 +20,8 @@
     </p>
     <p>Key features:</p>
     <ul>
-      <li>28 built-in adaptive themes including Liquid Glass, Studio Glass, Meadow, Beach, Aurora, Polar Night, Desert, and Rosebrook</li>
-      <li>Custom theme importer supporting .zip, .deskland, .html, .glsl/.frag shaders, images, and videos</li>
+      <li>40 built-in native Rust + OpenGL 3.3 Core adaptive themes including Liquid Glass, Studio Glass, Meadow, Beach, Aurora, Polar Night, Desert, Rosebrook, and Lily</li>
+      <li>Custom theme importer supporting .zip, .deskland, .glsl/.frag shaders, native Rust OpenGL plugins, images, and hardware-decoded videos</li>
       <li>Supports KDE Plasma 6, GNOME, COSMIC, wlroots Wayland, and X11 with multi-monitor layouts</li>
       <li>Automatic fullscreen, battery, and session-lock pause plus Startup Crash Sentinel (Safe Mode)</li>
       <li>Privacy-safe desktop snapshot and video sharing with synthetic placeholder icons</li>

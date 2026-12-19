@@ -32,10 +32,9 @@ body:
     attributes:
       label: Engine Mode
       options:
-        - Native Rust + OpenGL 3.3 (0 WebView2)
-        - WebView2 (Windows)
-        - WebKitGTK / Plasma WebEngine (Linux)
-        - Android Native GLES 3.0 / WebView
+        - Native Rust + OpenGL 3.3 (Desktop)
+        - Native Rust + OpenGL ES 3.0 (Android)
+        - Hardware Video Player
     validations:
       required: true
 
@@ -75,8 +74,6 @@ body:
       label: Benchmark Output / Observed Metrics
       description: Paste output from `tools/benchmark-windows.ps1` (or Task Manager / system monitor readings).
       placeholder: |
-        Host RAM: ... MB avg WS
-        WebView2: ... MB avg WS (... processes)
         Total RAM: ... MB avg WS (peak ... MB)
         CPU Avg: ...%
     validations:

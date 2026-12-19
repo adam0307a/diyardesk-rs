@@ -11,6 +11,7 @@ use crate::eye_within_words::EyeWithinWordsRenderer;
 use crate::gl::{GLuint, GlFns};
 use crate::glade::GladeRenderer;
 use crate::istanbul::IstanbulRenderer;
+use crate::lily::LilyRenderer;
 use crate::liquidglass::LiquidGlassRenderer;
 use crate::lull_focus::LullFocusRenderer;
 use crate::meadow::MeadowRenderer;
@@ -77,6 +78,7 @@ pub const NATIVE_GL_THEMES: &[&str] = &[
     "ascii-cat-knight",
     "turkish-flag",
     "lull-focus",
+    "lily",
 ];
 
 pub fn is_native_theme_id(theme_id: &str) -> bool {
@@ -229,6 +231,7 @@ define_std_theme!(CosmicEyeAdapter, create_cosmic_eye, CosmicEyeRenderer, "cosmi
 define_std_theme!(AsciiLabAdapter, create_ascii_lab, AsciiLabRenderer, "ascii-lab");
 define_std_theme!(AsciiCatKnightAdapter, create_ascii_cat_knight, AsciiCatKnightRenderer, "ascii-cat-knight");
 define_std_theme!(TurkishFlagAdapter, create_turkish_flag, TurkishFlagRenderer, "turkish-flag");
+define_std_theme!(LilyAdapter, create_lily, LilyRenderer, "lily");
 
 define_text_theme!(StudioGlassAdapter, create_studio_glass, StudioGlassRenderer, "studio-glass");
 define_text_theme!(AiMascotsAdapter, create_ai_mascots, AiMascotsRenderer, "ai-mascots");
@@ -305,6 +308,7 @@ impl ThemeRegistry {
         );
         add("ascii-cat-knight", &[], CAP_STD_ICON, create_ascii_cat_knight);
         add("turkish-flag", &[], CAP_STD_ICON, create_turkish_flag);
+        add("lily", &[], CAP_STD_ICON, create_lily);
 
         add("studio-glass", &[], CAP_TEXT_ICON, create_studio_glass);
         add("ai-mascots", &[], CAP_TEXT_ICON, create_ai_mascots);
@@ -471,8 +475,8 @@ mod tests {
     #[test]
     fn every_native_gl_theme_is_registered_or_impulse() {
         let reg = ThemeRegistry::with_builtins();
-        assert_eq!(reg.descriptor_count(), 34);
-        assert_eq!(NATIVE_GL_THEMES.len(), 39);
+        assert_eq!(reg.descriptor_count(), 35);
+        assert_eq!(NATIVE_GL_THEMES.len(), 40);
 
         let mut seen = HashSet::new();
         for desc in &reg.descriptors {

@@ -1,14 +1,9 @@
 package com.diyardesk.tablet
 
-import android.annotation.SuppressLint
-import android.app.Presentation
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -20,23 +15,14 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import org.json.JSONObject
 import java.io.File
 
 /**
  * Hardware-accelerated Android Tablet Live Wallpaper Service.
  *
- * Primary path: renders all built-in themes natively via Rust + OpenGL ES 3.0 (`libdiyardesk_gl.so`)
- * directly onto [WallpaperService.Engine]'s [SurfaceHolder] using EGL 1.4 with zero WebView overhead.
- *
- * Fallback path: seamlessly renders imported custom HTML/image/video themes (or falls back if
- * native GL initialization fails) inside a Presentation-backed [VirtualDisplay] WebView.
+ * Renders all built-in themes and imported GLSL/image themes natively via Rust + OpenGL ES 3.0
+ * (`libdiyardesk_gl.so`) directly onto [WallpaperService.Engine]'s [SurfaceHolder] using EGL 1.4,
+ * and renders imported video wallpapers via Android's hardware [android.media.MediaPlayer].
  */
 class DiyarWallpaperService : WallpaperService() {
 
@@ -50,37 +36,23 @@ class DiyarWallpaperService : WallpaperService() {
         private val mainHandler = Handler(Looper.getMainLooper())
         private val store by lazy { DiyarAppState.store(this@DiyarWallpaperService) }
         private val importer by lazy { DiyarAppState.importer(this@DiyarWallpaperService) }
-        private val assetLoader by lazy { PrototypeAssets.createAssetLoader(this@DiyarWallpaperService, importer) }
-        private val lowModeJs: String by lazy {
-            try {
-                assets.open("prototype/low-mode.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            } catch (_: Exception) {
-                ""
-            }
-        }
 
         // Active SurfaceHolder state
         private var currentHolder: SurfaceHolder? = null
         private var activeNativeSurface: Surface? = null
 
-        // Native Rust + OpenGL ES 3.0 backend
+        // Native Rust + OpenGL ES 3.0 backend (built-in + custom GLSL/image themes)
         private var nativeRenderer: NativeGlWallpaperRenderer? = null
         private var nativeFailedForTheme: String? = null
         private var nativeRecoveryAttempts: Int = 0
         private var lastNativeParamKeys: Set<String> = emptySet()
 
-        // Zero-WebView hardware MediaPlayer backend for imported video wallpapers
+        // Hardware MediaPlayer backend for imported video wallpapers
         private var nativeVideoPlayer: NativeVideoWallpaperPlayer? = null
         private var activeVideoSurface: Surface? = null
         private var videoFailedForTheme: String? = null
 
-        // WebView fallback backend (custom HTML/image/video themes or devices without native lib)
-        private var virtualDisplay: VirtualDisplay? = null
-        private var presentation: WallpaperPresentation? = null
-        private var webView: WebView? = null
         private var loadedThemeId: String = ""
-        private var pageReady: Boolean = false
-
         private var surfaceW: Int = 1
         private var surfaceH: Int = 1
         private var engineVisible: Boolean = true
@@ -98,11 +70,12 @@ class DiyarWallpaperService : WallpaperService() {
         }
 
         private fun shouldUseNativeGl(themeId: String): Boolean {
+            val customMeta = importer.findCustomTheme(themeId)
             return NativeGlProtocol.shouldUseNativeWallpaper(
                 themeId = themeId,
-                rustOpenGl = store.rustOpenGl,
                 libLoaded = NativeGlBridge.isLibraryLoaded,
-                failedTheme = nativeFailedForTheme
+                failedTheme = nativeFailedForTheme,
+                themeMeta = customMeta
             )
         }
 
@@ -152,21 +125,6 @@ class DiyarWallpaperService : WallpaperService() {
             }
 
             nativeVideoPlayer?.setPaused(paused)
-
-            val wv = webView ?: return
-            if (paused) wv.onPause() else wv.onResume()
-            if (pageReady) {
-                PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                    put("t", "perf")
-                    put("adaptiveFps", true)
-                    put("onBattery", onBattery)
-                    put("reducedMotion", reducedMotion)
-                })
-                PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                    put("t", "pause")
-                    put("v", paused)
-                })
-            }
         }
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
@@ -202,7 +160,6 @@ class DiyarWallpaperService : WallpaperService() {
             store.removeListener(this)
             tearDownNative()
             tearDownVideo()
-            tearDownPresentation()
             currentHolder = null
             super.onDestroy()
         }
@@ -227,7 +184,6 @@ class DiyarWallpaperService : WallpaperService() {
             // Detach EGL / MediaPlayer synchronously BEFORE Android invalidates the underlying ANativeWindow.
             tearDownNative()
             tearDownVideo()
-            tearDownPresentation()
             if (currentHolder === holder) {
                 currentHolder = null
             }
@@ -242,17 +198,7 @@ class DiyarWallpaperService : WallpaperService() {
 
         override fun onTouchEvent(event: MotionEvent) {
             super.onTouchEvent(event)
-            val nr = nativeRenderer
-            if (nr != null) {
-                nr.dispatchTouch(event.actionMasked, event.x, event.y)
-                return
-            }
-            val copy = MotionEvent.obtain(event)
-            mainHandler.post {
-                val wv = webView
-                if (wv != null) wv.dispatchTouchEvent(copy)
-                copy.recycle()
-            }
+            nativeRenderer?.dispatchTouch(event.actionMasked, event.x, event.y)
         }
 
         override fun onSettingsChanged(store: ThemeStore) {
@@ -266,9 +212,7 @@ class DiyarWallpaperService : WallpaperService() {
                     videoFailedForTheme = null
                 }
                 val holder = currentHolder ?: return@post
-                val wantNative = shouldUseNativeGl(active)
-
-                if (wantNative) {
+                if (shouldUseNativeGl(active)) {
                     val nr = nativeRenderer
                     if (nr != null) {
                         pushAllStateToNative(nr)
@@ -291,31 +235,17 @@ class DiyarWallpaperService : WallpaperService() {
                     return@post
                 }
 
-                // WebView path required (custom HTML/image/archive theme or fallback)
-                if (nativeRenderer != null || nativeVideoPlayer != null || webView == null) {
-                    syncRendererBackend(holder, surfaceW, surfaceH)
-                    return@post
-                }
-                val wv = webView ?: return@post
-                if (active != loadedThemeId) {
-                    loadActiveTheme(wv)
-                } else if (pageReady) {
-                    pushAllState(wv)
+                // Unsupported custom theme -> fall back cleanly to default native GL theme
+                if (active != ThemeStore.DEFAULT_THEME) {
+                    Log.w(TAG, "Theme '$active' is not a native OpenGL or video theme; falling back to ${ThemeStore.DEFAULT_THEME}")
+                    store.setActiveTheme(ThemeStore.DEFAULT_THEME)
                 }
             }
         }
 
         override fun onIconsChanged(store: ThemeStore) {
             mainHandler.post {
-                val nr = nativeRenderer
-                if (nr != null) {
-                    nr.postJson(store.buildIconsMessage(surfaceW, surfaceH).toString())
-                    return@post
-                }
-                val wv = webView ?: return@post
-                if (pageReady) {
-                    PrototypeAssets.dispatchMessage(wv, store.buildIconsMessage(surfaceW, surfaceH))
-                }
+                nativeRenderer?.postJson(store.buildIconsMessage(surfaceW, surfaceH).toString())
             }
         }
 
@@ -325,46 +255,41 @@ class DiyarWallpaperService : WallpaperService() {
 
         private fun syncRendererBackend(holder: SurfaceHolder, width: Int, height: Int) {
             val active = store.activeTheme
-            if (shouldUseNativeGl(active)) {
-                val surface = holder.surface
-                if (surface == null || !surface.isValid) return
+            val surface = holder.surface
+            if (surface == null || !surface.isValid) return
 
-                // Reuse the running EGL context if the Surface instance did not change (e.g. resize/rotation).
+            if (shouldUseNativeGl(active)) {
                 val existing = nativeRenderer
                 if (existing != null && activeNativeSurface === surface) {
                     existing.resize(width, height, displayDensity())
                     pushAllStateToNative(existing)
                     return
                 }
-
                 tearDownVideo()
-                tearDownPresentation()
                 tearDownNative()
                 startNativeRenderer(surface, width, height)
-            } else {
-                val videoFile = resolveNativeVideoFile(active)
-                if (videoFile != null) {
-                    val surface = holder.surface
-                    if (surface == null || !surface.isValid) return
-                    val existingVp = nativeVideoPlayer
-                    val speed = store.getParamsCopy(active).optDouble("speed", 1.0).toFloat()
-                    if (existingVp != null && loadedThemeId == active && existingVp.file == videoFile) {
-                        activeVideoSurface = surface
-                        existingVp.updateSurface(surface)
-                        existingVp.setSpeed(speed)
-                        existingVp.setPaused(shouldPause())
-                        return
-                    }
-                    tearDownPresentation()
-                    tearDownNative()
-                    tearDownVideo()
-                    startNativeVideo(active, videoFile, surface, speed)
+                return
+            }
+
+            val videoFile = resolveNativeVideoFile(active)
+            if (videoFile != null) {
+                val existingVp = nativeVideoPlayer
+                val speed = store.getParamsCopy(active).optDouble("speed", 1.0).toFloat()
+                if (existingVp != null && loadedThemeId == active && existingVp.file == videoFile) {
+                    activeVideoSurface = surface
+                    existingVp.updateSurface(surface)
+                    existingVp.setSpeed(speed)
+                    existingVp.setPaused(shouldPause())
                     return
                 }
-                tearDownVideo()
                 tearDownNative()
-                rebuildPresentation(holder, width, height)
+                tearDownVideo()
+                startNativeVideo(active, videoFile, surface, speed)
+                return
             }
+
+            tearDownVideo()
+            tearDownNative()
         }
 
         private fun currentParamKeySet(themeId: String): Set<String> {
@@ -378,7 +303,15 @@ class DiyarWallpaperService : WallpaperService() {
         }
 
         private fun buildNativeStateMessages(includeReset: Boolean): List<String> = buildList {
-            add(NativeGlProtocol.buildThemeMessage(store.activeTheme).toString())
+            val active = store.activeTheme
+            add(NativeGlProtocol.buildThemeMessage(active).toString())
+            val customMeta = importer.findCustomTheme(active)
+            val customDir = importer.resolveCustomThemeDir(active)
+            if (customMeta != null && customDir != null) {
+                NativeGlProtocol.buildCustomGlMessage(customMeta, customDir)?.let {
+                    add(it.toString())
+                }
+            }
             if (includeReset) {
                 add("{\"t\":\"reset\"}")
             }
@@ -435,12 +368,9 @@ class DiyarWallpaperService : WallpaperService() {
                             startNativeRenderer(holderSurface, surfaceW, surfaceH)
                             return@post
                         }
-                        Log.e(TAG, "Native GL ES 3.0 failed for '$startingTheme': $reason; falling back to WebView")
+                        Log.e(TAG, "Native GL ES 3.0 failed for '$startingTheme': $reason")
                         nativeFailedForTheme = startingTheme
                         tearDownNative()
-                        if (holder != null && holderSurface?.isValid == true) {
-                            rebuildPresentation(holder, surfaceW, surfaceH)
-                        }
                     }
                 }
             )
@@ -460,13 +390,9 @@ class DiyarWallpaperService : WallpaperService() {
                 onError = { reason ->
                     mainHandler.post {
                         if (nativeVideoPlayer !== player) return@post
-                        Log.e(TAG, "Hardware MediaPlayer failed for '$themeId': $reason; falling back to WebView")
+                        Log.e(TAG, "Hardware MediaPlayer failed for '$themeId': $reason")
                         videoFailedForTheme = themeId
                         tearDownVideo()
-                        val holder = currentHolder
-                        if (holder != null && holder.surface?.isValid == true) {
-                            rebuildPresentation(holder, surfaceW, surfaceH)
-                        }
                     }
                 }
             )
@@ -487,157 +413,5 @@ class DiyarWallpaperService : WallpaperService() {
             lastNativeParamKeys = emptySet()
             nr?.destroySync()
         }
-
-        private fun rebuildPresentation(holder: SurfaceHolder, width: Int, height: Int) {
-            tearDownPresentation()
-            val surface = holder.surface ?: return
-            if (!surface.isValid) return
-
-            val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-            val dpi = resources.displayMetrics.densityDpi
-            val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-            val vd = dm.createVirtualDisplay("DiyarDeskWallpaper", width, height, dpi, surface, flags)
-            virtualDisplay = vd
-
-            val pres = WallpaperPresentation(this@DiyarWallpaperService, vd.display)
-            presentation = pres
-            val wv = createWallpaperWebView(pres.context)
-            webView = wv
-            pres.setContentView(wv)
-            pres.show()
-            loadActiveTheme(wv)
-        }
-
-        @SuppressLint("SetJavaScriptEnabled")
-        private fun createWallpaperWebView(ctx: Context): WebView {
-            return WebView(ctx).apply {
-                setBackgroundColor(Color.parseColor("#0E1714"))
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    mediaPlaybackRequiresUserGesture = false
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    cacheMode = WebSettings.LOAD_DEFAULT
-                }
-                PrototypeAssets.installBridge(this)
-                addJavascriptInterface(object {
-                    @JavascriptInterface
-                    fun post(raw: String) {
-                        if (raw == "ready" || raw.contains("\"ready\"")) {
-                            mainHandler.post {
-                                pageReady = true
-                                webView?.let { pushAllState(it) }
-                            }
-                        }
-                    }
-                }, "DiyarNative")
-                webChromeClient = PrototypeAssets.createSilentWebChromeClient()
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): WebResourceResponse? {
-                        if (!PrototypeAssets.isAllowedInWebView(request.url)) {
-                            return PrototypeAssets.blockedResponse()
-                        }
-                        return assetLoader.shouldInterceptRequest(request.url)
-                    }
-
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean {
-                        return !PrototypeAssets.isAllowedInWebView(request.url)
-                    }
-
-                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                        pageReady = false
-                        view.evaluateJavascript(PrototypeAssets.WEBVIEW_BRIDGE_JS, null)
-                        if (lowModeJs.isNotEmpty()) {
-                            view.evaluateJavascript(lowModeJs, null)
-                        }
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        view.evaluateJavascript(
-                            "window.__diyarFlushPending && window.__diyarFlushPending();",
-                            null
-                        )
-                        if (!pageReady) {
-                            pageReady = true
-                            pushAllState(view)
-                        }
-                    }
-                }
-            }
-        }
-
-        private fun loadActiveTheme(wv: WebView) {
-            val active = store.activeTheme
-            loadedThemeId = active
-            pageReady = false
-            val page = PrototypeAssets.resolvePageFromThemes(this@DiyarWallpaperService, importer, active)
-            val query = if (store.lowMode) "wallpaper=1&low=1" else "wallpaper=1"
-            wv.loadUrl(PrototypeAssets.themeUrl(page, query))
-        }
-
-        private fun pushAllState(wv: WebView) {
-            PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                put("t", "lowMode")
-                put("v", store.lowMode)
-            })
-            PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                put("t", "qualityProfile")
-                put("v", store.qualityProfile)
-            })
-            PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                put("t", "perf")
-                put("adaptiveFps", true)
-                put("onBattery", isOnBattery())
-                put("reducedMotion", isReducedMotion())
-            })
-            PrototypeAssets.dispatchMessage(wv, store.buildWallpaperSettingsMessage())
-            PrototypeAssets.dispatchMessage(wv, store.buildIconsMessage(surfaceW, surfaceH))
-            val paused = shouldPause()
-            if (paused) wv.onPause() else wv.onResume()
-            PrototypeAssets.dispatchMessage(wv, JSONObject().apply {
-                put("t", "pause")
-                put("v", paused)
-            })
-        }
-
-        private fun tearDownPresentation() {
-            pageReady = false
-            webView?.let { wv ->
-                try {
-                    wv.stopLoading()
-                    wv.onPause()
-                    wv.removeJavascriptInterface("DiyarNative")
-                    wv.loadUrl("about:blank")
-                    wv.clearHistory()
-                    wv.removeAllViews()
-                } catch (_: Exception) {
-                }
-                wv.destroy()
-            }
-            webView = null
-            presentation?.dismiss()
-            presentation = null
-            virtualDisplay?.let { vd ->
-                try {
-                    vd.surface = null
-                } catch (_: Exception) {
-                }
-                vd.release()
-            }
-            virtualDisplay = null
-        }
     }
-
-    private class WallpaperPresentation(
-        outerContext: Context,
-        display: android.view.Display
-    ) : Presentation(outerContext, display)
 }

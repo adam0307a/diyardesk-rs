@@ -2,7 +2,6 @@ param(
     [int]$DurationSeconds = 15,
     [int]$IntervalMs = 1000,
     [string]$Theme = "",
-    [ValidateSet("", "rust-gl", "webview2")][string]$Mode = "",
     [string]$JsonOut = ""
 )
 
@@ -29,13 +28,6 @@ $hosts = @(Get-Process -Name 'DiyarDesk' -ErrorAction SilentlyContinue)
 if ($hosts.Count -eq 0) {
     Write-Error "DiyarDesk.exe is not currently running. Launch DiyarDesk first and re-run this script."
     exit 1
-}
-
-if ($Mode -ne "" -and $ctlExe) {
-    $flag = if ($Mode -eq 'rust-gl') { 'on' } else { 'off' }
-    Write-Host "Switching engine mode via IPC (--ctl rust-gl $flag)..."
-    & $ctlExe --ctl rust-gl $flag | Out-Null
-    Start-Sleep -Seconds 3
 }
 
 if ($Theme -ne "" -and $ctlExe) {
@@ -72,45 +64,10 @@ foreach ($s in $screens) {
 }
 
 function Get-DiyarDeskTreeSnapshot([int[]]$hostPids) {
-    $cimProcs = @(Get-CimInstance Win32_Process -Filter "Name='DiyarDesk.exe' OR Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue)
-    $ownedWvPids = New-Object 'System.Collections.Generic.HashSet[int]'
-    $hostSet = New-Object 'System.Collections.Generic.HashSet[int]'
-    foreach ($hp in $hostPids) { [void]$hostSet.Add($hp) }
-
-    # First pass: direct children or DiyarDesk UDF paths
-    foreach ($p in $cimProcs) {
-        if ($p.Name -ieq 'msedgewebview2.exe') {
-            $cmd = [string]$p.CommandLine
-            $parentId = [int]$p.ParentProcessId
-            if ($hostSet.Contains($parentId) -or ($cmd -match 'DesklandPreview|DiyarDesk')) {
-                [void]$ownedWvPids.Add([int]$p.ProcessId)
-            }
-        }
-    }
-    # Second pass: grandchildren under DiyarDesk-owned WebView2 root processes
-    $added = $true
-    while ($added) {
-        $added = $false
-        foreach ($p in $cimProcs) {
-            if ($p.Name -ieq 'msedgewebview2.exe') {
-                $pidInt = [int]$p.ProcessId
-                $parentId = [int]$p.ParentProcessId
-                if (-not $ownedWvPids.Contains($pidInt) -and $ownedWvPids.Contains($parentId)) {
-                    [void]$ownedWvPids.Add($pidInt)
-                    $added = $true
-                }
-            }
-        }
-    }
-
     $hostWs = 0.0
     $hostPriv = 0.0
     $hostCpuSec = 0.0
     $hostCount = 0
-    $wvWs = 0.0
-    $wvPriv = 0.0
-    $wvCpuSec = 0.0
-    $wvCount = 0
 
     foreach ($hp in $hostPids) {
         $proc = Get-Process -Id $hp -ErrorAction SilentlyContinue
@@ -121,26 +78,14 @@ function Get-DiyarDeskTreeSnapshot([int[]]$hostPids) {
             try { $hostCpuSec += $proc.TotalProcessorTime.TotalSeconds } catch {}
         }
     }
-    foreach ($wp in $ownedWvPids) {
-        $proc = Get-Process -Id $wp -ErrorAction SilentlyContinue
-        if ($proc) {
-            $wvCount++
-            $wvWs += $proc.WorkingSet64 / 1MB
-            $wvPriv += $proc.PrivateMemorySize64 / 1MB
-            try { $wvCpuSec += $proc.TotalProcessorTime.TotalSeconds } catch {}
-        }
-    }
 
     return @{
         HostCount = $hostCount
         HostWsMb = $hostWs
         HostPrivMb = $hostPriv
-        WebViewCount = $wvCount
-        WebViewWsMb = $wvWs
-        WebViewPrivMb = $wvPriv
-        TotalWsMb = $hostWs + $wvWs
-        TotalPrivMb = $hostPriv + $wvPriv
-        TotalCpuSec = $hostCpuSec + $wvCpuSec
+        TotalWsMb = $hostWs
+        TotalPrivMb = $hostPriv
+        TotalCpuSec = $hostCpuSec
     }
 }
 
@@ -171,11 +116,9 @@ if ($samples.Count -eq 0) {
 }
 
 $avgHostWs = ($samples | ForEach-Object { $_['HostWsMb'] } | Measure-Object -Average).Average
-$avgWvWs = ($samples | ForEach-Object { $_['WebViewWsMb'] } | Measure-Object -Average).Average
 $avgTotalWs = ($samples | ForEach-Object { $_['TotalWsMb'] } | Measure-Object -Average).Average
 $peakTotalWs = ($samples | ForEach-Object { $_['TotalWsMb'] } | Measure-Object -Maximum).Maximum
 $avgTotalPriv = ($samples | ForEach-Object { $_['TotalPrivMb'] } | Measure-Object -Average).Average
-$avgWvCount = [Math]::Round((($samples | ForEach-Object { $_['WebViewCount'] } | Measure-Object -Average).Average), 1)
 
 $cpuPct = 0.0
 if ($samples.Count -ge 2) {
@@ -188,8 +131,7 @@ if ($samples.Count -ge 2) {
     }
 }
 
-$detectedEngine = if ($avgWvCount -gt 0.5) { 'WebView2' } else { 'Rust OpenGL 3.3' }
-$modeLabel = if ($Mode -ne "") { $Mode } else { $detectedEngine }
+$modeLabel = 'Rust OpenGL 3.3'
 $themeLabel = if ($Theme -ne "") { $Theme } else { '(active)' }
 
 Write-Host ""
@@ -199,14 +141,12 @@ Write-Host ("CPU:       {0} ({1} logical cores)" -f ($cpuNames -join ', '), $log
 Write-Host ("GPU:       {0}" -f ($gpuSummaries -join ' | '))
 Write-Host ("Displays:  {0}" -f ($screenList -join ', '))
 Write-Host ("Mode:      {0} | Theme: {1}" -f $modeLabel, $themeLabel)
-Write-Host ("Host RAM:  {0:N1} MB avg WS" -f $avgHostWs)
-Write-Host ("WebView2:  {0:N1} MB avg WS ({1} processes avg)" -f $avgWvWs, $avgWvCount)
 Write-Host ("Total RAM: {0:N1} MB avg WS (peak {1:N1} MB WS | {2:N1} MB avg private)" -f $avgTotalWs, $peakTotalWs, $avgTotalPriv)
 Write-Host ("CPU Avg:   {0:N2}% (normalized across {1} logical cores)" -f $cpuPct, $logicalCores)
 Write-Host ""
 Write-Host "Markdown row:"
-Write-Host ("| {0} | {1} | {2} | {3} | {4:N0} MB ({5:N0} MB host + {6:N0} MB WebView2) | {7:N2}% |" -f `
-    ($gpuSummaries -join ' / '), ($screenList -join ' + '), $modeLabel, $themeLabel, $avgTotalWs, $avgHostWs, $avgWvWs, $cpuPct)
+Write-Host ("| {0} | {1} | {2} | {3} | {4:N0} MB | {5:N2}% |" -f `
+    ($gpuSummaries -join ' / '), ($screenList -join ' + '), $modeLabel, $themeLabel, $avgTotalWs, $cpuPct)
 
 if ($JsonOut -ne "") {
     $report = [ordered]@{
@@ -221,8 +161,6 @@ if ($JsonOut -ne "") {
         durationSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 2)
         samples = $samples.Count
         hostAvgWsMb = [Math]::Round($avgHostWs, 2)
-        webview2AvgWsMb = [Math]::Round($avgWvWs, 2)
-        webview2AvgProcessCount = $avgWvCount
         totalAvgWsMb = [Math]::Round($avgTotalWs, 2)
         totalPeakWsMb = [Math]::Round($peakTotalWs, 2)
         totalAvgPrivateMb = [Math]::Round($avgTotalPriv, 2)

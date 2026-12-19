@@ -125,9 +125,9 @@ def test_settings_display_mode_roundtrip(tmp_path: Path) -> None:
 
 def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
     custom_dir = tmp_path / "custom"
-    src_html = tmp_path / "aurora-custom.html"
-    src_html.write_text("<!doctype html><html><title>LAN Test</title><body>hi</body></html>", encoding="utf-8")
-    imported = import_theme_file(src_html, custom_dir=custom_dir)
+    src_shader = tmp_path / "aurora-custom.frag"
+    src_shader.write_text("#version 330 core\nout vec4 c; void main(){c=vec4(1.0);}\n", encoding="utf-8")
+    imported = import_theme_file(src_shader, custom_dir=custom_dir)
 
     srv = LanPairingServer(
         custom_dir=custom_dir,
@@ -215,7 +215,7 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         with urllib.request.urlopen(dl_req) as resp:
             raw_zip = resp.read()
         with zipfile.ZipFile(io.BytesIO(raw_zip), "r") as zf:
-            assert "index.html" in zf.namelist()
+            assert "main.frag" in zf.namelist()
 
         # 3. Wrong secrets trigger 403 and lock out only the offending IP (410), not other LAN peers
         with srv._lock:

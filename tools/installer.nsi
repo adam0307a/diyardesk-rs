@@ -86,24 +86,6 @@ LangString CloseFailed ${LANG_FRENCH} "Veuillez quitter DiyarDesk puis réessaye
 LangString CloseFailed ${LANG_JAPANESE} "実行中の DiyarDesk を終了してから再試行してください。"
 LangString CloseFailed ${LANG_KOREAN} "실행 중인 DiyarDesk를 종료한 후 다시 시도하세요."
 
-LangString RuntimeFailed ${LANG_ENGLISH} "WebView2 setup did not complete. Connect to the internet, install Microsoft Edge WebView2 Runtime, and retry."
-LangString RuntimeFailed ${LANG_TURKISH} "WebView2 kurulumu tamamlanamadı. İnternete bağlanın, Microsoft Edge WebView2 Runtime'ı yükleyin ve yeniden deneyin."
-LangString RuntimeFailed ${LANG_SIMPCHINESE} "WebView2 安装未完成。请连接网络，安装 Microsoft Edge WebView2 Runtime 后重试。"
-LangString RuntimeFailed ${LANG_TRADCHINESE} "WebView2 安裝未完成。請連接網路，安裝 Microsoft Edge WebView2 Runtime 後再重試。"
-LangString RuntimeFailed ${LANG_GERMAN} "Die WebView2-Installation wurde nicht abgeschlossen. Stellen Sie eine Internetverbindung her, installieren Sie Microsoft Edge WebView2 Runtime und versuchen Sie es erneut."
-LangString RuntimeFailed ${LANG_FRENCH} "L'installation de WebView2 n'a pas pu aboutir. Connectez-vous à Internet, installez Microsoft Edge WebView2 Runtime et réessayez."
-LangString RuntimeFailed ${LANG_JAPANESE} "WebView2 のセットアップが完了しませんでした。インターネットに接続し、Microsoft Edge WebView2 Runtime をインストールして再試行してください。"
-LangString RuntimeFailed ${LANG_KOREAN} "WebView2 설치가 완료되지 않았습니다. 인터넷에 연결하여 Microsoft Edge WebView2 Runtime을 설치한 후 다시 시도하세요."
-
-LangString InstallingRuntime ${LANG_ENGLISH} "Installing Microsoft Edge WebView2 Runtime (internet required)..."
-LangString InstallingRuntime ${LANG_TURKISH} "Microsoft Edge WebView2 Runtime yükleniyor (internet gerekir)..."
-LangString InstallingRuntime ${LANG_SIMPCHINESE} "正在安装 Microsoft Edge WebView2 Runtime（需要联网）..."
-LangString InstallingRuntime ${LANG_TRADCHINESE} "正在安裝 Microsoft Edge WebView2 Runtime（需要網際網路）..."
-LangString InstallingRuntime ${LANG_GERMAN} "Microsoft Edge WebView2 Runtime wird installiert (Internet erforderlich)..."
-LangString InstallingRuntime ${LANG_FRENCH} "Installation de Microsoft Edge WebView2 Runtime (connexion Internet requise)..."
-LangString InstallingRuntime ${LANG_JAPANESE} "Microsoft Edge WebView2 Runtime をインストールしています（インターネット接続が必要）..."
-LangString InstallingRuntime ${LANG_KOREAN} "Microsoft Edge WebView2 Runtime 설치 중(인터넷 필요)..."
-
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "$(NeedX64)"
@@ -120,37 +102,8 @@ Function .onInit
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 
-Function CheckRuntime
-  StrCpy $0 ""
-  SetRegView 32
-  ReadRegStr $0 HKLM "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-  ${If} $0 == ""
-    ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-  ${EndIf}
-  SetRegView 64
-  ${If} $0 == ""
-    ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-  ${EndIf}
-FunctionEnd
-
 Section "$(AppFiles)" SecApp
   SectionIn RO
-  Call CheckRuntime
-  ${If} $0 == ""
-  ${OrIf} $0 == "0.0.0.0"
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
-    File /oname=MicrosoftEdgeWebview2Setup.exe "${BOOTSTRAPPER}"
-    DetailPrint "$(InstallingRuntime)"
-    ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
-    Call CheckRuntime
-    ${If} $0 == ""
-    ${OrIf} $0 == "0.0.0.0"
-      MessageBox MB_ICONSTOP "$(RuntimeFailed)"
-      SetErrorLevel 2
-      Abort
-    ${EndIf}
-  ${EndIf}
   IfFileExists "$INSTDIR\host\bin\DiyarDesk.exe" 0 check_old_exe
   ExecWait '"$INSTDIR\host\bin\DiyarDesk.exe" --exit-installed' $0
   ${If} $0 != 0

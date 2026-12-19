@@ -15,7 +15,8 @@ import java.util.zip.ZipInputStream
 
 /**
  * Custom theme validator, package importer and merged themes.json builder for Android.
- * Mirrors desktop `linux/deskland_linux/importer.py` & Windows `WebCustomHelper`.
+ * Supports native OpenGL GLSL shaders (.glsl/.frag), native image wallpapers (rendered via GLSL),
+ * native hardware video wallpapers (.mp4/.webm/.mkv/.mov), and native .zip/.deskland packages.
  */
 class CustomThemeImporter(private val customThemesRoot: File) {
 
@@ -56,6 +57,17 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         return root.toString()
     }
 
+    fun findCustomTheme(themeId: String): JSONObject? {
+        if (!themeId.startsWith("custom-")) return null
+        return loadCustomThemes().firstOrNull { it.optString("id") == themeId }
+    }
+
+    fun resolveCustomThemeDir(themeId: String): File? {
+        if (!themeId.startsWith("custom-") || themeId.contains('/') || themeId.contains('\\')) return null
+        val dir = resolveCustomAsset(themeId)
+        return if (dir != null && dir.isDirectory) dir else null
+    }
+
     fun importStream(input: InputStream, originalFileName: String): JSONObject {
         val cleanName = originalFileName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "theme.zip" }
         var ext = cleanName.substringAfterLast('.', "").lowercase(Locale.US)
@@ -69,11 +81,6 @@ class CustomThemeImporter(private val customThemesRoot: File) {
                 (head[2] == 0x03.toByte() || head[2] == 0x05.toByte() || head[2] == 0x07.toByte())
             ) {
                 ext = "zip"
-            } else if (n > 0) {
-                val snippet = String(head, 0, n, Charsets.UTF_8).trimStart().lowercase(Locale.US)
-                if (snippet.startsWith("<!doctype html") || snippet.startsWith("<html")) {
-                    ext = "html"
-                }
             }
         }
         val baseTitle = cleanName.substringBeforeLast('.').ifBlank { "Custom Theme" }
@@ -86,11 +93,10 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         try {
             val entry = when (ext) {
                 "zip", "deskland" -> importZipPackage(buffered, destDir, id, baseTitle)
-                "html", "htm" -> importSingleHtml(buffered, destDir, id, baseTitle)
                 "glsl", "frag" -> importSingleShader(buffered, destDir, id, baseTitle)
                 in IMAGE_EXTS -> importImageWallpaper(buffered, cleanName, destDir, id, baseTitle)
                 in VIDEO_EXTS -> importVideoWallpaper(buffered, cleanName, destDir, id, baseTitle)
-                else -> throw IllegalArgumentException("Unsupported format: .$ext (supported: .zip, .deskland, .html, .glsl, .frag, images, videos)")
+                else -> throw IllegalArgumentException("Unsupported format: .$ext (supported: .zip, .deskland, .glsl, .frag, images, videos)")
             }
             val current = loadCustomThemes().toMutableList()
             current.add(entry)
@@ -117,26 +123,15 @@ class CustomThemeImporter(private val customThemesRoot: File) {
 
     fun resolveCustomVideoFile(themeId: String): File? {
         if (!themeId.startsWith("custom-")) return null
-        val entry = loadCustomThemes().firstOrNull { it.optString("id") == themeId }
-        if (entry != null) {
-            val mediaType = entry.optString("mediaType", "")
-            val mediaFile = entry.optString("mediaFile", "")
-            if (mediaType == "video" && mediaFile.isNotBlank()) {
-                val resolved = resolveCustomAsset("$themeId/$mediaFile")
-                if (resolved != null && resolved.isFile) return resolved
-            }
+        val entry = findCustomTheme(themeId) ?: return null
+        val engine = entry.optString("engine", "")
+        val mediaType = entry.optString("mediaType", "")
+        val mediaFile = entry.optString("mediaFile", "").ifBlank {
+            if (engine == "native-video") entry.optString("entry", "") else ""
         }
-        val htmlFile = resolveCustomAsset("$themeId/index.html")
-        val hasVideoWrapper = htmlFile != null && htmlFile.isFile && try {
-            htmlFile.readText(Charsets.UTF_8).contains("<video ")
-        } catch (_: Exception) {
-            false
-        }
-        if (hasVideoWrapper) {
-            for (ext in VIDEO_EXTS) {
-                val candidate = resolveCustomAsset("$themeId/media.$ext")
-                if (candidate != null && candidate.isFile) return candidate
-            }
+        if ((engine == "native-video" || mediaType == "video") && mediaFile.isNotBlank()) {
+            val resolved = resolveCustomAsset("$themeId/$mediaFile")
+            if (resolved != null && resolved.isFile) return resolved
         }
         return null
     }
@@ -151,63 +146,13 @@ class CustomThemeImporter(private val customThemesRoot: File) {
     }
 
     private fun importSingleShader(input: InputStream, destDir: File, id: String, fallbackName: String): JSONObject {
-        val shaderFile = File(destDir, "shader.glsl")
+        val shaderFile = File(destDir, "main.frag")
         copyLimited(input, shaderFile, 2L * 1024L * 1024L)
         val bytes = shaderFile.readBytes()
         if (bytes.isEmpty() || bytes.any { it == 0.toByte() }) {
             throw IllegalArgumentException("Shader file is empty or corrupted")
         }
-        val glsl = String(bytes, Charsets.UTF_8)
         val title = fallbackName.take(60)
-        val encodedGlsl = JSONObject.quote(glsl)
-        val safeTitle = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-        val wrapper = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>$safeTitle</title>
-<style>html,body,canvas{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#090c14;display:block;}</style>
-</head><body><canvas id="gl"></canvas><script>
-(() => {
-  const canvas = document.getElementById('gl');
-  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
-  if (!gl) return;
-  const rawFrag = $encodedGlsl;
-  const hasMainImage = /void\s+mainImage\s*\(/.test(rawFrag);
-  const header = 'precision highp float;\nuniform float u_time;\nuniform vec2 u_resolution;\nuniform vec2 u_mouse;\nuniform float u_speed;\nuniform float u_brightness;\nuniform float u_audio;\nuniform int u_iconCount;\nuniform vec4 u_icons[32];\nuniform vec3 iResolution;\nuniform float iTime;\nuniform vec4 iMouse;\n';
-  const stripped = rawFrag.replace(/^\s*precision\s+\w+\s+float\s*;/gm, '');
-  const fragSrc = header + stripped + (hasMainImage ? '\nvoid main(){ vec4 c=vec4(0.0); mainImage(c, gl_FragCoord.xy); gl_FragColor=vec4(c.rgb*u_brightness, 1.0); }\n' : '');
-  const vertSrc = 'attribute vec2 a_pos; void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }';
-  function compile(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader error'); return s; }
-  const prog = gl.createProgram();
-  try { gl.attachShader(prog, compile(gl.VERTEX_SHADER, vertSrc)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fragSrc)); gl.linkProgram(prog); }
-  catch (err) { document.body.innerHTML = '<pre style="color:#f78;padding:20px;font:13px monospace">' + String(err) + '</pre>'; return; }
-  gl.useProgram(prog);
-  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
-  const locPos = gl.getAttribLocation(prog, 'a_pos'); gl.enableVertexAttribArray(locPos); gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
-  const U = n => gl.getUniformLocation(prog, n);
-  const uTime=U('u_time'), uRes=U('u_resolution'), uMouse=U('u_mouse'), uSpeed=U('u_speed'), uBright=U('u_brightness'), uAudio=U('u_audio'), uIconCount=U('u_iconCount'), uIcons=U('u_icons'), iRes=U('iResolution'), iTime=U('iTime'), iMouse=U('iMouse');
-  const cfg = { speed: 1.0, brightness: 1.0 };
-  let paused = false, mouseX = 0, mouseY = 0, audioRms = 0, icons = new Float32Array(128), iconCount = 0, simTime = 0, lastTs = performance.now();
-  function resize(){ const dpr = Math.min(window.devicePixelRatio || 1, 1.5); canvas.width = Math.max(1, Math.floor(innerWidth * dpr)); canvas.height = Math.max(1, Math.floor(innerHeight * dpr)); gl.viewport(0, 0, canvas.width, canvas.height); }
-  addEventListener('resize', resize); resize();
-  function applyMsg(raw){ let m = raw; if (typeof m === 'string') { try { m = JSON.parse(m); } catch (_) { return; } } if (!m || typeof m !== 'object') return;
-    if (m.t === 'settings' && m.v) { if (typeof m.v.speed === 'number') cfg.speed = m.v.speed; if (typeof m.v.brightness === 'number') cfg.brightness = m.v.brightness; }
-    else if (m.t === 'reset') { cfg.speed = 1.0; cfg.brightness = 1.0; }
-    else if (m.t === 'pause') { paused = !!m.v; }
-    else if (m.t === 'icons' && Array.isArray(m.r)) { iconCount = Math.min(32, m.r.length); for (let i = 0; i < iconCount; i++) { const r = m.r[i] || [0,0,0,0]; icons[i*4]=r[0]||0; icons[i*4+1]=r[1]||0; icons[i*4+2]=r[2]||0; icons[i*4+3]=r[3]||0; } }
-  }
-  addEventListener('message', e => applyMsg(e.data));
-  if (window.chrome && window.chrome.webview) window.chrome.webview.addEventListener('message', e => applyMsg(e.data));
-  function render(ts){ requestAnimationFrame(render); const dt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000)); lastTs = ts; if (paused) return; simTime += dt * cfg.speed;
-    if (uTime) gl.uniform1f(uTime, simTime); if (iTime) gl.uniform1f(iTime, simTime); if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height); if (iRes) gl.uniform3f(iRes, canvas.width, canvas.height, 1.0);
-    if (uMouse) gl.uniform2f(uMouse, mouseX, mouseY); if (iMouse) gl.uniform4f(iMouse, mouseX, mouseY, 0, 0); if (uSpeed) gl.uniform1f(uSpeed, cfg.speed); if (uBright) gl.uniform1f(uBright, cfg.brightness); if (uAudio) gl.uniform1f(uAudio, audioRms);
-    if (uIconCount) gl.uniform1i(uIconCount, iconCount); if (uIcons) gl.uniform4fv(uIcons, icons); gl.drawArrays(gl.TRIANGLES, 0, 6); }
-  window.desklandSnapshot = () => canvas.toDataURL('image/png');
-  requestAnimationFrame(render);
-  if (new URLSearchParams(location.search).get('preview') === '1') parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-  else if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage('ready');
-})();
-</script></body></html>"""
-        File(destDir, "index.html").writeText(wrapper, Charsets.UTF_8)
         val groups = JSONArray().put(
             JSONObject().apply {
                 put("name", "Shader")
@@ -222,12 +167,15 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         return buildEntry(
             id = id,
             name = title,
-            desc = "Imported GLSL WebGL fragment shader",
-            page = "__custom/$id/index.html",
+            desc = "Imported OpenGL GLSL fragment shader",
+            engine = "opengl-glsl",
+            entry = "main.frag",
             adaptive = true,
             groups = groups,
             thumb = "radial-gradient(circle at 28% 35%, rgba(168,95,255,0.52) 0%, transparent 50%), radial-gradient(circle at 75% 68%, rgba(72,210,255,0.42) 0%, transparent 48%), linear-gradient(150deg, #131126 0%, #1d2642 55%, #111829 100%)"
-        )
+        ).apply {
+            put("memoryTier", "light")
+        }
     }
 
     private fun importZipPackage(input: InputStream, destDir: File, id: String, fallbackName: String): JSONObject {
@@ -329,41 +277,73 @@ class CustomThemeImporter(private val customThemesRoot: File) {
             try { JSONObject(it.readText(Charsets.UTF_8)) } catch (_: Exception) { null }
         }
 
-        val requestedEntry = listOf("entry", "page", "main", "file")
+        val requestedEntry = listOf("shader", "fragment", "entry", "main", "file", "video")
             .firstNotNullOfOrNull { k -> manifest?.optString(k)?.trim()?.ifBlank { null } }
             ?: livelyInfo?.optString("FileName")?.trim()?.ifBlank { null }
-        val entryRel = if (requestedEntry != null) {
-            val cleanEntry = requestedEntry.trimStart('/')
+
+        val declaredEngine = manifest?.optString("engine")?.trim()?.lowercase(Locale.US) ?: ""
+        var resolvedEngine: String? = null
+        var resolvedEntry: String? = null
+
+        if (requestedEntry != null) {
+            val cleanEntry = requestedEntry.trimStart('/').replace('\\', '/')
             val entryFile = File(destDir, cleanEntry).canonicalFile
-            if (!entryFile.path.startsWith(destPrefix) || !entryFile.isFile ||
-                entryFile.extension.lowercase(Locale.US) !in setOf("html", "htm")
-            ) {
-                throw IllegalArgumentException("Entry HTML file not found in archive: $cleanEntry")
+            val entryExt = entryFile.extension.lowercase(Locale.US)
+            if (entryFile.path.startsWith(destPrefix) && entryFile.isFile) {
+                when {
+                    entryExt in SHADER_EXTS -> {
+                        resolvedEngine = "opengl-glsl"
+                        resolvedEntry = cleanEntry
+                    }
+                    entryExt in VIDEO_EXTS -> {
+                        resolvedEngine = "native-video"
+                        resolvedEntry = cleanEntry
+                    }
+                }
             }
-            cleanEntry
-        } else {
-            val idx = File(destDir, "index.html")
-            if (idx.isFile) {
-                "index.html"
-            } else {
-                val firstHtml = destDir.walkTopDown()
-                    .filter { it.isFile && (it.extension.equals("html", true) || it.extension.equals("htm", true)) }
+        }
+
+        if (resolvedEntry == null && declaredEngine != "native-video") {
+            val preferred = listOf("main.frag", "shader.frag", "main.glsl", "shader.glsl")
+            val found = preferred.firstOrNull { File(destDir, it).isFile }
+                ?: destDir.walkTopDown()
+                    .filter { it.isFile && it.extension.lowercase(Locale.US) in SHADER_EXTS }
+                    .sortedBy { it.path }
                     .firstOrNull()
-                    ?: throw IllegalArgumentException("Archive contains no HTML entry page")
-                firstHtml.relativeTo(destDir).path.replace(File.separatorChar, '/')
+                    ?.relativeTo(destDir)?.path?.replace(File.separatorChar, '/')
+            if (found != null) {
+                resolvedEngine = "opengl-glsl"
+                resolvedEntry = found
             }
+        }
+
+        if (resolvedEntry == null) {
+            val foundVid = destDir.walkTopDown()
+                .filter { it.isFile && it.extension.lowercase(Locale.US) in VIDEO_EXTS }
+                .sortedBy { it.path }
+                .firstOrNull()
+                ?.relativeTo(destDir)?.path?.replace(File.separatorChar, '/')
+            if (foundVid != null) {
+                resolvedEngine = "native-video"
+                resolvedEntry = foundVid
+            }
+        }
+
+        if (resolvedEngine == null || resolvedEntry == null) {
+            throw IllegalArgumentException(
+                "Archive contains no native GLSL shader (.glsl/.frag) or video file (HTML themes are not supported)"
+            )
         }
 
         val name = (manifest?.optString("name")?.ifBlank { null }
             ?: manifest?.optString("title")?.ifBlank { null }
             ?: livelyInfo?.optString("Title")?.ifBlank { null }
-            ?: extractHtmlTitle(File(destDir, entryRel))
             ?: fallbackName).take(60)
         val desc = manifest?.optString("desc")?.ifBlank { null }
             ?: manifest?.optString("description")?.ifBlank { null }
             ?: livelyInfo?.optString("Desc")?.ifBlank { null }
-            ?: "Imported HTML/Canvas theme"
-        val adaptive = manifest?.optBoolean("adaptive", true) ?: true
+            ?: if (resolvedEngine == "native-video") "Imported native video wallpaper" else "Imported OpenGL GLSL shader theme"
+        val adaptive = manifest?.optBoolean("adaptive", resolvedEngine != "native-video") ?: (resolvedEngine != "native-video")
         val thumbSpec = listOf("thumb", "thumbnail", "preview")
             .firstNotNullOfOrNull { k -> manifest?.optString(k)?.trim()?.ifBlank { null } }
             ?: livelyInfo?.optString("Thumbnail")?.trim()?.ifBlank { null }
@@ -376,15 +356,46 @@ class CustomThemeImporter(private val customThemesRoot: File) {
             else -> JSONArray()
         }
 
-        return buildEntry(
+        val obj = buildEntry(
             id = id,
             name = name,
             desc = desc,
-            page = "__custom/$id/$entryRel",
+            engine = resolvedEngine,
+            entry = resolvedEntry,
             adaptive = adaptive,
             groups = groups,
             thumb = thumbCss
         )
+        if (resolvedEngine == "opengl-glsl") {
+            val rawVert = manifest?.optString("vert")?.trim()?.ifBlank { null }
+                ?: manifest?.optString("vertex")?.trim()?.ifBlank { null }
+            if (rawVert != null) {
+                val cleanVert = rawVert.trimStart('/').replace('\\', '/')
+                val vf = File(destDir, cleanVert).canonicalFile
+                if (vf.path.startsWith(destPrefix) && vf.isFile && vf.extension.lowercase(Locale.US) in setOf("vert", "glsl")) {
+                    obj.put("vert", cleanVert)
+                }
+            }
+            val rawTex = manifest?.optJSONArray("textures")
+            if (rawTex != null && rawTex.length() > 0) {
+                val texArr = JSONArray()
+                for (i in 0 until minOf(4, rawTex.length())) {
+                    val tp = rawTex.optString(i, "").trim().trimStart('/').replace('\\', '/')
+                    if (tp.isEmpty()) continue
+                    val tf = File(destDir, tp).canonicalFile
+                    if (tf.path.startsWith(destPrefix) && tf.isFile && tf.extension.lowercase(Locale.US) in IMAGE_EXTS) {
+                        texArr.put(tp)
+                    }
+                }
+                if (texArr.length() > 0) obj.put("textures", texArr)
+            }
+            obj.put("memoryTier", "light")
+        } else {
+            obj.put("mediaType", "video")
+            obj.put("mediaFile", resolvedEntry)
+            obj.put("memoryTier", "light")
+        }
+        return obj
     }
 
     private fun findArchiveThumb(destDir: File, id: String, manifestThumb: String?): String {
@@ -404,8 +415,8 @@ class CustomThemeImporter(private val customThemesRoot: File) {
             }
         }
         val candidates = listOf(
-            "thumb.webp", "thumb.png", "thumb.jpg", "thumb.svg",
-            "preview.webp", "preview.png", "preview.jpg", "preview.svg"
+            "thumb.webp", "thumb.png", "thumb.jpg",
+            "preview.webp", "preview.png", "preview.jpg"
         )
         for (name in candidates) {
             if (File(destDir, name).isFile) {
@@ -629,20 +640,6 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         return sanitizeGroups(rawGroups)
     }
 
-    private fun importSingleHtml(input: InputStream, destDir: File, id: String, fallbackName: String): JSONObject {
-        val outFile = File(destDir, "index.html")
-        copyLimited(input, outFile, MAX_ARCHIVE_BYTES)
-        val title = extractHtmlTitle(outFile) ?: fallbackName
-        return buildEntry(
-            id = id,
-            name = title,
-            desc = "Imported HTML wallpaper",
-            page = "__custom/$id/index.html",
-            adaptive = true,
-            groups = JSONArray()
-        )
-    }
-
     private fun importImageWallpaper(
         input: InputStream,
         cleanName: String,
@@ -651,9 +648,10 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         fallbackName: String
     ): JSONObject {
         val ext = cleanName.substringAfterLast('.', "png").lowercase(Locale.US)
-        val mediaFile = File(destDir, "media.$ext")
+        val mediaName = "media.$ext"
+        val mediaFile = File(destDir, mediaName)
         copyLimited(input, mediaFile, MAX_ARCHIVE_BYTES)
-        File(destDir, "index.html").writeText(buildImageWrapperHtml("media.$ext", fallbackName), Charsets.UTF_8)
+        File(destDir, "wallpaper.frag").writeText(IMAGE_WALLPAPER_FRAG, Charsets.UTF_8)
         val groups = JSONArray().apply {
             put(JSONObject().apply {
                 put("name", "Image")
@@ -667,12 +665,18 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         return buildEntry(
             id = id,
             name = fallbackName,
-            desc = "Imported image wallpaper",
-            page = "__custom/$id/index.html",
+            desc = "Imported native OpenGL image wallpaper",
+            engine = "opengl-glsl",
+            entry = "wallpaper.frag",
             adaptive = true,
             groups = groups,
-            thumb = "url(__custom/$id/media.$ext) center / cover no-repeat"
-        )
+            thumb = "url(__custom/$id/$mediaName) center / cover no-repeat"
+        ).apply {
+            put("mediaType", "image")
+            put("mediaFile", mediaName)
+            put("textures", JSONArray().put(mediaName))
+            put("memoryTier", "light")
+        }
     }
 
     private fun importVideoWallpaper(
@@ -683,9 +687,9 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         fallbackName: String
     ): JSONObject {
         val ext = cleanName.substringAfterLast('.', "mp4").lowercase(Locale.US)
-        val mediaFile = File(destDir, "media.$ext")
+        val mediaName = "media.$ext"
+        val mediaFile = File(destDir, mediaName)
         copyLimited(input, mediaFile, MAX_ARCHIVE_BYTES)
-        File(destDir, "index.html").writeText(buildVideoWrapperHtml("media.$ext", fallbackName), Charsets.UTF_8)
         val groups = JSONArray().apply {
             put(JSONObject().apply {
                 put("name", "Video")
@@ -699,14 +703,15 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         return buildEntry(
             id = id,
             name = fallbackName,
-            desc = "Imported video wallpaper",
-            page = "__custom/$id/index.html",
-            adaptive = true,
+            desc = "Imported native video wallpaper",
+            engine = "native-video",
+            entry = mediaName,
+            adaptive = false,
             groups = groups,
             thumb = DEFAULT_VIDEO_THUMB
         ).apply {
             put("mediaType", "video")
-            put("mediaFile", "media.$ext")
+            put("mediaFile", mediaName)
             put("memoryTier", "light")
         }
     }
@@ -715,7 +720,8 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         id: String,
         name: String,
         desc: String,
-        page: String,
+        engine: String,
+        entry: String,
         adaptive: Boolean,
         groups: JSONArray,
         thumb: String = DEFAULT_ARCHIVE_THUMB
@@ -723,7 +729,8 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         put("id", id)
         put("name", name)
         put("desc", desc)
-        put("page", page)
+        put("engine", engine)
+        put("entry", entry)
         put("status", "ready")
         put("product", "free")
         put("adaptive", adaptive)
@@ -758,77 +765,8 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         }
     }
 
-    private fun extractHtmlTitle(htmlFile: File): String? {
-        if (!htmlFile.isFile) return null
-        val head = htmlFile.bufferedReader(Charsets.UTF_8).use { r ->
-            val buf = CharArray(4096)
-            val n = r.read(buf)
-            if (n > 0) String(buf, 0, n) else ""
-        }
-        val m = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(head)
-        return m?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.ifBlank { null }
-    }
-
     private fun slugify(s: String): String =
         s.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "theme" }
-
-    private fun escHtml(s: String): String = s
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-
-    private fun buildImageWrapperHtml(src: String, title: String): String = """
-        <!doctype html><html><head><meta charset="utf-8"><title>${escHtml(title)}</title>
-        <style>html,body,canvas{margin:0;width:100%;height:100%;overflow:hidden;background:#0e1714;display:block}</style>
-        </head><body><canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d'),img=new Image();img.src=${JSONObject.quote(src)};
-        let P={brightness:1,motion:0.35,dimIcons:0.15},icons=[],paused=false,t0=performance.now();
-        function fit(){const d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;}
-        addEventListener('resize',fit);fit();
-        function draw(now){
-          if(!paused&&img.complete&&img.naturalWidth){
-            const W=c.width,H=c.height,t=(now-t0)*0.0004*P.motion;
-            const sc=Math.max(W/img.naturalWidth,H/img.naturalHeight)*(1+0.03*P.motion);
-            const dw=img.naturalWidth*sc,dh=img.naturalHeight*sc;
-            const ox=(W-dw)/2+Math.sin(t)*W*0.012*P.motion,oy=(H-dh)/2+Math.cos(t*0.8)*H*0.012*P.motion;
-            x.save();x.filter='brightness('+P.brightness+')';x.drawImage(img,ox,oy,dw,dh);x.restore();
-            if(P.dimIcons>0&&icons.length){
-              x.fillStyle='rgba(0,0,0,'+P.dimIcons+')';
-              for(const r of icons)x.fillRect(r[0],r[1],r[2]-r[0],r[3]-r[1]);
-            }
-          }
-          requestAnimationFrame(draw);
-        }
-        requestAnimationFrame(draw);
-        const h=window.chrome&&window.chrome.webview;
-        if(h){h.addEventListener('message',e=>{const m=JSON.parse(e.data);
-          if(m.t==='settings'&&m.params)Object.assign(P,m.params);
-          else if(m.t==='icons')icons=m.vis&&m.r?m.r:[];
-          else if(m.t==='pause')paused=!!m.v;
-        });h.postMessage('ready');}
-        </script></body></html>
-    """.trimIndent()
-
-    private fun buildVideoWrapperHtml(src: String, title: String): String = """
-        <!doctype html><html><head><meta charset="utf-8"><title>${escHtml(title)}</title>
-        <style>html,body,video{margin:0;width:100%;height:100%;object-fit:cover;overflow:hidden;background:#0e1714;display:block}
-        canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}</style></head>
-        <body><video id="v" src=${JSONObject.quote(src)} autoplay loop muted playsinline></video><canvas id="ov"></canvas><script>
-        const v=document.getElementById('v'),ov=document.getElementById('ov'),ox=ov.getContext('2d');
-        let P={brightness:1,speed:1,dimIcons:0.15},icons=[];
-        function fit(){const d=devicePixelRatio||1;ov.width=innerWidth*d;ov.height=innerHeight*d;drawIcons();}
-        function drawIcons(){ox.clearRect(0,0,ov.width,ov.height);if(P.dimIcons>0&&icons.length){ox.fillStyle='rgba(0,0,0,'+P.dimIcons+')';for(const r of icons)ox.fillRect(r[0],r[1],r[2]-r[0],r[3]-r[1]);}}
-        addEventListener('resize',fit);fit();
-        function apply(){v.style.filter='brightness('+P.brightness+')';v.playbackRate=P.speed||1;drawIcons();}
-        const h=window.chrome&&window.chrome.webview;
-        if(h){h.addEventListener('message',e=>{const m=JSON.parse(e.data);
-          if(m.t==='settings'&&m.params){Object.assign(P,m.params);apply();}
-          else if(m.t==='icons'){icons=m.vis&&m.r?m.r:[];drawIcons();}
-          else if(m.t==='pause'){if(m.v)v.pause();else v.play().catch(()=>{});}
-        });h.postMessage('ready');}
-        </script></body></html>
-    """.trimIndent()
 
     companion object {
         const val MAX_ARCHIVE_BYTES = 150L * 1024L * 1024L
@@ -841,20 +779,84 @@ class CustomThemeImporter(private val customThemesRoot: File) {
         private const val DEFAULT_VIDEO_THUMB =
             "radial-gradient(circle at 32% 38%, rgba(255,170,95,0.45) 0%, transparent 48%), " +
                 "linear-gradient(150deg, #1e2130 0%, #342f48 55%, #1b1d29 100%)"
-        private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp")
+        private val SHADER_EXTS = setOf("glsl", "frag")
+        private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
         private val VIDEO_EXTS = setOf("mp4", "webm", "mkv", "mov")
-        private val SUPPORTED_EXTS = setOf("zip", "deskland", "html", "htm", "glsl", "frag") + IMAGE_EXTS + VIDEO_EXTS
+        private val SUPPORTED_EXTS = setOf("zip", "deskland") + SHADER_EXTS + IMAGE_EXTS + VIDEO_EXTS
         private val ARCHIVE_ALLOWED_EXTS = setOf(
-            "html", "htm", "css", "js", "mjs", "json",
-            "glsl", "vert", "frag", "wgsl", "wasm",
-            "txt", "md", "xml", "csv", "map",
-            "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp", "ico",
+            "json",
+            "glsl", "vert", "frag",
+            "txt", "md", "csv",
+            "png", "jpg", "jpeg", "webp", "gif", "bmp", "ico",
             "mp4", "webm", "mkv", "mov", "ogv",
             "mp3", "wav", "ogg", "opus", "m4a", "aac", "flac",
-            "woff", "woff2", "ttf", "otf", "eot",
+            "ttf", "otf",
             "obj", "mtl", "gltf", "glb", "bin", "hdr", "exr", "ktx", "ktx2", "dds", "ply", "stl", "fbx"
         )
         private val ARCHIVE_ALLOWED_BASENAMES = setOf("license", "notice", "readme", "copying", "authors", "changelog")
+
+        val IMAGE_WALLPAPER_FRAG: String = """
+            #version 330 core
+            in vec2 v_uv;
+            out vec4 fragColor;
+
+            uniform float u_time;
+            uniform vec2 u_res;
+            uniform float u_brightness;
+            uniform float u_motion;
+            uniform float u_dimIcons;
+            uniform int u_adaptive;
+            uniform int u_icon_count;
+            uniform vec4 u_icons[64];
+            uniform sampler2D u_tex0;
+            uniform vec2 u_tex0_size;
+
+            void main() {
+                vec2 res = max(u_res, vec2(1.0));
+                vec2 texSize = max(u_tex0_size, vec2(1.0));
+                float brightness = clamp(u_brightness > 0.001 ? u_brightness : 1.0, 0.25, 1.5);
+                float motion = clamp(u_motion, 0.0, 1.0);
+                float dimIcons = clamp(u_dimIcons, 0.0, 1.0);
+
+                float screenAspect = res.x / res.y;
+                float imgAspect = texSize.x / texSize.y;
+                vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+                if (screenAspect > imgAspect) {
+                    float scale = imgAspect / screenAspect;
+                    uv.y = (uv.y - 0.5) * scale + 0.5;
+                } else {
+                    float scale = screenAspect / imgAspect;
+                    uv.x = (uv.x - 0.5) * scale + 0.5;
+                }
+
+                if (motion > 0.005) {
+                    float s = u_time * 0.35;
+                    float zoom = 1.0 + motion * (0.04 + 0.03 * (0.5 + 0.5 * sin(s)));
+                    vec2 drift = vec2(sin(s * 0.7) * 0.008, cos(s * 0.53) * 0.006) * motion;
+                    uv = (uv - 0.5) / zoom + 0.5 + drift;
+                }
+
+                vec3 col = texture(u_tex0, clamp(uv, 0.0, 1.0)).rgb * brightness;
+
+                if (u_adaptive != 0 && dimIcons > 0.01 && u_icon_count > 0) {
+                    vec2 px = vec2(v_uv.x * res.x, (1.0 - v_uv.y) * res.y);
+                    float halo = 0.0;
+                    int n = min(u_icon_count, 64);
+                    for (int i = 0; i < n; i++) {
+                        vec4 r = u_icons[i];
+                        vec2 center = r.xy + 0.5 * r.zw;
+                        vec2 sz = max(r.zw, vec2(32.0));
+                        float rad = max(sz.x, sz.y) * 0.9;
+                        float d = length(px - center);
+                        float a = smoothstep(rad, rad * 0.15, d);
+                        halo = max(halo, a);
+                    }
+                    col = mix(col, vec3(0.031, 0.047, 0.071), halo * clamp(dimIcons, 0.0, 0.75) * 0.65);
+                }
+
+                fragColor = vec4(col, 1.0);
+            }
+        """.trimIndent()
 
         fun isAllowedArchiveMember(fileName: String): Boolean {
             if (fileName.isBlank()) return false
@@ -908,33 +910,6 @@ class CustomThemeImporter(private val customThemesRoot: File) {
                 }
             }
             return false
-        }
-
-        fun guessMimeType(name: String): String {
-            return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
-                "html", "htm" -> "text/html; charset=utf-8"
-                "js", "mjs" -> "application/javascript; charset=utf-8"
-                "css" -> "text/css; charset=utf-8"
-                "json" -> "application/json; charset=utf-8"
-                "svg" -> "image/svg+xml"
-                "png" -> "image/png"
-                "jpg", "jpeg" -> "image/jpeg"
-                "webp" -> "image/webp"
-                "gif" -> "image/gif"
-                "avif" -> "image/avif"
-                "bmp" -> "image/bmp"
-                "mp3" -> "audio/mpeg"
-                "ogg" -> "audio/ogg"
-                "wav" -> "audio/wav"
-                "mp4" -> "video/mp4"
-                "webm" -> "video/webm"
-                "mov" -> "video/quicktime"
-                "mkv" -> "video/x-matroska"
-                "woff2" -> "font/woff2"
-                "woff" -> "font/woff"
-                "ttf" -> "font/ttf"
-                else -> "application/octet-stream"
-            }
         }
     }
 }

@@ -37,9 +37,8 @@ if [[ -f "$RUST_DIR/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1; then
   fi
 fi
 
-# Bundle shared prototype/ web themes & settings UI
-cp -a "$ROOT/prototype" "$APP_BUNDLE/Contents/Resources/prototype"
-rm -f "$APP_BUNDLE/Contents/Resources/prototype/serve.mjs"
+# Bundle shared resources/ (themes.json, tokens.json, i18n, thumbnails, sprite assets)
+cp -a "$ROOT/resources" "$APP_BUNDLE/Contents/Resources/resources"
 
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -70,7 +69,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad-hoc sign so Gatekeeper local execution & WebKit entitlements work cleanly
+# Ad-hoc sign so Gatekeeper local execution works cleanly
 codesign --force --deep --sign - "$APP_BUNDLE"
 
 DMG_NAME="DiyarDesk-${VER}-macos-${ARCH}.dmg"

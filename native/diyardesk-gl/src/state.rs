@@ -16,6 +16,7 @@ use crate::desert::{DesertParams, DesertState};
 use crate::eye_within_words::{EyeWithinWordsParams, EyeWithinWordsState};
 use crate::glade::{GladeParams, GladeState};
 use crate::istanbul::{IstanbulParams, IstanbulState};
+use crate::lily::{LilyParams, LilyState};
 use crate::liquidglass::{LgParams, LiquidGlassState};
 use crate::lull_focus::{LullFocusParams, LullFocusState};
 use crate::zen_archipelago::{ZenArchipelagoParams, ZenArchipelagoState};
@@ -514,6 +515,7 @@ pub struct AppState {
     pub ascii_cat_knight: AsciiCatKnightState,
     pub turkish_flag: TurkishFlagState,
     pub lull_focus: LullFocusState,
+    pub lily: LilyState,
     /// When true (headless/snapshot/tests), heavy CPU-baked themes block until
     /// their baked layers are ready on the first frame; interactive hosts leave
     /// this false so baking runs asynchronously off the UI/render thread.
@@ -696,6 +698,7 @@ impl AppState {
             ascii_cat_knight: AsciiCatKnightState::default(),
             turkish_flag: TurkishFlagState::default(),
             lull_focus: LullFocusState::default(),
+            lily: LilyState::default(),
             sync_bake: false,
             custom_gl: CustomGlSpec::default(),
             custom_plugin_inbox: VecDeque::new(),
@@ -916,6 +919,10 @@ impl AppState {
 
     pub fn is_lull_focus_theme(&self) -> bool {
         self.theme_id == "lull-focus"
+    }
+
+    pub fn is_lily_theme(&self) -> bool {
+        self.theme_id == "lily"
     }
 
     #[allow(dead_code)]
@@ -1212,6 +1219,13 @@ impl AppState {
                 self.lull_focus.set_icons(&self.effective_icons, true);
             }
             self.lull_focus.on_activated();
+        }
+        if self.is_lily_theme() {
+            self.lily.set_low_mode(self.low_mode);
+            self.lily.resize(self.css_w(), self.css_h(), self.dpi_scale);
+            if !self.effective_icons.is_empty() {
+                self.lily.set_icons(&self.effective_icons, true);
+            }
         }
         self.set_active_field(TextField::None);
         // Always clear cached uiRects signature because host clears uiRectGroups on every LoadPage/switch!
@@ -1634,6 +1648,7 @@ impl AppState {
                     self.ascii_cat_knight.set_low_mode(b);
                     self.turkish_flag.set_low_mode(b);
                     self.lull_focus.set_low_mode(b);
+                    self.lily.set_low_mode(b);
                 }
             }
             "settings" => {
@@ -1753,6 +1768,9 @@ impl AppState {
                 }
                 if self.is_lull_focus_theme() {
                     self.lull_focus.sync_params(LullFocusParams::default());
+                }
+                if self.is_lily_theme() {
+                    self.lily.sync_params(LilyParams::default());
                 }
                 if let Some(obj) = v.get("v").and_then(|x| x.as_object()) {
                     self.apply_params(obj);
@@ -2483,6 +2501,10 @@ impl AppState {
             self.lull_focus
                 .sync_params(LullFocusParams::from_raw_params(&self.raw_params));
         }
+        if self.is_lily_theme() {
+            self.lily
+                .sync_params(LilyParams::from_raw_params(&self.raw_params));
+        }
         self.recompute_layout();
         if self.is_solar_system_theme() {
             self.emit_ui_rects();
@@ -2547,6 +2569,7 @@ impl AppState {
         self.ascii_cat_knight.set_icons(&self.effective_icons, vis);
         self.turkish_flag.set_icons(&self.effective_icons, vis);
         self.lull_focus.set_icons(&self.effective_icons, vis);
+        self.lily.set_icons(&self.effective_icons, vis);
         if self.is_lull_focus_theme() || self.is_solar_system_theme() {
             self.emit_ui_rects();
         }
@@ -2752,6 +2775,10 @@ impl AppState {
             for ev in self.lull_focus.drain_events() {
                 self.outbox.push_back(ev);
             }
+        }
+        if self.is_lily_theme() {
+            self.lily.set_low_mode(self.low_mode);
+            self.lily.step(dt);
         }
     }
 
@@ -2974,6 +3001,7 @@ impl AppState {
             self.ascii_cat_knight.handle_mouse(3, 0.0, 0.0);
             self.turkish_flag.handle_mouse(3, 0.0, 0.0);
             self.lull_focus.handle_mouse(3, 0.0, 0.0, self.media.active);
+            self.lily.handle_mouse(3, 0.0, 0.0);
             return false;
         }
         self.pointer_x = x;
@@ -3155,6 +3183,9 @@ impl AppState {
                 self.emit_ui_rects();
             }
             return handled;
+        }
+        if self.is_lily_theme() {
+            return self.lily.handle_mouse(kind, x, y);
         }
 
         if kind == 0 {

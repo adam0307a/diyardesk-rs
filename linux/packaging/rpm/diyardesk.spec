@@ -5,7 +5,7 @@
 #   rpmbuild -ba --define "_sourcedir $PWD" diyardesk.spec
 #
 # Requires/BuildRequires use Fedora / RHEL / CentOS Stream package names.
-# For openSUSE, map the GTK/WebKit typelib packages accordingly.
+# For openSUSE, map the GTK/OpenGL packages accordingly.
 
 Name:           diyardesk
 Version:        0.6.1
@@ -34,7 +34,7 @@ Requires:       python3 >= 3.10
 Requires:       python3-gobject
 Requires:       python3-cairo
 Requires:       gtk3
-Requires:       webkit2gtk4.1
+Requires:       libglvnd-opengl
 Requires:       libayatana-appindicator-gtk3
 Requires:       xdg-utils
 
@@ -43,10 +43,10 @@ Recommends:     xdotool
 Recommends:     gstreamer1-plugins-good
 
 %description
-DiyarDesk (based on Deskland Preview) renders a WebGL/Canvas scene behind the
-desktop and reshapes it around the real positions of desktop icons. Includes
-adaptive themes, custom theme import, tray controls, session autostart, KDE
-Plasma 6 integration and privacy-safe sharing.
+DiyarDesk renders a native Rust + OpenGL 3.3 Core scene behind the desktop and
+reshapes it around the real positions of desktop icons — with zero WebView or
+browser engine overhead. Includes 40 built-in adaptive themes, native GLSL/Rust/
+video theme import, tray controls, session autostart, and KDE Plasma 6 integration.
 
 Runs entirely locally: no accounts, telemetry, store APIs or update endpoints.
 
@@ -61,7 +61,7 @@ sh linux/gnome-extension/build-mo.sh locale-build
 
 %install
 install -d %{buildroot}%{_prefix}/lib/deskland/linux/deskland_linux \
-           %{buildroot}%{_prefix}/lib/deskland/prototype \
+           %{buildroot}%{_prefix}/lib/deskland/resources \
            %{buildroot}%{_bindir} \
            %{buildroot}%{_datadir}/applications \
            %{buildroot}%{_datadir}/icons/hicolor/scalable/apps \
@@ -70,7 +70,7 @@ install -d %{buildroot}%{_prefix}/lib/deskland/linux/deskland_linux \
            %{buildroot}%{_datadir}/gnome-shell/extensions
 
 cp -a linux/deskland_linux/. %{buildroot}%{_prefix}/lib/deskland/linux/deskland_linux/
-cp -a prototype/. %{buildroot}%{_prefix}/lib/deskland/prototype/
+cp -a resources/. %{buildroot}%{_prefix}/lib/deskland/resources/
 cp -a linux/plasma-wallpaper/org.deskland.preview %{buildroot}%{_datadir}/plasma/wallpapers/
 cp -a linux/kde-iconspy/org.deskland.iconspy %{buildroot}%{_datadir}/plasma/plasmoids/
 cp -a linux/gnome-extension/deskland@deskland.app %{buildroot}%{_datadir}/gnome-shell/extensions/
@@ -92,7 +92,7 @@ find %{buildroot}%{_prefix}/lib/deskland -type d -name __pycache__ -prune -exec 
 cat > %{buildroot}%{_bindir}/deskland-linux <<'EOF'
 #!/bin/sh
 export PYTHONPATH="/usr/lib/deskland/linux${PYTHONPATH:+:$PYTHONPATH}"
-export DESKLAND_PROTOTYPE="${DESKLAND_PROTOTYPE:-/usr/lib/deskland/prototype}"
+export DESKLAND_RESOURCES="${DESKLAND_RESOURCES:-/usr/lib/deskland/resources}"
 exec python3 -m deskland_linux "$@"
 EOF
 chmod 755 %{buildroot}%{_bindir}/deskland-linux
@@ -115,7 +115,7 @@ install -m 755 linux/bin/diyardesk-ctl %{buildroot}%{_bindir}/diyardesk-ctl
 %dir %{_prefix}/lib/deskland
 %dir %{_prefix}/lib/deskland/linux
 %{_prefix}/lib/deskland/linux/deskland_linux
-%{_prefix}/lib/deskland/prototype
+%{_prefix}/lib/deskland/resources
 
 %changelog
 * Mon Nov 23 2026 KairikiFedora <13278297951@sina.cn> - 0.4.0-3

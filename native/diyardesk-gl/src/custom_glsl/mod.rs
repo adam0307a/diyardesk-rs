@@ -98,7 +98,11 @@ pub fn prepare_fragment_source(raw: &str) -> String {
          uniform sampler2D u_tex0;\n\
          uniform sampler2D u_tex1;\n\
          uniform sampler2D u_tex2;\n\
-         uniform sampler2D u_tex3;\n\n",
+         uniform sampler2D u_tex3;\n\
+         uniform vec2 u_tex0_size;\n\
+         uniform vec2 u_tex1_size;\n\
+         uniform vec2 u_tex2_size;\n\
+         uniform vec2 u_tex3_size;\n\n",
     );
     out.push_str(raw);
     out
@@ -144,6 +148,7 @@ pub struct CustomGlslRenderer {
     prog: GLuint,
     fallback_prog: GLuint,
     textures: [GLuint; MAX_CUSTOM_TEXTURES],
+    tex_sizes: [[f32; 2]; MAX_CUSTOM_TEXTURES],
     loaded_rev: u64,
     last_time: f32,
     uniform_cache: HashMap<String, GLint>,
@@ -181,6 +186,7 @@ impl CustomGlslRenderer {
             prog: 0,
             fallback_prog,
             textures,
+            tex_sizes: [[1.0, 1.0]; MAX_CUSTOM_TEXTURES],
             loaded_rev: 0,
             last_time: 0.0,
             uniform_cache: HashMap::new(),
@@ -195,6 +201,7 @@ impl CustomGlslRenderer {
         self.loaded_rev = spec.rev;
         self.uniform_cache.clear();
         self.last_error = None;
+        self.tex_sizes = [[1.0, 1.0]; MAX_CUSTOM_TEXTURES];
         if self.prog != 0 {
             (gl.DeleteProgram)(self.prog);
             self.prog = 0;
@@ -247,6 +254,7 @@ impl CustomGlslRenderer {
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
                     if w > 0 && h > 0 {
+                        self.tex_sizes[slot] = [w as f32, h as f32];
                         (gl.BindTexture)(GL_TEXTURE_2D, self.textures[slot]);
                         (gl.PixelStorei)(GL_UNPACK_ALIGNMENT, 1);
                         (gl.TexImage2D)(
@@ -401,7 +409,7 @@ impl CustomGlslRenderer {
             }
         }
 
-        // Bind texture units 0..3
+        // Bind texture units 0..3 and their dimensions
         for slot in 0..MAX_CUSTOM_TEXTURES {
             (gl.ActiveTexture)(GL_TEXTURE0 + slot as GLenum);
             (gl.BindTexture)(GL_TEXTURE_2D, self.textures[slot]);
@@ -409,6 +417,11 @@ impl CustomGlslRenderer {
             let loc = self.cached_loc(gl, prog, &tname);
             if loc >= 0 {
                 (gl.Uniform1i)(loc, slot as GLint);
+            }
+            let sname = format!("u_tex{slot}_size");
+            let loc_sz = self.cached_loc(gl, prog, &sname);
+            if loc_sz >= 0 {
+                (gl.Uniform2f)(loc_sz, self.tex_sizes[slot][0], self.tex_sizes[slot][1]);
             }
         }
 

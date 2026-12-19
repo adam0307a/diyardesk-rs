@@ -2193,43 +2193,8 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut h: u64 = 0xcbf29ce484222325;
-        let prime: u64 = 0x100000001b3;
-        for &b in rel_path.as_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(prime);
-        }
-        h ^= 0;
-        h = h.wrapping_mul(prime);
-        for &b in bytes {
-            h ^= b as u64;
-            h = h.wrapping_mul(prime);
-        }
-        h ^= 0;
-        h = h.wrapping_mul(prime);
-        format!("{h:016x}")
-    }
-
     #[test]
     fn verify_rust_anything_recorded_pocket_cases() {
-        let recorded_meta: Value =
-            serde_json::from_str(include_str!("recorded-from.json")).expect("recorded-from.json");
-        let html_bytes = include_bytes!("../../../../prototype/pocket.html");
-        let props_bytes = include_bytes!("../../../../prototype/pocket-props.js");
-        assert_eq!(
-            fnv1a_fingerprint("prototype/pocket.html", html_bytes),
-            recorded_meta["sources"]["prototype/pocket.html"]
-                .as_str()
-                .unwrap()
-        );
-        assert_eq!(
-            fnv1a_fingerprint("prototype/pocket-props.js", props_bytes),
-            recorded_meta["sources"]["prototype/pocket-props.js"]
-                .as_str()
-                .unwrap()
-        );
-
         let sample_icons = vec![
             Rect { x: 52.0, y: 44.0, w: 76.0, h: 90.0 },
             Rect { x: 52.0, y: 154.0, w: 76.0, h: 90.0 },

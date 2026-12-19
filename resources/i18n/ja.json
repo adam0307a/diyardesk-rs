@@ -1,0 +1,2530 @@
+{
+  "name": "日本語",
+  "ui": {
+    "adaptive": "アダプティブ",
+    "themes": "テーマ",
+    "collectionTitle": "あなたの風景を見つけよう。",
+    "collectionSubtitle": "アイコンを風景の一部に。",
+    "language": "言語",
+    "langAuto": "システムの既定",
+    "langAutoWith": "システムの既定（{name}）",
+    "autostart": "Windows と同時に起動",
+    "autostartTitle": "サインイン時に DiyarDesk を自動で起動します",
+    "autostartBlocked": "Windows との同時起動がブロックされた可能性があります",
+    "autostartWarnSw": "DiyarDesk が今回自動で起動しませんでした — {sw} がブロックした可能性があります。{sw} を開き、スタートアップマネージャーで DiyarDesk を「許可」に設定してください。",
+    "autostartWarnGeneric": "DiyarDesk が今回自動で起動しませんでした — セキュリティソフトまたは Windows の「スタートアップ アプリ」設定がブロックした可能性があります。セキュリティソフトのスタートアップマネージャー、または Windows の設定 → アプリ → スタートアップ で DiyarDesk をオンにしてください。",
+    "gotIt": "了解",
+    "close": "閉じる",
+    "updateAvailable": "アップデートがあります",
+    "updateVersion": "DiyarDesk {version} の準備ができました。現在のテーマと設定は保持されます。",
+    "updateProgram": "今すぐ更新",
+    "updateRetry": "更新を再試行",
+    "updateWorking": "更新中…",
+    "updateDownloading": "ダウンロードしてインストール中… {progress}",
+    "updateInstalling": "アップデートをインストール中… {progress}",
+    "updateCompletedTitle": "更新が完了しました",
+    "updateCompleted": "アップデートをダウンロードしてインストールしました。DiyarDesk が自動で再起動しない場合は、もう一度起動してください。",
+    "updateDone": "完了",
+    "updateCanceled": "更新はキャンセルされました。後で再試行できます。",
+    "updateLowBattery": "バッテリー駆動では更新を完了できませんでした。電源に接続して再試行してください。",
+    "updateWifiRecommended": "このネットワークでは通信費がかかる可能性があります。ネットワークを切り替えるか、後で再試行してください。",
+    "updateWifiRequired": "このアップデートをダウンロードするには Wi-Fi に接続してください。",
+    "updateStoreRequired": "この更新方法は Microsoft Store 版でのみ利用できます。",
+    "updateFailed": "更新に失敗しました。接続または Microsoft Store を確認して再試行してください。",
+    "updateCheckingTitle": "アップデートを確認中",
+    "updateChecking": "更新サーバーに接続し、新しいバージョンを確認しています…",
+    "updateFailedTitle": "更新が完了しませんでした",
+    "updateCheckFailedTitle": "アップデートを確認できませんでした",
+    "networkTimeout": "接続またはダウンロードがタイムアウトしました。ネットワーク、プロキシ、ファイアウォールを確認して再試行してください。他のサイトが表示できる場合、サーバー側の応答が遅い可能性もあります。",
+    "networkDns": "サーバーアドレスを解決できませんでした。ネットワーク、DNS、プロキシの設定を確認して再試行してください。",
+    "networkTls": "安全な接続を確立できませんでした。システム時刻と、ネットワークやプロキシによる傍受を確認してから再試行してください。",
+    "networkLocal": "ネットワーク接続に失敗したか、中断されました。ネットワーク、プロキシ、ファイアウォールを確認して再試行してください。",
+    "serverUnavailable": "サーバーには到達しましたが、サービスが一時的に利用できません（HTTP 5xx）。後で再試行してください。",
+    "serverRejected": "サーバーがリクエストを拒否しました（HTTP 4xx）。後で再試行するか、続く場合はサポートにお問い合わせください。",
+    "serverInvalid": "サーバーが認識できない応答を返しました。後で再試行するか、続く場合はサポートにお問い合わせください。",
+    "downloadInvalid": "ダウンロードが不完全か、セキュリティ検証に失敗したため、インストールを中止しました。再試行するか、続く場合はサポートにお問い合わせください。",
+    "livePreview": "ライブプレビュー",
+    "previewIcons": "ライブプレビュー · デスクトップの {n} 個のアイコンを使用",
+    "previewNoIcons": "ライブプレビュー · デスクトップアイコンは非表示",
+    "refresh": "再生成",
+    "refreshTitle": "このテーマの新しいシーンを生成します",
+    "shareImage": "画像を共有",
+    "shareImageTitle": "プライバシーを守りながらデスクトップ画像を共有",
+    "shareVideo": "動画を共有",
+    "shareVideoTitle": "プライバシーを守りながらデスクトップのアニメーションを共有",
+    "generating": "生成中…",
+    "preparingRec": "準備中…",
+    "recording": "録画中 {p}%",
+    "savingVideo": "保存中…",
+    "shareFailImage": "画像を作成できませんでした: {msg}",
+    "shareFailVideo": "動画を録画できませんでした: {msg}",
+    "unknownReason": "不明なエラー",
+    "shareReadyImage": "デスクトップ画像の準備ができました",
+    "shareReadyVideo": "デスクトップクリップの準備ができました",
+    "sharePrivacy": "アイコンはサンプルアイコンに、ファイル名はカラーブロックに置き換えられるため、ファイルが表示されることはありません。",
+    "shareCopiedImage": "画像をクリップボードにコピーしました — そのままチャットや投稿に貼り付けられます。",
+    "shareCopiedVideo": "動画ファイルをクリップボードにコピーしました — チャットウィンドウに貼り付けて送信できます。",
+    "savedTo": "{path} に保存しました",
+    "openFolder": "フォルダーで表示",
+    "openImage": "画像を開く",
+    "openVideo": "動画を開く",
+    "saveImage": "画像を保存",
+    "saveVideo": "動画を保存",
+    "ok": "OK",
+    "sharePreviewAlt": "共有画像のプレビュー",
+    "autosave": "変更は自動的に保存され、すぐにデスクトップに適用されます",
+    "saved": "保存しました ✓",
+    "resetAll": "すべてリセット",
+    "resetAllTitle": "このテーマの全設定を既定値に戻します",
+    "helpButtonTitle": "よくある質問とトラブルシューティング",
+    "helpTitle": "ヘルプ",
+    "helpSubtitle": "よくある質問とトラブルシューティング",
+    "helpWallpaperQ": "DiyarDesk がちらついたり再起動を繰り返します。どう直せばよいですか？",
+    "helpWallpaperA": "通常のデスクトップ壁紙が自動で切り替わると、切り替えのたびに DiyarDesk がちらついたり再起動したりすることがあります。切り替わらない固定の背景を使用してください。",
+    "helpWallpaperStep1": "Windows の設定 → 個人用設定 → 背景 を開きます。",
+    "helpWallpaperStep2": "「背景をカスタマイズ」を「画像」または「単色」に設定します。「スライドショー」や「Windows スポットライト」は使用しないでください。",
+    "helpWallpaperStep3": "この設定を変更した後、DiyarDesk を再起動してください。",
+    "badgeOn": "使用中",
+    "badgeReady": "利用可能",
+    "badgeSoon": "近日公開",
+    "ongoingTitle": "さらに追加予定",
+    "ongoingDesc": "新しいシーンや要素が随時追加されます。",
+    "noParams": "このテーマにはまだ設定がありません",
+    "resetOne": "既定値にリセット: {v}",
+    "resetOneAria": "{label} を既定値にリセット",
+    "dblclickReset": "ダブルクリックでリセット（{v}）",
+    "comingSoon": "近日公開:",
+    "audioNone": "ファイル未選択",
+    "audioPick": "オーディオを選択…",
+    "audioPlay": "▶ 再生",
+    "audioPause": "⏸ 一時停止",
+    "importTheme": "テーマをインポート…",
+    "importThemeTitle": "ネイティブテーマ (.zip, .deskland)、GLSLシェーダー (.glsl, .frag)、画像または動画をインポート",
+    "importHelpBtnTitle": "対応インポート形式とガイド",
+    "importHelpTitle": "テーマインポートガイド",
+    "importHelpSubtitle": "「+ テーマをインポート…」をクリックしてローカルファイルを選択します。以下の形式はすべて対応しており、自動的に検証されます:",
+    "importHelpHowTitle": "対応形式と動作",
+    "importHelpZipTitle": "テーマパッケージ（.zip、.deskland）",
+    "importHelpZipDesc": "ネイティブ OpenGL 3.3 GLSL シェーダーパッケージ (manifest.json + main.frag)、動画アーカイブ、承認済み Rust + OpenGL cdylib プラグイン (Cargo.toml + src/lib.rs) に対応。Zip-Slip やシンボリックリンクはブロックされます。",
+    "importHelpImageTitle": "画像壁紙 (.png, .jpg, .jpeg, .webp, .gif, .bmp)",
+    "importHelpImageDesc": "Rust OpenGL 3.3 で直接描画され、緩やかなズーム/パン、明るさ、アイコン背後のハロー (dimIcons) を調整できます。",
+    "importHelpVideoTitle": "動画壁紙（.mp4、.webm、.mkv、.mov）",
+    "importHelpVideoDesc": "明るさ、再生速度、アイコン背景ハロー（dimIcons）のコントロールで、動画をループ再生します。",
+    "importHelpNote": "アーカイブは展開前に整合性が検証されます（1 パッケージあたり最大 150 MB / 2,000 ファイル）。インポートしたテーマはユーザーフォルダーに保存され、プレビューヘッダーの「削除」でいつでも削除できます。",
+    "importHelpManifestTitle": "マニフェストと設定スキーマ（manifest.json / theme.json）",
+    "importHelpManifestMetaTitle": "メタデータとサムネイル",
+    "importHelpManifestMetaDesc": "name/title、desc/description、engine (opengl-glsl / opengl-rust / native-video)、entry/shader、adaptive、thumb/thumbnail/preview をサポートします。",
+    "importHelpManifestParamsTitle": "パラメータ（groups または settings）",
+    "importHelpManifestParamsDesc": "DiyarDesk ネイティブの groups 配列（[{ name, params }]）と、group/category を使ったグループ化された settings オブジェクトの両方に対応します。スライダー（range: min/max/step/default）、セレクター（select: 文字列リストまたは { label, value } オプション）、トグル（checkbox: true/false）をサポートします。",
+    "removeTheme": "削除",
+    "removeThemeTitle": "このインポートしたテーマを削除します",
+    "importErrorTitle": "テーマのインポートに失敗しました",
+    "importError": "テーマをインポートできませんでした: {msg}",
+    "virtualBarTitle": "デスクトップの仮想アイコンバー",
+    "virtualBarAuto": "アイコン: 自動",
+    "virtualBarAlways": "アイコン: 常に表示",
+    "virtualBarOff": "アイコン: 非表示",
+    "lowMode": "低負荷モード",
+    "lowModeTitle": "厳格な省エネ最適化: 15 FPS 制限、0.75 倍スケール、重いブラー/シャドウを無効化、ウィンドウの背後では早く一時停止",
+    "disableAutoPause": "自動一時停止を無効化",
+    "disableAutoPauseTitle": "有効にすると、最大化または全画面ウィンドウが開いていてもアニメーションを継続します",
+    "displayModeTitle": "マルチモニター表示モード",
+    "displayPrimary": "画面：メインのみ",
+    "displayIndependent": "画面：独立表示",
+    "displaySpan": "画面：スパン表示",
+    "displayDuplicate": "画面：複製表示",
+    "exportDiag": "診断ログを出力",
+    "exportDiagTitle": "プライバシー保護された診断ログをローカルに保存します",
+    "exportDiagDoneTitle": "診断ログを出力しました",
+    "exportDiagFailTitle": "診断ログの出力に失敗しました",
+    "lanPairBtn": "LAN 同期",
+    "lanPairTitle": "ローカル Wi-Fi ペアリング（クラウド不要）",
+    "lanPairSubtitle": "クラウドなしで、同一 Wi-Fi 上のデスクトップと Android タブレット間でテーマと設定を直接転送します。",
+    "lanStart": "ペアリング開始",
+    "lanStop": "ペアリング停止",
+    "lanPairActive": "タブレット接続待機中（約 {sec} 分で期限切れ）",
+    "lanSyncNow": "PC から同期",
+    "lanSyncing": "LAN 経由で同期中…",
+    "lanSyncDone": "同期が完了しました！",
+    "solarSync": "太陽サイクル",
+    "solarSyncTitle": "ローカル時刻の朝・昼・夕方・夜に合わせて色調を自動調整（完全オフライン）",
+    "windowAware": "ウィンドウ連動",
+    "windowAwareTitle": "アイコンのない Wayland (Hyprland/Sway/niri) や開いたウィンドウに背景を連動させます",
+    "playlistTitle": "ローカルテーマ自動ローテーション",
+    "playlistOff": "切替：オフ",
+    "playlist15": "切替：15 分",
+    "playlist30": "切替：30 分",
+    "playlist60": "切替：1 時間",
+    "playlist180": "切替：3 時間",
+    "systemBridge": "オーディオ・CPU連動",
+    "systemBridgeTitle": "ローカル音声出力と CPU/RAM/バッテリーに連動して背景が反応します（完全オフライン）",
+    "preferMpv": "ハードウェア動画再生 (mpv)",
+    "preferMpvTitle": "mpv が導入されている場合、動画壁紙をハードウェアデコードで再生します",
+    "syncLockscreen": "ロック画面同期",
+    "syncLockscreenTitle": "現在の壁紙からぼかしロック画面画像を生成します",
+    "qualityProfileTitle": "描画品質・FPS プロファイル",
+    "qualityEco": "品質：エコ (15 FPS)",
+    "qualityBalanced": "品質：バランス (30 FPS)",
+    "qualityHigh": "品質：高品質 (60 FPS)",
+    "rustOpenGl": "Rust OpenGL",
+    "rustOpenGlFast": "高速・軽量",
+    "rustOpenGlRam": "最大 900 MB の RAM 削減",
+    "rustOpenGlBannerDesc": "完全ネイティブ Rust + OpenGL 3.3 Core エンジン — 超低メモリかつ滑らかな GPU 描画。",
+    "rustOpenGlTitle": "高速・軽量：すべての内蔵テーマおよびカスタムシェーダーをネイティブ Rust OpenGL 3.3 Core で描画します。",
+    "ramTierLight": "軽量",
+    "ramTierMedium": "標準",
+    "ramTierHeavy": "高負荷",
+    "ramTierTitle": "推定メモリ・GPUテクスチャ使用量",
+    "ramLiveBadge": "アプリ合計RAM: {mb} MB",
+    "ramOpenGlBadge": "OpenGL (GPU): {mb} MB",
+    "nativeVideoBadge": "ハードウェア動画 · MediaPlayer",
+    "removeThemeConfirmTitle": "インポートしたテーマを削除しますか？",
+    "removeThemeConfirmBody": "「{name}」と保存された設定を削除しますか？この操作は元に戻せません。",
+    "cancel": "キャンセル",
+    "searchThemesPlaceholder": "テーマを検索…",
+    "searchThemesEmpty": "「{q}」に一致するテーマはありません。",
+    "searchThemesClear": "検索をクリア",
+    "catAll": "すべて",
+    "catWidgets": "ウィジェット",
+    "catDesign3d": "3D・デザイン",
+    "catNature": "自然・物理",
+    "catArt": "アート・雰囲気",
+    "catCustom": "カスタム",
+    "welcomeTipTitle": "30 秒でデスクトップに命を吹き込もう",
+    "welcomeTipBody": "デスクトップアイコンを動かして背景が反応する様子を体験してください。おすすめから始める：",
+    "welcomePickWidgets": "仕事＆ウィジェット",
+    "welcomePickLight": "超軽量（ペーパーガーデン）",
+    "welcomePickPhysics": "ウィンドウ物理（静雪）",
+    "welcomeTipDismiss": "閉じる",
+    "quickPresets": "クイックスタイル",
+    "exportPreset": "プリセット書き出し",
+    "exportPresetTitle": "現在のテーマと設定を共有可能な .deskland-preset ファイルとして保存",
+    "importPreset": "プリセット読み込み",
+    "importPresetTitle": ".deskland-preset ファイルを読み込む（このウィンドウへのドラッグ＆ドロップ対応）",
+    "presetExported": "プリセットを保存しました — 友達と共有できます！",
+    "presetImported": "プリセット「{name}」を適用しました",
+    "presetImportError": "無効なプリセットファイル：{msg}",
+    "playlistSmart": "切替：スマートデイリー",
+    "shareFormat16x9": "16:9 横向き",
+    "shareFormat9x16": "9:16 縦向き (Reels/Shorts)",
+    "shareShowBadge": "ショーケースバッジ",
+    "shareShowBadgeTitle": "共有画像やクリップに控えめな DiyarDesk + RAM バッジを表示",
+    "welcomeIconTask": "今すぐデスクトップアイコンを1つドラッグして、反応を見てみましょう！",
+    "welcomeIconDone": "ナイス！DiyarDesk がアイコンの移動に反応しました。",
+    "welcomeStepStyle": "デスクトップ構成",
+    "welcomeStyleIcons": "アイコン多め",
+    "welcomeStyleClean": "すっきり / ウィジェット",
+    "welcomeStepPriority": "重視する点",
+    "welcomePrioLight": "軽量・高速",
+    "welcomePrio3d": "3D & ビジュアル",
+    "welcomePrioPhysics": "ライブ物理",
+    "welcomeRecommended": "あなたへのおすすめ",
+    "androidSetupTitle": "DiyarDesk ライブ壁紙を有効にする",
+    "androidSetupBody": "1.「ライブ壁紙に設定」をタップ → 2. システム一覧で DiyarDesk を選択 → 3.「アイコン配置」でタブレットのアイコンを合わせます。",
+    "androidSetupCta": "ライブ壁紙に設定",
+    "androidSetupIconsCta": "アイコン配置を開く",
+    "iconSnapSave": "アイコン配置を保存",
+    "iconSnapSaveTitle": "現在の画面解像度でデスクトップアイコンの位置をバックアップ",
+    "iconSnapRestore": "アイコンを復元",
+    "iconSnapRestoreTitle": "解像度やディスプレイ変更後に保存したアイコン位置を復元",
+    "iconSnapSaved": "{n} 個のデスクトップアイコン位置を保存しました（{res}）",
+    "iconSnapRestored": "{n} 個のデスクトップアイコンを復元しました（{res}）",
+    "iconSnapNone": "保存されたアイコン配置はまだありません",
+    "iconSnapAutoArrange": "Windows の「アイコンの自動整列」が有効です。デスクトップを右クリック -> 表示 ->「アイコンの自動整列」のチェックを外して再試行してください。",
+    "iconSnapUnavailable": "現在デスクトップアイコンにアクセスできません",
+    "focusRules": "会議 / ゲーム自動一時停止",
+    "focusRulesTitle": "カメラ/マイク使用中または指定アプリ実行時に壁紙を自動で一時停止します",
+    "focusRulesApps": "対象アプリ (.exe、カンマ区切り)",
+    "focusRulesAppsPlaceholder": "obs64.exe, blender.exe, valorant.exe",
+    "advSettingsBtn": "詳細",
+    "advSettingsTitle": "詳細な動作と自動化の設定",
+    "iconIslands": "スマートアイコン島",
+    "iconIslandsTitle": "近くのデスクトップアイコンをまとめ、Rust OpenGL 適応地形の1つの島として扱います",
+    "trayNextTheme": "次のテーマ",
+    "trayThemeSwitcher": "テーマスイッチャー (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Caelestia 風の縦型バー・ダッシュボード・ランチャー・OSD・電源シェルを有効にします",
+    "caelestiaBannerDesc": "Hyprland/Quickshell 風の左バー、コントロールセンター、アプリランチャー (Ctrl+Alt+Space)、OSD、電源メニューを任意の壁紙の上に表示します。",
+    "caelestiaCardBadge": "デスクトップシェル",
+    "caelestiaPillLinux": "Linux Rice · Shell",
+    "caelestiaOpenDash": "ダッシュボード",
+    "caelestiaOpenLauncher": "ランチャー",
+    "caelestiaOpenSession": "セッション",
+    "caelestiaSchemeLabel": "パレット",
+    "caelestiaWsHotkeyLabel": "ワークスペース",
+    "caelestiaWsOff": "オフ",
+    "caelestiaOpenUtil": "ツール",
+    "caelestiaHideTaskbar": "タスクバーを隠す",
+    "caelestiaHideTaskbarTitle": "Caelestia Shell 有効時に Windows タスクバーを非表示にします（終了時に自動復元）",
+    "caelestiaWinKey": "Win キー -> ランチャー",
+    "caelestiaWinKeyTitle": "Windows キー単押しで Caelestia ランチャーを開きます（Win+E、Win+R、Win+L などは維持されます）",
+    "trayMl4wShell": "ML4W Shell (Ctrl+Alt+M)",
+    "ml4wShell": "ML4W Shell",
+    "ml4wShellTitle": "MyLinuxForWork 風のフローティングトップバー、壁紙セレクター、コントロールセンター、Walker ランチャー、ドックを有効にします",
+    "ml4wBannerDesc": "MyLinuxForWork のデザインから着想を得たフローティングトップバー、壁紙セレクター (Ctrl+Alt+W)、コントロールセンター (Ctrl+Alt+S)、Walker ランチャー＆ドックをあらゆる壁紙の上に表示します。",
+    "ml4wCardBadge": "デスクトップシェル",
+    "ml4wPillLinux": "Glass Rice · シェル",
+    "ml4wOpenSidebar": "コントロール",
+    "ml4wOpenWallpaper": "壁紙選択",
+    "ml4wOpenLauncher": "ランチャー",
+    "ml4wOpenWelcome": "ウェルカム",
+    "ml4wSchemeLabel": "カラーパレット",
+    "trayAmbxstShell": "Ambxst Shell (Ctrl+Alt+A)",
+    "ambxstShell": "Ambxst Shell",
+    "ambxstShellTitle": "Ambxst 風の4辺バー、ダイナミックノッチダッシュボード、デスクトップウィジェット、10種類のプリセットを有効にします",
+    "ambxstBannerDesc": "Axenide/Ambxst に着想を得たダイナミックノッチ (Ctrl+Alt+N)、4辺バー (上/下/左/右)、ウィジェット、10種のプリセット (Kanagawa、Gruvbox、OLED、Win95、Manga、SpongeBob、Frutiger Aero)。",
+    "ambxstCardBadge": "デスクトップシェル",
+    "ambxstPillLinux": "ノッチ · 10プリセット",
+    "ambxstPresetLabel": "プリセット",
+    "ambxstBarPosLabel": "バー位置",
+    "ambxstOpenHome": "ダッシュボード",
+    "ambxstOpenThemes": "プリセット",
+    "ambxstOpenSystem": "システム",
+    "ambxstOpenLauncher": "ランチャー",
+    "ambxstOpenSettings": "設定",
+    "ambxstBarTop": "上",
+    "ambxstBarBottom": "下",
+    "ambxstBarLeft": "左",
+    "ambxstBarRight": "右",
+    "switcherTitle": "テーマスイッチャー",
+    "switcherSearchHint": "入力して検索",
+    "switcherNoMatch": "一致するテーマがありません",
+    "switcherActive": "使用中",
+    "switcherHintArrows": "← → 切替",
+    "switcherHintEffect": "↑ ↓ エフェクト",
+    "switcherHintPreview": "Space プレビュー",
+    "switcherHintApply": "Enter 適用",
+    "switcherHintClose": "Esc 閉じる",
+    "transitionTitle": "Rust OpenGL テーマ切替アニメーション (swww 風)",
+    "transitionGrow": "トランジション: Grow",
+    "transitionWipe": "トランジション: Wipe",
+    "transitionWave": "トランジション: Wave",
+    "transitionOuter": "トランジション: Outer",
+    "transitionCenter": "トランジション: Center",
+    "transitionFade": "トランジション: Fade",
+    "transitionRandom": "トランジション: ランダム",
+    "transitionNone": "トランジション: オフ",
+    "transitionSpeedTitle": "テーマ切り替えアニメーション時間",
+    "transitionSpeedFast": "速度: 高速 (0.45秒)",
+    "transitionSpeedNormal": "速度: 標準 (0.85秒)",
+    "transitionSpeedSmooth": "速度: なめらか (1.25秒)",
+    "transitionSpeedSlow": "速度: ゆっくり (1.8秒)",
+    "transitionSpeedCinematic": "速度: シネマ (2.4秒)",
+    "ramCompareTitle": "DiyarDesk が軽量な理由",
+    "ramCompareCurrent": "現在の DiyarDesk: {mb} MB RAM",
+    "ramCompareBrowser": "一般的なブラウザ壁紙: 約 {mb} MB",
+    "ramCompareSaved": "推定メモリ節約量: 約 {mb} MB",
+    "dropOverlayHint": ".deskland-preset ファイルをドロップしてすぐ適用",
+    "dropPresetApplied": "プリセット適用: {name}",
+    "dropThemeImported": "テーマをインポート: {name}",
+    "lanPushBtn": "PC へ送信",
+    "lanPushDone": "テーマと Impulse 状態をデスクトップへ送信しました。",
+    "previewOffBadge": "プレビュー無効 · RAM 節約中",
+    "previewHide": "プレビューを無効化",
+    "previewShow": "プレビューを有効化",
+    "previewRamTip": "ライブプレビューは追加の RAM と GPU を使用します。オフにするとメモリを節約できます。",
+    "previewToggleTitle": "ライブプレビューを切り替え（オフにするとプレビュー用メモリを解放します）"
+  },
+  "host": {
+    "traySettings": "設定…",
+    "trayPause": "アニメーションを一時停止",
+    "trayLowMode": "低負荷モード（エコ）",
+    "trayReload": "再読み込み",
+    "trayAutostart": "Windows と同時に起動",
+    "trayExit": "終了（壁紙を復元）",
+    "welcomeTitle": "DiyarDesk は実行中です",
+    "welcomeBody": "メニューを開くには、システムトレイの DiyarDesk アイコンをクリックしてください{hotkey}。\n表示されない場合は、タスクバー右側の ^ をクリックしてください。",
+    "welcomeHotkey": "、または Ctrl+Alt+H を押します",
+    "errNotReady": "壁紙の準備がまだできていません",
+    "errNoImage": "画像が返されませんでした",
+    "errNoVideo": "動画が返されませんでした",
+    "errBusyImage": "前の画像をまだ生成中です",
+    "errBusyVideo": "前のクリップをまだ録画中です",
+    "errImageTimeout": "生成に時間がかかりすぎました",
+    "errVideoTimeout": "録画に時間がかかりすぎました",
+    "errBadData": "ページが不完全なデータを返しました",
+    "errRebuilt": "Windows が壁紙レイヤーを繰り返し再構築したため、DiyarDesk を停止しました。",
+    "errSeeLog": "詳細はログを参照してください: {path}",
+    "errSettings": "設定ウィンドウを開けませんでした: {msg}",
+    "errNoPage": "ページが見つかりません: {path}",
+    "errNoDesktop": "デスクトップウィンドウが見つからないため、壁紙を接続できません。",
+    "errStart": "起動できませんでした: {msg}",
+    "nativePluginNoteSource": "このパッケージは Cargo でネイティブコード (.dll) をコンパイルして実行します。",
+    "nativePluginNoteBinary": "このパッケージにはネイティブ実行コード (.dll) が含まれています。",
+    "nativePluginPrompt": "「{name}」をネイティブ Rust + OpenGL 3.3 プラグインとしてインポートしますか？\n\n{note}"
+  },
+  "themes": {
+    "material-impulse": {
+      "name": "DiyarDesk Impulse · ウィジェット",
+      "creditPrefix": "インスピレーション元",
+      "desc": "end-4/dots-hyprland (illogical-impulse) に着想を得た DiyarDesk Material You ウィジェット壁紙。外部シェル不要でネイティブ動作し、クッキーハイブリッド時計、ウェーブ音楽プレイヤー、オフライン DiyarDesk カレンダー（.ics 読込）、DiyarDesk タスク、/todo コマンド、メモ、ポモドーロを搭載します。",
+      "groups": [
+        "Material You カラー＆背景",
+        "DiyarDesk ウィジェット",
+        "カード外観＆アイコン",
+        "パフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "ダイナミックパレット",
+          "hint": "Material You のサーフェス色とアクセントを即座に切り替え",
+          "options": [
+            "ラベンダー",
+            "セージ森",
+            "サンセット珊瑚",
+            "オーシャン",
+            "モノクロ"
+          ]
+        },
+        "colorMode": {
+          "label": "カラーモード",
+          "hint": "自動モードはローカル時刻に応じてライト／ダークを切り替えます",
+          "options": [
+            "自動",
+            "ダーク",
+            "ライト"
+          ]
+        },
+        "backdrop": {
+          "label": "背景スタイル",
+          "hint": "滑らかな Material You ブロブ、等高線リボン、星屑ボケメッシュ",
+          "options": [
+            "シルクブロブ",
+            "等高線ウェーブ",
+            "星屑メッシュ"
+          ]
+        },
+        "motion": {
+          "label": "背景アニメーション",
+          "hint": "背景グラデーションと光の動きの速さ"
+        },
+        "layout": {
+          "label": "ウィジェット配置",
+          "hint": "プリセット配置を選択（各カードの見出しをドラッグして自由移動も可能）",
+          "options": [
+            "Impulse 分割",
+            "右サイドバー",
+            "中央ベントー",
+            "ミニマル時計"
+          ]
+        },
+        "showClock": {
+          "label": "DiyarDesk 時計",
+          "hint": "Material 3 クッキーハイブリッド時計または At a Glance カードを表示",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "clockStyle": {
+          "label": "時計スタイル",
+          "hint": "12弁波形クッキーハイブリッド時計と At a Glance カードを切り替え",
+          "options": [
+            "クッキーハイブリッド",
+            "At a Glance カード"
+          ]
+        },
+        "showMedia": {
+          "label": "DiyarDesk ミュージック",
+          "hint": "Windows 再生中メディア（Spotify / YouTube 等）を波形シークバーでリアルタイム同期、またはカバーをクリックしてローカル音声再生",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showCalendar": {
+          "label": "DiyarDesk カレンダー (.ics)",
+          "hint": "月間カレンダーと予定一覧。100% オフラインで .ics 読み込み対応",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showTasks": {
+          "label": "DiyarDesk タスク",
+          "hint": "スター付き・フィルター対応のローカル ToDo リスト",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showTools": {
+          "label": "DiyarDesk ツール",
+          "hint": "/todo コマンド、オフライン電卓・単位変換、メモ、ポモドーロ＆システムリング",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "clock24": {
+          "label": "時刻表記",
+          "hint": "24時間表記と12時間表記（AM/PM）を切り替え",
+          "options": [
+            "12時間",
+            "24時間"
+          ]
+        },
+        "widgetScale": {
+          "label": "ウィジェット倍率",
+          "hint": "すべてのデスクトップウィジェットの全体サイズ"
+        },
+        "cardOpacity": {
+          "label": "カード不透明度",
+          "hint": "Material You サーフェスカードの透過感"
+        },
+        "glassBlur": {
+          "label": "すりガラスぼかし",
+          "hint": "カード背面のぼかし半径（Eco モード時は自動オフ）"
+        },
+        "cornerRadius": {
+          "label": "角丸の強さ",
+          "hint": "Material 3 Expressive カードとアイコンベースの角丸半径"
+        },
+        "iconStyle": {
+          "label": "アイコンベース",
+          "hint": "アダプティブ時にデスクトップアイコン下へ描く Material You プレート",
+          "options": [
+            "ソフトピル",
+            "枠線チップ",
+            "グローオーラ",
+            "オフ"
+          ]
+        },
+        "quality": {
+          "label": "画質",
+          "hint": "背景キャンバスの解像度予算",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "studio-glass": {
+      "name": "Studio Glass",
+      "creditPrefix": "インスピレーション元",
+      "desc": "Studio Glass に着想を得たインタラクティブな 3D Three.js デザイナーズスタジオ：朝・雷雨（ガラスの雨滴）・午後・夕暮れ・夜の5モード。木製ブラインド、モニター角度、キーボード・マウス・椅子・植物を直接ドラッグし、屈折ガラスパネルを自由に動かせます。",
+      "groups": [
+        "照明と天候",
+        "スタジオと家具",
+        "ガラスとアイコン",
+        "パフォーマンス"
+      ],
+      "params": {
+        "preset": {
+          "label": "照明プリセット",
+          "hint": "時間帯自動切替と5つの 3D スタジオ照明ムードを滑らかに切り替え",
+          "options": [
+            "自動",
+            "朝",
+            "雷雨",
+            "午後",
+            "夕暮れ",
+            "夜"
+          ]
+        },
+        "blinds": {
+          "label": "木製ブラインド",
+          "hint": "左窓の木製ブラインドを開閉（窓を直接ドラッグしても操作可能）"
+        },
+        "shafts": {
+          "label": "窓からの光条",
+          "hint": "ブラインド越しに差し込む 3D ボリューメトリック光線の強さ"
+        },
+        "weather": {
+          "label": "雨粒と塵のきらめき",
+          "hint": "雷雨モードのガラス雨粒・稲妻、または日光中の浮遊塵の密度"
+        },
+        "monitorAngle": {
+          "label": "モニターの向き",
+          "hint": "3D モニターを左右に回転（キーボード・マウス・椅子・植物も直接ドラッグ可能）"
+        },
+        "deskLamp": {
+          "label": "マッシュルームランプ",
+          "hint": "右コンソールのすりガラスランプの温かな光（クリックでオン/オフ）"
+        },
+        "parallax": {
+          "label": "カメラ視差",
+          "hint": "カーソルに追従するさりげない 3D 視点移動"
+        },
+        "showHud": {
+          "label": "ガラス照明パネル",
+          "hint": "移動可能な屈折ガラス照明カードと明るさスライダーを表示",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "refraction": {
+          "label": "屈折と色分散",
+          "hint": "ガラスカードとアイコンプレートの光学屈折および RGB プリズム分散"
+        },
+        "frost": {
+          "label": "すりガラスぼかし",
+          "hint": "ガラス面内部のガウスすりガラス拡散の強さ"
+        },
+        "iconGlass": {
+          "label": "アイコンガラス形状",
+          "hint": "各デスクトップアイコンの下に配置する屈折ガラスプレートの形状",
+          "options": [
+            "ガラスカード",
+            "プリズム",
+            "オフ"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "hint": "Three.js 3D シーンと屈折ガラスの解像度設定",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "quietsnow": {
+      "name": "静かな雪",
+      "creditPrefix": "インスピレーション:",
+      "desc": "Snowhush にインスパイアされたリアルな物理演算とインタラクション: 雪、ガラス玉のような雨、舞い落ちる紅葉、桜のモード。地面、デスクトップアイコン、開いたウィンドウの上に積もり、移動や閉じると滑り落ち、カーソルで掃き消せます。",
+      "groups": [
+        "季節と天気",
+        "積雪とインタラクション",
+        "雰囲気と見た目",
+        "パフォーマンス"
+      ],
+      "params": {
+        "mode": {
+          "label": "季節モード",
+          "hint": "リアルな雪、ガラス玉の雨、紅葉、桜をリアルタイムで切り替えます",
+          "options": [
+            "雪",
+            "雨",
+            "紅葉",
+            "桜"
+          ]
+        },
+        "intensity": {
+          "label": "強さ",
+          "hint": "降る雪・雨・葉・花びらの全体的な密度"
+        },
+        "wind": {
+          "label": "風向きと風速",
+          "hint": "負の値は左、正の値は右へ吹きます"
+        },
+        "gusts": {
+          "label": "自然な突風",
+          "hint": "断続的な突風と雪面から舞い上がる雪煙"
+        },
+        "accumulate": {
+          "label": "積もる場所",
+          "hint": "雪・葉・雨粒を地面だけに積もらせるか、デスクトップアイコンの上にも積もらせるかを選択します",
+          "options": [
+            "オフ",
+            "地面のみ",
+            "地面とアイコン"
+          ]
+        },
+        "windows": {
+          "label": "ウィンドウに積もる",
+          "hint": "開いているウィンドウの上端に雪・葉・花びら・雨しぶきを積もらせ、ウィンドウを移動または閉じると落ちます",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "melt": {
+          "label": "自然な融解 / 消失",
+          "hint": "雪の吹きだまりを徐々に融かし、落ち葉や花びらを枯らしてデスクトップのバランスを保ちます"
+        },
+        "cursor": {
+          "label": "カーソル操作",
+          "hint": "ポインターで雪を掃き分け、葉や花びらを散らし、雨粒をぬぐいます",
+          "options": [
+            "オフ",
+            "弱",
+            "強"
+          ]
+        },
+        "depth": {
+          "label": "吹きだまりの深さ",
+          "hint": "地面とアイコン上での雪の吹きだまりと堆積の最大厚さ"
+        },
+        "atmosphere": {
+          "label": "雰囲気",
+          "hint": "穏やかな季節の背景と環境光を選択します",
+          "options": [
+            "静かな夜",
+            "ブルーアワー",
+            "霧の朝",
+            "街灯のぬくもり"
+          ]
+        },
+        "sparkle": {
+          "label": "きらめきと光沢",
+          "hint": "雪の結晶表面のきらめき、雨粒のハイライト、半透明の花びらの輝き"
+        },
+        "backdrop": {
+          "label": "遠景の霧と尾根",
+          "hint": "柔らかな地平線の尾根、遠くの松、地表のもやの見え方"
+        },
+        "quality": {
+          "label": "品質",
+          "hint": "レンダリング解像度と物理パーティクルの予算",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "beach": {
+      "name": "ビーチ",
+      "desc": "波が砂浜に打ち寄せ、海岸線がファイルの周りをカーブする",
+      "groups": [
+        "海岸線",
+        "水",
+        "ディテール"
+      ],
+      "params": {
+        "palms": {
+          "label": "ココヤシの木",
+          "hint": "海岸のヤシの本数。0 で非表示。砂が足りない場合は少なくなります。",
+          "unit": ""
+        },
+        "sigma": {
+          "label": "アイコンからの距離",
+          "hint": "海岸線がアイコンからどれだけ離れるか"
+        },
+        "warp": {
+          "label": "曲がりくねった海岸",
+          "hint": "海岸線の曲がり具合"
+        },
+        "shoal": {
+          "label": "澄んだ浅瀬",
+          "hint": "砂の上の透き通った水の幅"
+        },
+        "shallow": {
+          "label": "浅い海",
+          "hint": "水がターコイズから深い青へ変わる距離"
+        },
+        "kayaks": {
+          "label": "カヤック",
+          "unit": ""
+        },
+        "birds": {
+          "label": "海鳥",
+          "hint": "上空を滑空し旋回するカモメ",
+          "unit": ""
+        }
+      }
+    },
+    "meadow": {
+      "name": "草原",
+      "desc": "白い雲が濃い緑の影を落とし、アイコンがその中に隠れるペンとウォッシュの草原",
+      "groups": [
+        "アイコンの周り",
+        "雲",
+        "キャラクター"
+      ],
+      "params": {
+        "sigma": {
+          "label": "雲の大きさ",
+          "hint": "アイコンの周りの雲が広がる範囲"
+        },
+        "cover": {
+          "label": "草原の雲",
+          "hint": "開けた草原を漂う雲の数"
+        },
+        "flow": {
+          "label": "流れる速さ",
+          "hint": "雲の流れと形の変化の速さ"
+        },
+        "showBoy": {
+          "label": "男の子を表示",
+          "hint": "凧を持つ男の子を表示または非表示",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showCat": {
+          "label": "子猫を表示",
+          "hint": "草の上でくつろぐ小さな黒猫",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        }
+      }
+    },
+    "aurora": {
+      "name": "オーロラ湖",
+      "desc": "真夜中の凍った湖がオーロラの帯を映し、アイコンは松と暖かなランタンのある夕暮れの雪の島で休息する",
+      "groups": [
+        "雪の岸",
+        "オーロラと氷",
+        "ディテール"
+      ],
+      "params": {
+        "sigma": {
+          "label": "雪の空き地",
+          "hint": "雪の島がアイコンの周りに広がる範囲"
+        },
+        "warp": {
+          "label": "曲がりくねった岸",
+          "hint": "雪の海岸線の曲がり具合"
+        },
+        "shoal": {
+          "label": "氷の縁",
+          "hint": "岸の周りに淡い氷の縁が光る幅"
+        },
+        "aurora": {
+          "label": "オーロラの輝き",
+          "hint": "凍った湖に揺らめく北極光の明るさ"
+        },
+        "flow": {
+          "label": "流れる速さ",
+          "hint": "オーロラの帯と降雪の流れる速さ"
+        },
+        "pines": {
+          "label": "雪の松",
+          "hint": "島に積もる雪化粧の松。0 で非表示",
+          "unit": ""
+        },
+        "lanterns": {
+          "label": "暖かなランタン",
+          "hint": "雪の岸に沿って置かれた暖かな光のランタン",
+          "unit": ""
+        },
+        "snow": {
+          "label": "降雪",
+          "hint": "シーンに舞う静かな雪の密度"
+        }
+      }
+    },
+    "glade": {
+      "name": "森の空き地",
+      "desc": "グアッシュの木々が静かに揺れ、アイコンの周りに日差しの草原の空き地が開く。梢には小さな鳥がとまる",
+      "groups": [
+        "空き地",
+        "森",
+        "野生動物"
+      ],
+      "params": {
+        "sigma": {
+          "label": "空き地の大きさ",
+          "hint": "アイコンの周りに日差しの草原が開く広さ"
+        },
+        "warp": {
+          "label": "縁のカーブ",
+          "hint": "森の縁の曲がり具合"
+        },
+        "density": {
+          "label": "木の密度",
+          "hint": "描かれた木が森を覆う密度"
+        },
+        "wind": {
+          "label": "風の揺れ",
+          "hint": "梢ととまる鳥が風に揺れる強さ"
+        },
+        "birds": {
+          "label": "森の鳥",
+          "hint": "梢にとまり森を飛び回る小さな鳥。0 で非表示",
+          "unit": ""
+        }
+      }
+    },
+    "rift": {
+      "name": "ルーン峡谷",
+      "desc": "絵画のようなジャングルと光る蛇行する川の中、アイコンの周りに金とシアンの Hextech ルーンが刻まれた石の聖域が開く",
+      "groups": [
+        "聖域",
+        "ルーンと川",
+        "遺物とウィスプ"
+      ],
+      "params": {
+        "sigma": {
+          "label": "アリーナの大きさ",
+          "hint": "刻まれた石の聖域がアイコンの周りに開く広さ"
+        },
+        "warp": {
+          "label": "崖の輪郭",
+          "hint": "ジャングルの崖の縁がどのくらいギザギザに、または有機的に曲がるか"
+        },
+        "glow": {
+          "label": "Hextech の輝き",
+          "hint": "シアンのルーン、ワードクリスタル、川の輝きの明るさ"
+        },
+        "wind": {
+          "label": "流れとそよ風",
+          "hint": "梢の揺れ、川の波、ウィスプの漂いの速さ"
+        },
+        "heroes": {
+          "label": "リフトのチャンピオン",
+          "hint": "石の聖域と川岸の間を歩くちびキャラの守護者と角のある雪の精霊。0 で非表示",
+          "unit": ""
+        },
+        "turrets": {
+          "label": "アルケインタレット",
+          "hint": "聖域の縁を守る青の秩序と紅の混沌の石の防衛タレット。0 で非表示",
+          "unit": ""
+        },
+        "wards": {
+          "label": "ワードランタン",
+          "hint": "アイコンの縁に立つ真鍮とクリスタルのルーンランタン。0 で非表示",
+          "unit": ""
+        },
+        "wisps": {
+          "label": "アルケインウィスプ",
+          "hint": "川と梢を漂う光るマナウィスプ。0 で非表示",
+          "unit": ""
+        }
+      }
+    },
+    "strike": {
+      "name": "ボムサイトの砂塵",
+      "desc": "日差しの砂漠のボムサイト: アイコンは銃弾の跡が残るコンクリートの着弾地にあり、真鍮の薬莢、木箱、歩き回る鶏、アイコンが乗ると蹴り飛ばされるサッカーボールがある",
+      "groups": [
+        "着弾地",
+        "雰囲気",
+        "小道具とイースターエッグ"
+      ],
+      "params": {
+        "sigma": {
+          "label": "着弾半径",
+          "hint": "銃弾の跡が残るコンクリート区域がアイコンの周りに開く広さ"
+        },
+        "warp": {
+          "label": "瓦礫の縁",
+          "hint": "コンクリートの空き地の縁が中庭の砂へ崩れるギザギザ具合"
+        },
+        "holes": {
+          "label": "銃弾の密度",
+          "hint": "アイコン区域を覆う弾痕、放射状のひび、空の薬莢の密度"
+        },
+        "smoke": {
+          "label": "砂埃と煙",
+          "hint": "庭に漂う戦術スモークと日差しの霞の見え方"
+        },
+        "wind": {
+          "label": "そよ風とテンポ",
+          "hint": "戦術スモークの漂い、砂の舞い、鶏の動き回る速さ"
+        },
+        "ball": {
+          "label": "サッカーボール",
+          "hint": "アイコンが乗ると転がって跳ねるクラシックな CS のサッカーボール。0 で非表示",
+          "unit": ""
+        },
+        "chickens": {
+          "label": "歩き回る鶏",
+          "hint": "砂漠の中庭で餌をついばみ、アイコンやボールから逃げる鶏。0 で非表示",
+          "unit": ""
+        },
+        "crates": {
+          "label": "遮蔽用の木箱",
+          "hint": "開けた通路に置かれる木製の補給箱、ドラム缶、土嚢の密度"
+        }
+      }
+    },
+    "pocket": {
+      "name": "前線ポケット",
+      "desc": "アイコンのまとまりが、フォルダーの言語に自動で合わせたトルコ・ドイツ・イギリスの NATO 師団カウンターに囲まれた戦闘ポケットになる大戦略マップ",
+      "groups": [
+        "前線とポケット",
+        "師団と国家",
+        "戦域のディテール"
+      ],
+      "params": {
+        "sigma": {
+          "label": "ポケット半径",
+          "hint": "包囲された戦闘ポケットがアイコンの周りに広がる大きさ"
+        },
+        "warp": {
+          "label": "前線のカーブ",
+          "hint": "包囲線が地形の尾根に沿う有機的な曲がり方"
+        },
+        "arrows": {
+          "label": "攻撃矢印",
+          "hint": "内向きの作戦シェブロンと前線ハイライトの脈打つ明るさ"
+        },
+        "divisions": {
+          "label": "師団カウンター",
+          "hint": "ポケットを囲む Age of History / HOI4 風の師団カウンターの数。0 で非表示",
+          "unit": ""
+        },
+        "faction": {
+          "label": "包囲する部隊",
+          "hint": "0 = フォルダー言語を自動検出（トルコ語/ドイツ語/英語）、1 = トルコ、2 = ドイツ、3 = イギリス"
+        },
+        "pace": {
+          "label": "作戦テンポ",
+          "hint": "前線の突進アニメーションと師団が新しいポケットを閉じる行進の速さ"
+        },
+        "skirmish": {
+          "label": "砲撃",
+          "hint": "前線師団が内側へ砲撃の閃光と戦闘煙を放つ頻度"
+        },
+        "supply": {
+          "label": "地図と要塞",
+          "hint": "地形の等高線、座標グリッド、外側の星形要塞補給所の表示"
+        }
+      }
+    },
+    "roach": {
+      "name": "ローチ・タウン",
+      "desc": "バイラルな人型ゴキブリのキャラクター — 革ジャンのジュース飲み、ネクタイの学生、工場のヘルメット隊、ピンクの羽根のディーヴァ、赤いドレスのカップル — 石畳の大通りで暖かなアイコンの歩道パティオを散歩する",
+      "groups": [
+        "通りと歩道",
+        "ローチの面々"
+      ],
+      "params": {
+        "sigma": {
+          "label": "歩道の幅",
+          "hint": "暖かなタイルの歩道島がデスクトップアイコンの周りに広がる範囲"
+        },
+        "warp": {
+          "label": "縁石の自然さ",
+          "hint": "歩道の縁石がアイコンのまとまりの周りを自然に曲がる度合い"
+        },
+        "glow": {
+          "label": "街灯の輝き",
+          "hint": "通りの水たまりに映る暖かな琥珀色の街灯の強さ"
+        },
+        "vibe": {
+          "label": "日中の庭",
+          "hint": "夕暮れのベイオールの石畳の大通りから陽射しの庭へクロスフェード"
+        },
+        "crowd": {
+          "label": "ローチの面々",
+          "hint": "散歩し、踊り、ジュースを飲むゴキブリのキャラクターの数。0 で非表示",
+          "unit": ""
+        },
+        "speed": {
+          "label": "散歩のテンポ",
+          "hint": "角を曲がるときのローチたちの歩く・踊る・反応する速さ"
+        },
+        "props": {
+          "label": "街灯と小道具",
+          "hint": "錬鉄の街灯、ジュースの箱、チューリップ型の茶グラスの密度"
+        },
+        "audio": {
+          "label": "バックグラウンドオーディオ",
+          "hint": "ローチ・タウン用のローカル音声ファイルを選び、いつでも再生・一時停止できます",
+          "defaultName": "ローチ・タウン（既定）"
+        }
+      }
+    },
+    "rosebrook": {
+      "name": "ローズ・ブルック",
+      "desc": "きらめく水晶の小川が流れる緑豊かな草原。アイコンを置いたり移動したりすると、その周りに幾重ものバラと野花が咲き、花びらが風に舞う。",
+      "groups": [
+        "小川と草原",
+        "バラと花びら"
+      ],
+      "params": {
+        "sigma": {
+          "label": "草原の半径",
+          "hint": "各アイコンの周りに日差しの芝生と花の輪が広がる範囲",
+          "unit": "px"
+        },
+        "stream": {
+          "label": "小川の幅",
+          "hint": "草原を横切る曲がりくねった森の小川の幅"
+        },
+        "flow": {
+          "label": "流れの速さ",
+          "hint": "波紋と太陽のコースティックスが下流へ流れる速さ"
+        },
+        "sunlight": {
+          "label": "水面のきらめき",
+          "hint": "小川に注ぐ暖かな日差しと輝くハイライト"
+        },
+        "roses": {
+          "label": "バラの密度",
+          "hint": "置いたアイコンの周りに咲くバラと野花の豊かさ"
+        },
+        "petals": {
+          "label": "舞う花びら",
+          "hint": "空中に漂うバラの花びらと庭の蝶の数"
+        },
+        "breeze": {
+          "label": "草原のそよ風",
+          "hint": "揺れる花と舞うバラの花びらの速さ"
+        }
+      }
+    },
+    "polarnight": {
+      "name": "極夜のオーロラ",
+      "desc": "凍った湖のほとりの極夜: オーロラが空を揺らめき氷に映り、アイコンは雪の松林の空き地で休息する",
+      "groups": [
+        "アイコンの周り",
+        "オーロラ",
+        "冬の夜"
+      ],
+      "params": {
+        "sigma": {
+          "label": "空き地の大きさ",
+          "hint": "木々が始まる前にアイコンの周りの雪原が広がる範囲"
+        },
+        "density": {
+          "label": "森の密度",
+          "hint": "空き地の先に松林が生い茂る密度。0 で木を非表示"
+        },
+        "glow": {
+          "label": "オーロラの明るさ",
+          "hint": "空に燃える三本の帯の明るさ"
+        },
+        "flow": {
+          "label": "流れの速さ",
+          "hint": "オーロラの揺らめき、氷の輝き、降雪の速さ"
+        },
+        "palette": {
+          "label": "オーロラの色",
+          "hint": "帯の色",
+          "options": [
+            "緑とピンク",
+            "紫とティール",
+            "金と緑"
+          ]
+        },
+        "snow": {
+          "label": "降雪",
+          "hint": "舞い落ちる雪の量。0 で雪が止まる",
+          "unit": ""
+        },
+        "meteor": {
+          "label": "流れ星",
+          "hint": "夜空を時折流れる流星",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "cabin": {
+          "label": "山小屋",
+          "hint": "アイコンを避ける、暖かな窓と煙突の煙のある湖畔の小さな小屋",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        }
+      }
+    },
+    "desert": {
+      "name": "サハラのオアシス",
+      "desc": "黄金の砂丘を見下ろす: 置いたアイコンが日差しの砂丘を盛り上げ、ラクダの隊商とアラブの旅人がヤシのオアシスの間を縫って進む",
+      "groups": [
+        "アイコンの砂丘",
+        "オアシスと日差し",
+        "隊商と旅人"
+      ],
+      "params": {
+        "sigma": {
+          "label": "砂丘の大きさ",
+          "hint": "各アイコンの周りに盛り上がる砂丘が広がる範囲"
+        },
+        "warp": {
+          "label": "風のさざ波",
+          "hint": "砂丘の自然な湾曲と風が刻んだ輪郭"
+        },
+        "oases": {
+          "label": "オアシスの数",
+          "hint": "低い盆地に点在するターコイズの砂漠オアシスの数",
+          "unit": ""
+        },
+        "warmth": {
+          "label": "日差しの暖かさ",
+          "hint": "黄金のサハラの日差しと揺らめく陽炎の強さ"
+        },
+        "wind": {
+          "label": "風と隊商の速さ",
+          "hint": "舞う砂塵、揺れるヤシ、歩く隊商の速さ"
+        },
+        "camels": {
+          "label": "ラクダ",
+          "hint": "砂丘を行進するラクダの数。0 で隊商を非表示",
+          "unit": ""
+        },
+        "travelers": {
+          "label": "アラブの旅人",
+          "hint": "ケフィーヤを巻いた長衣のアラブ隊商の案内人とベドウィンのオアシスのテント",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "palms": {
+          "label": "ナツメヤシ",
+          "hint": "オアシスを囲む青々としたナツメヤシの本数",
+          "unit": ""
+        }
+      }
+    },
+    "zen-archipelago": {
+      "name": "禅の群島",
+      "desc": "アイコンの周りに適応する生物発光の鯉のラグーン、木の橋、桜の島、浮かぶ灯籠",
+      "groups": [
+        "雰囲気と波",
+        "島と橋",
+        "ラグーンと灯籠"
+      ],
+      "params": {
+        "timeOfDay": {
+          "label": "時間帯",
+          "hint": "生物発光の夜、黄金の夕暮れ、エメラルドの昼を切り替えます",
+          "options": [
+            "生物発光の夜",
+            "黄金の夕暮れ",
+            "エメラルドの昼"
+          ]
+        },
+        "waveIntensity": {
+          "label": "波の強さ",
+          "hint": "各島の周りに打ち寄せる波紋の強さと輝き"
+        },
+        "islandMargin": {
+          "label": "島の大きさ",
+          "hint": "各アイコン島が砂・草・リーフへ広がる大きさ"
+        },
+        "bridgeDistance": {
+          "label": "橋の間隔",
+          "hint": "近くのアイコン島の間に木の橋を架ける最大距離"
+        },
+        "koiCount": {
+          "label": "鯉",
+          "hint": "ラグーンを優雅に泳ぐ鯉の数",
+          "unit": ""
+        },
+        "lanternCount": {
+          "label": "浮かぶ灯籠",
+          "hint": "ラグーンを漂う暖かな木製の灯籠",
+          "unit": ""
+        },
+        "sakuraDensity": {
+          "label": "桜の花",
+          "hint": "桜の木と舞う花びらの密度"
+        },
+        "fireflies": {
+          "label": "ホタル",
+          "hint": "上空を漂う生物発光の胞子とホタルの数"
+        }
+      }
+    },
+    "istanbul": {
+      "name": "イスタンブール — ボスポラス海峡の夕日",
+      "desc": "イスタンブールを見下ろす: ボスポラス海峡、金角湾、ドーム、ミナレット、フェリー、カモメ、そしてアイコンの周りにチューリップで縁取られたタイルの広場と木の桟橋",
+      "groups": [
+        "時間と輝き",
+        "ボスポラス海峡",
+        "アイコンの周辺",
+        "街"
+      ],
+      "params": {
+        "time": {
+          "label": "時間帯",
+          "hint": "自動ではシステム時計に合わせて朝・昼・夕日・夜を切り替えます",
+          "options": [
+            "自動",
+            "朝",
+            "昼",
+            "夕日",
+            "夜"
+          ]
+        },
+        "glow": {
+          "label": "光の輝き",
+          "hint": "水面のきらめき、街の窓、広場の灯籠の強さ"
+        },
+        "ferries": {
+          "label": "フェリー",
+          "hint": "海峡を渡るボスポラス海峡の通勤フェリーの数",
+          "unit": ""
+        },
+        "flow": {
+          "label": "水とフェリーの速さ",
+          "hint": "通り過ぎる波と通勤フェリーの速さ"
+        },
+        "gulls": {
+          "label": "カモメ",
+          "hint": "ボスポラス海峡の上空を旋回するカモメの群れ",
+          "options": [
+            "なし",
+            "少し",
+            "たくさん"
+          ]
+        },
+        "pad": {
+          "label": "広場の大きさ",
+          "hint": "陸のタイル広場と水上の木の桟橋がアイコンの周りに広がる大きさ"
+        },
+        "tulips": {
+          "label": "チューリップ",
+          "hint": "陸側アイコンの周りの広場を飾るチューリップの花壇",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "cats": {
+          "label": "街猫",
+          "hint": "穏やかなイスタンブールの広場で日向ぼっこする猫",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "landmarks": {
+          "label": "歴史的建造物",
+          "hint": "アヤソフィア、ブルーモスク、スレイマニエ、ガラタ塔、乙女の塔",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        }
+      }
+    },
+    "solar-system": {
+      "name": "インタラクティブ太陽系とブラックホール",
+      "desc": "デスクトップアイコンを、カーソル重力と軌道アイコン運動を備えた相対論的ブラックホールの周りを回る生きた太陽系に変えます",
+      "groups": [
+        "ブラックホールとコア",
+        "太陽系",
+        "宇宙",
+        "物理",
+        "パフォーマンス"
+      ],
+      "params": {
+        "centerBodyType": {
+          "label": "中心天体の種類",
+          "options": [
+            "ブラックホール",
+            "巨大な太陽",
+            "深宇宙"
+          ]
+        },
+        "blackHoleSize": {
+          "label": "ブラックホールの規模"
+        },
+        "accretionIntensity": {
+          "label": "降着と重力レンズの輝き"
+        },
+        "iconOrbitMode": {
+          "label": "アイコンの軌道運動",
+          "options": [
+            "コアを周回",
+            "固定アンカー"
+          ]
+        },
+        "globalOrbitSpeed": {
+          "label": "アイコン公転速度"
+        },
+        "planetCount": {
+          "label": "惑星の数"
+        },
+        "orbitSize": {
+          "label": "軌道の大きさ"
+        },
+        "orbitSpeed": {
+          "label": "軌道速度"
+        },
+        "planetSize": {
+          "label": "惑星の大きさ"
+        },
+        "starDensity": {
+          "label": "星の密度"
+        },
+        "nebulaIntensity": {
+          "label": "星雲の強さ"
+        },
+        "asteroidDensity": {
+          "label": "小惑星の密度"
+        },
+        "shootingStars": {
+          "label": "流れ星",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "gravityStrength": {
+          "label": "重力の強さ"
+        },
+        "systemAttraction": {
+          "label": "システムの引力"
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "winter": {
+      "name": "冬の山小屋と生きた雪",
+      "desc": "雪の峰、松林、暖かな小屋の煙、そしてデスクトップアイコンを包み込む雪の吹きだまりが広がる静かな冬の夕暮れ",
+      "groups": [
+        "雪と風",
+        "景色と山小屋",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "snowIntensity": {
+          "label": "雪の強さ"
+        },
+        "snowSpeed": {
+          "label": "雪の速さ"
+        },
+        "windStrength": {
+          "label": "風の強さ"
+        },
+        "atmosphereDensity": {
+          "label": "大気の密度"
+        },
+        "mountainVisibility": {
+          "label": "山の見え方"
+        },
+        "treeDensity": {
+          "label": "木の密度"
+        },
+        "smokeAmount": {
+          "label": "煙の量"
+        },
+        "iconSnowAmount": {
+          "label": "アイコンの積雪量"
+        },
+        "animSpeed": {
+          "label": "アニメーション速度"
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "neumorph": {
+      "name": "ニューモーフィックな触感の表面",
+      "desc": "バネ物理の触覚タイル、繊細な回転ダイヤル、クリックの波紋、デスクトップアイコンの周りの押し出し成形のクレードルを備えた柔らかな UI 表面",
+      "groups": [
+        "表面と照明",
+        "触覚の動き",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "表面パレット",
+          "options": [
+            "アラバスター",
+            "暖かな砂",
+            "ミッドナイトスレート",
+            "セージミスト"
+          ]
+        },
+        "accentColor": {
+          "label": "アクセント LED",
+          "options": [
+            "コバルト",
+            "コーラル",
+            "エメラルド",
+            "アンバー"
+          ]
+        },
+        "reliefDepth": {
+          "label": "レリーフの深さ"
+        },
+        "lightFollowCursor": {
+          "label": "カーソル照明",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "waveSpeed": {
+          "label": "呼吸する波の速さ"
+        },
+        "tileDensity": {
+          "label": "タイルの密度"
+        },
+        "rippleStrength": {
+          "label": "クリック波紋の強さ"
+        },
+        "iconStyle": {
+          "label": "アイコン型のスタイル",
+          "options": [
+            "浮き出たクレードル",
+            "凹んだ窪み",
+            "ミニマルリング"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "claymorph": {
+      "name": "クレイモーフィズムの触感ワールド",
+      "desc": "ゼリーのような弾力物理、クッションのようなカーソルの押し込み、デスクトップアイコンの下の柔らかく膨らんだクレードルを備えた、ふっくらした 3D パステルクレイの球とカプセル",
+      "groups": [
+        "クレイとパレット",
+        "浮かぶ彫刻",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "クレイパレット",
+          "options": [
+            "パステルスタジオ",
+            "ベリーとクリーム",
+            "抹茶クレイ",
+            "トワイライトクレイ"
+          ]
+        },
+        "puffiness": {
+          "label": "ふくらみ"
+        },
+        "squishStrength": {
+          "label": "つぶれと跳ね"
+        },
+        "blobCount": {
+          "label": "彫刻の密度"
+        },
+        "floatSpeed": {
+          "label": "漂う速さ"
+        },
+        "cursorRepel": {
+          "label": "カーソルのクッション押し"
+        },
+        "iconCradle": {
+          "label": "アイコンクレードルのスタイル",
+          "options": [
+            "ふわふわパステル",
+            "クリームピロー",
+            "クレイリング"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "neobrutalism": {
+      "name": "ネオ・ブルータリズムのキネティックポスター",
+      "desc": "鋭く太いインクの縁取りを持つ高コントラストのカラーブロック、ぼかしのないハードなオフセットシャドウ、機械的なクリックのスナップ、額装されたデスクトップアイコンカード",
+      "groups": [
+        "パレットとインク",
+        "動きとインタラクション",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "ポスターパレット",
+          "options": [
+            "バウハウス・ポップ",
+            "アシッド・ポスター",
+            "レトロ・ジン",
+            "ミッドナイト・ジン"
+          ]
+        },
+        "borderWeight": {
+          "label": "縁取りの太さ"
+        },
+        "shadowDepth": {
+          "label": "ハードシャドウの距離"
+        },
+        "halftonePattern": {
+          "label": "ハーフトーンドット",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "shapeCount": {
+          "label": "ブロックの密度"
+        },
+        "motionSpeed": {
+          "label": "漂う速さ"
+        },
+        "cursorPush": {
+          "label": "カーソルの押し込み"
+        },
+        "iconFrame": {
+          "label": "アイコン枠のスタイル",
+          "options": [
+            "カラーカード",
+            "傾いたステッカー",
+            "設計線"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "voxelcraft": {
+      "name": "ヴォクセルクラフトの世界",
+      "desc": "切り替え可能なバイオーム、ブロック状の昼夜サイクル、暖かな松明、ピクセルの蜂、XP ブロック破壊のエフェクト、デスクトップアイコンの下の浮かぶヴォクセルの棚",
+      "groups": [
+        "世界と空",
+        "生命と雰囲気",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "biome": {
+          "label": "バイオーム",
+          "options": [
+            "平原のオーバーワールド",
+            "桜の林",
+            "雪のタイガ",
+            "真紅のネザー"
+          ]
+        },
+        "timeOfDay": {
+          "label": "時間帯",
+          "options": [
+            "自動サイクル",
+            "昼",
+            "夕日",
+            "星空の夜"
+          ]
+        },
+        "blockSize": {
+          "label": "ブロックの縮尺"
+        },
+        "cloudDensity": {
+          "label": "ブロック状の雲"
+        },
+        "weatherAmount": {
+          "label": "パーティクルとホタル"
+        },
+        "critterAmount": {
+          "label": "ピクセルの蜂"
+        },
+        "torchGlow": {
+          "label": "松明の輝き"
+        },
+        "animSpeed": {
+          "label": "サイクルの速さ"
+        },
+        "iconBlockStyle": {
+          "label": "アイコンのヴォクセル足場",
+          "options": [
+            "浮かぶ島",
+            "木の板",
+            "ピクセルフレーム"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "liquidglass": {
+      "name": "リキッドグラスの屈折表面",
+      "creditPrefix": "光学シェーダー提供:",
+      "desc": "マルチパスの WebGL2 による物理的な Apple Liquid Glass: スネルの法則のベベル屈折、RGB の色分散、2 パスのガウスフロストブラー、LCH フレネルと二角度グレア、滑らかな液体の融合（smin）、バネ物理のカーソルレンズ",
+      "groups": [
+        "ガラスと光",
+        "液体の動き",
+        "アイコンとパフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "シルクパレット",
+          "options": [
+            "タホ・アジュール",
+            "オーロラプリズム",
+            "サンセットシルク",
+            "オブシディアングラス",
+            "クラシックシルク"
+          ]
+        },
+        "refraction": {
+          "label": "光学屈折"
+        },
+        "frostAmount": {
+          "label": "フロスト拡散"
+        },
+        "dispersion": {
+          "label": "色収差の縁"
+        },
+        "mergeRate": {
+          "label": "液体の融合",
+          "hint": "浮かぶ液滴、カーソルレンズ、アイコンのガラスクレードルが近づくとどれだけ滑らかに融合するか"
+        },
+        "dropletCount": {
+          "label": "液滴の数"
+        },
+        "flowSpeed": {
+          "label": "流れの速さ"
+        },
+        "cursorLens": {
+          "label": "カーソルガラスレンズ",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "iconGlassStyle": {
+          "label": "アイコンのガラススタイル",
+          "options": [
+            "フロストカプセル",
+            "透明な液滴",
+            "プリズムの縁"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "papercut": {
+      "name": "ペーパーガーデン — カトゥの光",
+      "desc": "チューリップ、カーネーション、ヒヤシンス、糸杉、プラタナス、遠くのボスポラス海峡のスカイラインを配した、幾重にも重なるペーパーカットのシャドーボックスガーデン。デスクトップアイコンは三重の輪を持つ窪んだアーチ窓になります。",
+      "groups": [
+        "光と時間",
+        "紙",
+        "庭",
+        "動き",
+        "アイコン窓",
+        "パフォーマンス"
+      ],
+      "params": {
+        "time": {
+          "label": "時間帯",
+          "hint": "自動ではシステム時計に合わせて朝・昼・夕日・夜のパレットを切り替えます",
+          "options": [
+            "自動",
+            "朝",
+            "昼",
+            "夕日",
+            "夜"
+          ]
+        },
+        "light": {
+          "label": "光の角度",
+          "hint": "入射光の方向。影は反対側に落ちます（225° = 左上）"
+        },
+        "shadow": {
+          "label": "影の深さ",
+          "hint": "紙の層の間に落ちる影の暗さ"
+        },
+        "palette": {
+          "label": "パレット",
+          "hint": "紙の層と花の色の系統",
+          "options": [
+            "ローズガーデン",
+            "ターコイズ＆コーラル",
+            "ネイビー＆ゴールド",
+            "パステル"
+          ]
+        },
+        "grain": {
+          "label": "紙の質感",
+          "hint": "紙の繊維と粒子の強さ"
+        },
+        "gap": {
+          "label": "層の間隔",
+          "hint": "紙の層の間の距離。大きいほどシャドーボックスが深くなります"
+        },
+        "flowers": {
+          "label": "花の密度",
+          "hint": "手前のチューリップ、カーネーション、ヒヤシンスの数"
+        },
+        "trees": {
+          "label": "糸杉とプラタナス",
+          "hint": "葉の切り抜きがある左右の木の層",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "critters": {
+          "label": "鳥と蝶",
+          "hint": "空を飛ぶ紙の鳥と花の上の蝶",
+          "options": [
+            "なし",
+            "少し",
+            "たくさん"
+          ]
+        },
+        "skyline": {
+          "label": "街のスカイライン",
+          "hint": "ドーム、ミナレット、ガラタ塔のシルエット",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "frame": {
+          "label": "ボックスフレーム",
+          "hint": "画面の縁のエンボス加工の紙の枠",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "sway": {
+          "label": "そよ風",
+          "hint": "花が風に揺れる度合い"
+        },
+        "fw": {
+          "label": "フレーム幅",
+          "hint": "アイコンの周りの三つの紙の輪の合計幅"
+        },
+        "fstyle": {
+          "label": "フレームの形",
+          "hint": "アーチの窪みは上が丸く下が平らです",
+          "options": [
+            "アーチの窪み",
+            "丸型"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "hint": "レンダリング解像度の倍率と花の数の予算",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "software-world": {
+      "name": "ソフトウェア・ワールド",
+      "desc": "デスクトップアイコンがデータフロー、パケット、git ブランチ、繊細なターミナルの雰囲気を備えたインタラクティブなノードになる、生きたソフトウェアエコシステム。",
+      "groups": [
+        "エコシステム",
+        "雰囲気",
+        "パフォーマンス"
+      ],
+      "params": {
+        "animSpeed": {
+          "label": "アニメーション速度",
+          "hint": "パケット、ノードの脈動、git ブランチ、周囲の漂いの全体的な速度"
+        },
+        "networkActivity": {
+          "label": "ネットワーク活動",
+          "hint": "接続上のデータパケットの頻度とスループット"
+        },
+        "connectionIntensity": {
+          "label": "接続の強さ",
+          "hint": "ノード間の依存関係とデータフローのリンクの見え方と到達範囲"
+        },
+        "particleDensity": {
+          "label": "パーティクル密度",
+          "hint": "周囲のネットワークと背景のシステムパーティクルの密度"
+        },
+        "codeParticleDensity": {
+          "label": "コードパーティクル密度",
+          "hint": "背景の繊細なプログラミング記号パーティクルの密度"
+        },
+        "envDetail": {
+          "label": "環境の詳細",
+          "hint": "git ブランチ、ターミナルログ、ビルドアーク、グリッドのディテールレベル"
+        },
+        "quality": {
+          "label": "品質",
+          "hint": "レンダリング解像度の倍率とエコシステムの予算",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "thinking-orbs": {
+      "name": "ThinkingOrbs 3D",
+      "desc": "デスクトップ中央の大きなボリューム感のある 3D ドット球、9 つの ThinkingOrbs モードすべて、磁力カーソルホバーの傾きと波紋物理、アダプティブなデスクトップアイコンリンク",
+      "groups": [
+        "球とモード",
+        "動きとインタラクション",
+        "外観とパフォーマンス"
+      ],
+      "params": {
+        "orbDesign": {
+          "label": "球のモード",
+          "hint": "9 種類の 3D ドット ThinkingOrbs デザインをリアルタイムで切り替えます",
+          "options": [
+            "作業中",
+            "検索中",
+            "解決中",
+            "聞き取り中",
+            "接続中",
+            "紡ぎ中",
+            "構成中",
+            "呼吸中",
+            "形成中"
+          ]
+        },
+        "autoCycle": {
+          "label": "モードの自動切り替え",
+          "hint": "9 つの球モードを一定間隔で滑らかに切り替えます",
+          "options": [
+            "オフ",
+            "オン"
+          ]
+        },
+        "orbScale": {
+          "label": "球の大きさ",
+          "hint": "中央のメイン球の全体の直径"
+        },
+        "dotDensity": {
+          "label": "ドット密度",
+          "hint": "球表面のパーティクルと格子の密度"
+        },
+        "animSpeed": {
+          "label": "アニメーション速度",
+          "hint": "回転、走査子午線、波のテンポの全体"
+        },
+        "hoverReaction": {
+          "label": "ホバーとタッチの反応",
+          "hint": "3D パララックスの傾き、磁力ドットの反発、クリック/タップの衝撃波の強さ",
+          "options": [
+            "オフ",
+            "弱",
+            "強"
+          ]
+        },
+        "dotGlow": {
+          "label": "コアの輝き",
+          "hint": "周囲のコアハローとアクティブドットの発光"
+        },
+        "palette": {
+          "label": "パレット",
+          "options": [
+            "オブシディアン・モノ",
+            "ペーパー・モノ",
+            "コバルト AI",
+            "アンバーパルス",
+            "エメラルドグリッド"
+          ]
+        },
+        "iconLinks": {
+          "label": "アイコンのテレメトリリンク",
+          "hint": "アダプティブが有効なとき、デスクトップアイコンと中央の球の間に繊細な点線を描きます",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "quality": {
+          "label": "品質",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "material-impulse-gl": {
+      "name": "DiyarDesk Impulse · OpenGL (Rust)",
+      "creditPrefix": "インスピレーション元",
+      "desc": "ネイティブ Rust OpenGL 3.3 Core ハードウェア加速エンジン：超低メモリで 12 葉クッキー時計、すりガラスカード、波形音楽プレーヤー、カレンダー、タスク、システムリングを描画。",
+      "groups": [
+        "Material You カラー＆背景",
+        "DiyarDesk ウィジェット",
+        "カード外観＆アイコン",
+        "パフォーマンス"
+      ],
+      "params": {
+        "palette": {
+          "label": "ダイナミックパレット",
+          "hint": "Material You のサーフェス色とアクセントを即座に切り替え",
+          "options": [
+            "ラベンダー",
+            "セージ森",
+            "サンセット珊瑚",
+            "オーシャン",
+            "モノクロ"
+          ]
+        },
+        "colorMode": {
+          "label": "カラーモード",
+          "hint": "自動モードはローカル時刻に応じてライト／ダークを切り替えます",
+          "options": [
+            "自動",
+            "ダーク",
+            "ライト"
+          ]
+        },
+        "backdrop": {
+          "label": "背景スタイル",
+          "hint": "滑らかな Material You ブロブ、等高線リボン、星屑ボケメッシュ",
+          "options": [
+            "シルクブロブ",
+            "等高線ウェーブ",
+            "星屑メッシュ"
+          ]
+        },
+        "motion": {
+          "label": "背景アニメーション",
+          "hint": "背景グラデーションと光の動きの速さ"
+        },
+        "layout": {
+          "label": "ウィジェット配置",
+          "hint": "プリセット配置を選択（各カードの見出しをドラッグして自由移動も可能）",
+          "options": [
+            "Impulse 分割",
+            "右サイドバー",
+            "中央ベントー",
+            "ミニマル時計"
+          ]
+        },
+        "showClock": {
+          "label": "DiyarDesk 時計",
+          "hint": "Material 3 クッキーハイブリッド時計または At a Glance カードを表示",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "clockStyle": {
+          "label": "時計スタイル",
+          "hint": "12弁波形クッキーハイブリッド時計と At a Glance カードを切り替え",
+          "options": [
+            "クッキーハイブリッド",
+            "At a Glance カード"
+          ]
+        },
+        "showMedia": {
+          "label": "DiyarDesk ミュージック",
+          "hint": "Windows 再生中メディア（Spotify / YouTube 等）を波形シークバーでリアルタイム同期、またはカバーをクリックしてローカル音声再生",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showCalendar": {
+          "label": "DiyarDesk カレンダー (.ics)",
+          "hint": "月間カレンダーと予定一覧。100% オフラインで .ics 読み込み対応",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showTasks": {
+          "label": "DiyarDesk タスク",
+          "hint": "スター付き・フィルター対応のローカル ToDo リスト",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "showTools": {
+          "label": "DiyarDesk ツール",
+          "hint": "/todo コマンド、オフライン電卓・単位変換、メモ、ポモドーロ＆システムリング",
+          "options": [
+            "非表示",
+            "表示"
+          ]
+        },
+        "clock24": {
+          "label": "時刻表記",
+          "hint": "24時間表記と12時間表記（AM/PM）を切り替え",
+          "options": [
+            "12時間",
+            "24時間"
+          ]
+        },
+        "widgetScale": {
+          "label": "ウィジェット倍率",
+          "hint": "すべてのデスクトップウィジェットの全体サイズ"
+        },
+        "cardOpacity": {
+          "label": "カード不透明度",
+          "hint": "Material You サーフェスカードの透過感"
+        },
+        "glassBlur": {
+          "label": "すりガラスぼかし",
+          "hint": "カード背面のぼかし半径（Eco モード時は自動オフ）"
+        },
+        "cornerRadius": {
+          "label": "角丸の強さ",
+          "hint": "Material 3 Expressive カードとアイコンベースの角丸半径"
+        },
+        "iconStyle": {
+          "label": "アイコンベース",
+          "hint": "アダプティブ時にデスクトップアイコン下へ描く Material You プレート",
+          "options": [
+            "ソフトピル",
+            "枠線チップ",
+            "グローオーラ",
+            "オフ"
+          ]
+        },
+        "quality": {
+          "label": "画質",
+          "hint": "背景キャンバスの解像度予算",
+          "options": [
+            "低",
+            "バランス",
+            "高"
+          ]
+        }
+      }
+    },
+    "ai-mascots": {
+      "name": "AI マスコット研究所 · OpenGL (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 で動く静かな夜の未来型 AI 研究キャンパス。8 体のオリジナル AI マスコットがアイコンの作業ステーションの周りで暮らし、働き、巡回し、歩道や木々がファイルに合わせてなめらかに曲がります。",
+      "groups": [
+        "キャンパスの雰囲気",
+        "AI マスコットと動き",
+        "パフォーマンス"
+      ],
+      "params": {
+        "timeMode": {
+          "label": "環境時間",
+          "hint": "静かな夜、夕暮れ、穏やかな昼、または緩やかな昼夜サイクルを選択",
+          "options": [
+            "夜",
+            "夕方",
+            "昼",
+            "ゆっくり循環"
+          ]
+        },
+        "lightingGlow": {
+          "label": "キャンパス照明",
+          "hint": "研究室の窓、端末、中庭の街灯のやわらかな光量"
+        },
+        "iconHalo": {
+          "label": "ステーション発光",
+          "hint": "デスクトップアイコン周辺のリムライトと接続パスの光彩"
+        },
+        "mascotActivity": {
+          "label": "マスコット活動量",
+          "hint": "8 体の AI マスコットが歩き、作業し、充電し、アイコンを巡回するペース"
+        },
+        "particleDensity": {
+          "label": "データ粒子とドローン",
+          "hint": "漂うデータ粒子と小型巡回ドローンの密度"
+        },
+        "parallax": {
+          "label": "控えめな視差",
+          "hint": "カーソルに合わせてわずかに動く固定カメラの奥行き視差"
+        },
+        "quality": {
+          "label": "画質",
+          "hint": "パーティクルとエフェクトの描画負荷",
+          "options": [
+            "低",
+            "中",
+            "高"
+          ]
+        }
+      }
+    },
+    "eye-within-words": {
+      "name": "言葉の中の瞳 · OpenGL (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 のジェネレーティブ・タイポグラフィ：画面全体を読みやすい哲学的な引用句で端から端まで埋め尽くし、何千もの単語が自然に瞬き、カーソルを追う巨大なひとつの瞳を形づくります。シネマティックなカメラが全景と 2.55 倍のクローズアップの間をゆっくり行き来します（mishratanya2311/eye_python の 1:1 移植）。",
+      "groups": [
+        "パレットと演出",
+        "ベイクとシード"
+      ],
+      "params": {
+        "palette": {
+          "label": "言葉のパレット",
+          "hint": "真夜中の詩（オリジナルのシアン・青・紫）、生物発光のターコイズ、または星象の手稿アメジスト",
+          "options": [
+            "真夜中の詩",
+            "生物発光",
+            "星象手稿"
+          ]
+        },
+        "autoBlink": {
+          "label": "自然な瞬き",
+          "hint": "3〜6 秒ごとの生物的な瞬きのリズム（まれに二重瞬き）"
+        },
+        "autoZoom": {
+          "label": "シネマティック・カメラ",
+          "hint": "全景（1.0x）とクローズアップ（2.55x）の間を連続してゆっくりズーム"
+        },
+        "adaptive": {
+          "label": "アイコンの下地",
+          "hint": "デスクトップアイコンの後ろに柔らかい暗い角丸の下地を重ね、言葉の海の上でも見やすく保ちます"
+        },
+        "seed": {
+          "label": "言葉のシード",
+          "hint": "言葉の海全体を並べ替えるランダムシード（変更すると再生成）"
+        },
+        "quality": {
+          "label": "ベイク品質",
+          "hint": "仮想タイポグラフィ・キャンバスのベイク解像度",
+          "options": [
+            "低",
+            "標準",
+            "高"
+          ]
+        }
+      }
+    },
+    "cosmic-eye": {
+      "name": "コズミック ASCII アイ · OpenGL (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 リアルタイム ASCII アートループ：瞳孔の奥で自転する環付き木星から始まり、滑らかにズームアウトして琥珀色の瞳が左右を見回して瞬きし、再びシームレスに瞳の宇宙へ潜り込みます。",
+      "groups": [
+        "ASCII スタイルと配色",
+        "カメラループと操作"
+      ],
+      "params": {
+        "palette": {
+          "label": "カラーパレット",
+          "hint": "クラシック琥珀ゴールド（1:1 再現）、エメラルドコスモス、シアン星雲",
+          "options": [
+            "琥珀クラシック",
+            "エメラルドコスモス",
+            "シアン星雲"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII 文字サイズ",
+          "hint": "等幅 ASCII グリッドの大きさ（小さいほど緻密）"
+        },
+        "speed": {
+          "label": "ループ速度",
+          "hint": "ズーム・視線移動・瞬き・惑星自転の全体速度"
+        },
+        "autoLoop": {
+          "label": "シームレス宇宙ループ",
+          "hint": "瞳孔の惑星 → 全眼へズームアウト → 左右視線と瞬き → 瞳孔へズームインの無限ループ"
+        },
+        "mouseFollow": {
+          "label": "カーソル追従",
+          "hint": "全眼表示時に視線がカーソルを優しく追従（クリックで瞬き）"
+        },
+        "adaptive": {
+          "label": "アイコン背景",
+          "hint": "デスクトップアイコンの背後に柔らかな暗色下地を表示"
+        }
+      }
+    },
+    "ascii-clownfish": {
+      "name": "Clownfish & Anemone · ASCII (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 interactive ASCII coral reef wallpaper: a 3D tail-driven clownfish weaves through 50 spring-simulated anemone tentacles. Move the mouse to stir water and light up tentacles, click to drop glowing food pellets, and watch icons act as reef boulders.",
+      "groups": [
+        "ASCII Style & Palette",
+        "Physics & Interaction"
+      ],
+      "params": {
+        "palette": {
+          "label": "Color Palette",
+          "hint": "Original warm clownfish orange (1:1), Sapphire Reef, or Bio Neon",
+          "options": [
+            "Original Coral",
+            "Sapphire Reef",
+            "Bio Neon"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Cell Size",
+          "hint": "Monospace ASCII grid density (smaller = finer detail)"
+        },
+        "glow": {
+          "label": "Phosphor Glow",
+          "hint": "Intensity of bioluminescent tips and terminal bloom"
+        },
+        "speed": {
+          "label": "Swim Pace",
+          "hint": "Tail-beat frequency, reef surge, and camera orbit speed"
+        },
+        "mouseInteract": {
+          "label": "Cursor Current & Feed",
+          "hint": "Move pointer to bend & illuminate anemone arms; click to drop glowing fish food"
+        },
+        "adaptive": {
+          "label": "Icon Avoidance & Scrim",
+          "hint": "Anemone arms part gently around desktop icons with readable dark backing"
+        }
+      }
+    },
+    "ascii-jellyfish": {
+      "name": "Jellyfish Heart · ASCII (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 bioluminescent ASCII wallpaper: twin cyan and orchid jellyfish spiral upward together, weaving their tentacles into a glowing 3D heart. Move the cursor to part trailing tendrils and tilt the camera; click to send a pulsing heart wave.",
+      "groups": [
+        "ASCII Style & Palette",
+        "Orbital Dance & Interaction"
+      ],
+      "params": {
+        "palette": {
+          "label": "Color Palette",
+          "hint": "Original cyan & orchid heart (1:1), Emerald Gold, or Sunset Rose",
+          "options": [
+            "Original Ice & Orchid",
+            "Emerald Gold",
+            "Sunset Rose"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Cell Size",
+          "hint": "Monospace ASCII grid density (smaller = finer detail)"
+        },
+        "glow": {
+          "label": "Bioluminescence",
+          "hint": "Soft glow halo around jellyfish bells and oral ribbons"
+        },
+        "speed": {
+          "label": "Pulse Tempo",
+          "hint": "Bell contraction cadence and upward orbital spiral speed"
+        },
+        "mouseInteract": {
+          "label": "Cursor Vortex & Pulse",
+          "hint": "Move mouse to swirl trailing strands and tilt view; click to emit a glowing heart wave"
+        },
+        "adaptive": {
+          "label": "Icon Backing",
+          "hint": "Soft abyssal scrim behind desktop icons for crisp text contrast"
+        }
+      }
+    },
+    "ascii-shark": {
+      "name": "Shark Intercept · ASCII (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 hydrodynamic ASCII ocean wallpaper: a silver school of 80 fish parts beneath sunlit water caustics while an articulated reef shark banks through the shoal. Move the mouse to ripple water and scatter fish; click to unleash a shockwave and shark sprint.",
+      "groups": [
+        "Ocean Light & ASCII",
+        "Shoal Physics & Interaction"
+      ],
+      "params": {
+        "palette": {
+          "label": "Ocean Palette",
+          "hint": "Original turquoise sunlit reef (1:1), Deep Indigo, or Warm Lagoon",
+          "options": [
+            "Original Turquoise",
+            "Deep Indigo",
+            "Warm Lagoon"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Cell Size",
+          "hint": "Monospace ASCII grid density (smaller = finer detail)"
+        },
+        "glow": {
+          "label": "Silver Shimmer",
+          "hint": "Bloom intensity on silver fish flanks and water caustics"
+        },
+        "speed": {
+          "label": "Pursuit Speed",
+          "hint": "Pace of shark tail thrust and schooling fish maneuvers"
+        },
+        "mouseInteract": {
+          "label": "Scatter & Shockwave",
+          "hint": "Move pointer to scatter nearby fish; click for an underwater shockwave & shark burst"
+        },
+        "adaptive": {
+          "label": "Shoal Icon Avoidance",
+          "hint": "Schooling fish stream around desktop icons with subtle contrast scrims"
+        }
+      }
+    },
+    "ascii-lotus": {
+      "name": "Lotus After Rain · ASCII (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 Sobel-contoured ASCII wallpaper: a 14-petal purple lotus blooms after rain while a glistening dewdrop rolls into the pond and a bumblebee arrives to forage. Move the mouse for breeze and bee curiosity; click to drop new raindrops.",
+      "groups": [
+        "Botanical Palette & Contours",
+        "Breeze & Rain Interaction"
+      ],
+      "params": {
+        "palette": {
+          "label": "Petal Palette",
+          "hint": "Original purple lotus (1:1 UV pigments), Midnight Indigo, or Dawn Rose",
+          "options": [
+            "Original Purple",
+            "Midnight Indigo",
+            "Dawn Rose"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Cell Size",
+          "hint": "Monospace ASCII grid density (smaller = finer detail)"
+        },
+        "glow": {
+          "label": "Ripple & Pollen Glow",
+          "hint": "Subtle shimmer on golden stamens and pond water rings"
+        },
+        "speed": {
+          "label": "Bloom Pace",
+          "hint": "Speed of petal uncurling, dewdrop roll, and bumblebee flight"
+        },
+        "mouseInteract": {
+          "label": "Breeze, Bee & Raindrops",
+          "hint": "Move pointer to sweep a breeze and lure the bee; click pond water for concentric ripples"
+        },
+        "adaptive": {
+          "label": "Pond Icon Backing",
+          "hint": "Calm dark-water scrim behind desktop icons for crisp legibility"
+        }
+      }
+    },
+    "ascii-cat-knight": {
+      "name": "猫の騎士 · ASCII (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 ASCII 壁紙：輝く大剣を構えた銀鎧の子猫。Verlet 布物理の風になびくマント、瞬き、揺れる草原を再現します。",
+      "groups": [
+        "外観とカメラ",
+        "風物理とインタラクション"
+      ],
+      "params": {
+        "palette": {
+          "label": "鎧パレット",
+          "hint": "オリジナル銀鎧、ゴールデンパラディン、ムーンライトの3種",
+          "options": [
+            "オリジナル銀鎧",
+            "黄金聖騎士",
+            "月光守護者"
+          ]
+        },
+        "cameraMode": {
+          "label": "カメラモード",
+          "hint": "全身表示、シネマティックズームアウト、顔クローズアップ",
+          "options": [
+            "全身ナイト",
+            "シネマティック",
+            "クローズアップ"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII セルサイズ",
+          "hint": "等幅 ASCII グリッド密度"
+        },
+        "glow": {
+          "label": "剣閃グロー",
+          "hint": "大剣の反射光とハイライトの柔らかな発光"
+        },
+        "wind": {
+          "label": "風の強さ",
+          "hint": "マントの波打ちと草の揺れの強さ"
+        },
+        "speed": {
+          "label": "アニメーション速度",
+          "hint": "マント物理と瞬きのテンポ"
+        },
+        "mouseInteract": {
+          "label": "風・視線・剣閃操作",
+          "hint": "カーソルで風と視線を誘導し、クリックで剣閃を走らせます"
+        },
+        "adaptive": {
+          "label": "アイコン風避け",
+          "hint": "デスクトップアイコンの周りでマントが自然になびきます"
+        }
+      }
+    },
+    "lull-focus": {
+      "name": "Lull リキッド集中 · (Rust)",
+      "desc": "ネイティブ Rust + OpenGL 3.3 リキッド Soft-UI 集中コンパニオン。ひとしずくの磁器から溶けて分裂するカード、フォーカスタイマー、3Dコーラルメタボール音楽カード、ドラッグ可能な環境音バー、4-7-8呼吸、おやすみ切替、連続記録リング。",
+      "groups": [
+        "サーフェスと配置",
+        "集中とリキッド操作"
+      ],
+      "params": {
+        "layout": {
+          "label": "デスクトップ配置",
+          "hint": "ワイドベント配列、縦長クラシック、右端ドック、またはミニマル表示",
+          "options": [
+            "デスクトップ・ベント",
+            "クラシック縦列",
+            "右端ドック",
+            "ミニマル（集中＋時計）"
+          ]
+        },
+        "surfaceTone": {
+          "label": "サーフェス色調",
+          "hint": "磁器セージ、ウォームオーツ、ソフトスレート、または時刻連動",
+          "options": [
+            "磁器セージ",
+            "ウォームオーツ",
+            "ソフトスレート",
+            "自動（時刻）"
+          ]
+        },
+        "accentTone": {
+          "label": "リキッドアクセント",
+          "hint": "集中ピル、3Dメタボール、環境音、呼吸オーブの発光色",
+          "options": [
+            "コーラルオレンジ",
+            "ウォームアンバー",
+            "セージミント",
+            "コバルトブルー"
+          ]
+        },
+        "widgetScale": {
+          "label": "ウィジェット倍率",
+          "hint": "デスクトップ上のカード群全体のスケール"
+        },
+        "liquidMorph": {
+          "label": "リキッド分裂イントロ",
+          "hint": "起動時や再再生時に単一の雫から溶けて分裂する演出"
+        },
+        "speed": {
+          "label": "流体スピード",
+          "hint": "メタボールの揺らぎ、液面の波、分裂モーションの速さ"
+        },
+        "focusMinutes": {
+          "label": "集中ブロック時間",
+          "hint": "タイマーダイヤルの目標時間",
+          "options": [
+            "25分",
+            "45分",
+            "60分"
+          ]
+        },
+        "clock24": {
+          "label": "24時間表示",
+          "hint": "AM/PM の代わりに24時間表記で時刻を表示します"
+        },
+        "iconCradles": {
+          "label": "アイコン凹み台座",
+          "hint": "デスクトップアイコンの下に柔らかな凹みまたは立体台座を表示",
+          "options": [
+            "凹みポケット",
+            "立体タイル",
+            "オフ"
+          ]
+        },
+        "adaptive": {
+          "label": "アイコン回避配置",
+          "hint": "アイコンが片側に並んでいる場合、空きスペースへ自動配置します"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull ポーセリン",
+        "vertical-classic": "縦型クラシック",
+        "midnight-slate": "ミッドナイトスレート",
+        "warm-studio": "ウォームスタジオ"
+      }
+    }
+  }
+}

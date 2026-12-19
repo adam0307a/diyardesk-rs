@@ -38,17 +38,16 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Pure native Android Settings UI mounted when Rust + OpenGL ES 3.0 mode is active.
+ * Pure native Android Settings UI powered by Rust + OpenGL ES 3.0.
  *
- * Uses zero [android.webkit.WebView] and zero HTML/iframe previews: displays static theme
- * thumbnail bitmaps (or a clean dark native card when no thumbnail image exists), theme cards,
- * dynamic theme parameter controls from `prototype/themes.json`, and global toggles.
+ * Displays static theme thumbnail bitmaps (or a clean dark native card when no thumbnail image
+ * exists), theme cards, dynamic theme parameter controls from `resources/themes.json`, and
+ * global performance/language toggles.
  */
 class NativeSettingsController(
     private val context: Context,
     private val store: ThemeStore,
     private val importer: CustomThemeImporter,
-    private val onToggleRustOpenGl: (Boolean) -> Unit,
     private val onImportTheme: () -> Unit,
     private val onRemoveTheme: (String) -> Unit,
     private val onExportPreset: () -> Unit = {},
@@ -177,7 +176,7 @@ class NativeSettingsController(
             }
         }
         val fast = ui("rustOpenGlFast", "Fast & light")
-        engineSubtitleView?.text = "$fast · WebView OFF"
+        engineSubtitleView?.text = "$fast · Native Rust OpenGL ES 3.0"
         val activeNative = NativeGlBridge.isNativeTheme(store.activeTheme)
         if (activeNative) {
             previewBadgeView?.text = "Rust OpenGL ES 3.0 · ${lastPssMb} MB"
@@ -259,7 +258,7 @@ class NativeSettingsController(
 
         val subtitle = TextView(context).apply {
             val fast = ui("rustOpenGlFast", "Fast & light")
-            text = "$fast · WebView OFF"
+            text = "$fast · Native Rust OpenGL ES 3.0"
             setTextColor(Color.parseColor("#9AD7C5"))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
@@ -269,16 +268,6 @@ class NativeSettingsController(
         textCol.addView(pillsRow)
         textCol.addView(subtitle)
         card.addView(textCol)
-
-        val toggle = SwitchCompat(context).apply {
-            isChecked = store.rustOpenGl
-            setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked != store.rustOpenGl) {
-                    onToggleRustOpenGl(isChecked)
-                }
-            }
-        }
-        card.addView(toggle)
         return card
     }
 
@@ -287,9 +276,10 @@ class NativeSettingsController(
         val name = themeName(id, themeObj.optString("name", id))
         val desc = themeDesc(id, themeObj.optString("desc", ""))
         val isNative = NativeGlBridge.isNativeTheme(id)
-        val isNativeVideo = !isNative && importer.resolveCustomVideoFile(id) != null
+        val isCustomGl = !isNative && NativeGlProtocol.isCustomGlTheme(themeObj)
+        val isNativeVideo = !isNative && !isCustomGl && importer.resolveCustomVideoFile(id) != null
         val rawTier = themeObj.optString("memoryTier", "")
-        val memTier = if (rawTier.isNotBlank()) rawTier else if (isNativeVideo) "light" else ""
+        val memTier = if (rawTier.isNotBlank()) rawTier else if (isNativeVideo || isCustomGl) "light" else ""
         val isCustom = id.startsWith("custom-")
 
         val wrapper = LinearLayout(context).apply {
@@ -298,7 +288,7 @@ class NativeSettingsController(
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
-        // Static image frame (zero WebView / zero iframe)
+        // Static image preview frame
         val frame = FrameLayout(context).apply {
             background = roundedBg("#0A1714", 12, "#245447", 1)
             clipToOutline = true
@@ -349,14 +339,15 @@ class NativeSettingsController(
         // Engine badge pill (top-right)
         val badge = TextView(context).apply {
             text = when {
-                isNative -> if (lastPssMb > 0) "Rust OpenGL ES 3.0 · ${lastPssMb} MB" else "Rust OpenGL ES 3.0 · Static Preview"
-                isNativeVideo -> ui("nativeVideoBadge", "Hardware Video · MediaPlayer (0 WebView)")
+                isNative -> if (lastPssMb > 0) "Rust OpenGL ES 3.0 · ${lastPssMb} MB" else "Rust OpenGL ES 3.0"
+                isCustomGl -> "Custom GLSL · OpenGL ES 3.0"
+                isNativeVideo -> ui("nativeVideoBadge", "Hardware Video · MediaPlayer")
                 else -> "Custom Theme"
             }
             setTextColor(Color.parseColor("#E6FFF6"))
             textSize = 11f
             setTypeface(typeface, Typeface.BOLD)
-            background = roundedBg(if (isNative || isNativeVideo) "#1E6D58" else "#3C4C66", 999)
+            background = roundedBg(if (isNative || isCustomGl || isNativeVideo) "#1E6D58" else "#3C4C66", 999)
             setPadding(dp(10), dp(4), dp(10), dp(4))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1245,7 +1236,7 @@ class NativeSettingsController(
 
     private fun loadMergedThemes(): List<JSONObject> {
         return try {
-            val base = context.assets.open("prototype/themes.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val base = context.assets.open("resources/themes.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val merged = JSONObject(importer.mergedThemesJson(base))
             val arr = merged.optJSONArray("themes") ?: JSONArray()
             buildList {
@@ -1281,7 +1272,7 @@ class NativeSettingsController(
                     null
                 }
             } else {
-                context.assets.open("prototype/$clean").use { BitmapFactory.decodeStream(it, null, opts) }
+                context.assets.open("resources/$clean").use { BitmapFactory.decodeStream(it, null, opts) }
             }
         } catch (_: Exception) {
             null
@@ -1310,7 +1301,7 @@ class NativeSettingsController(
     private fun i18nTable(code: String): JSONObject {
         return i18nCache.getOrPut(code) {
             try {
-                val raw = context.assets.open("prototype/i18n/$code.json")
+                val raw = context.assets.open("resources/i18n/$code.json")
                     .bufferedReader(Charsets.UTF_8)
                     .use { it.readText() }
                 JSONObject(raw)

@@ -1,4 +1,4 @@
-"""Native looped audio playback fallback when WebKitGTK lacks autoaudiosink."""
+"""Native looped audio playback for themes with optional ambient tracks."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ def resolve_theme_audio_path(
     theme_meta: dict[str, Any] | None,
     params: dict[str, Any] | None,
     audio_dir: Path | None,
-    prototype_dir: Path,
+    resources_dir: Path,
 ) -> Path | None:
     """Resolve the active local audio file for a theme if it defines an audio control."""
     if not isinstance(theme_meta, dict):
@@ -46,9 +46,9 @@ def resolve_theme_audio_path(
     default_src = audio_ctrl.get("defaultSrc")
     if isinstance(default_src, str) and default_src:
         try:
-            proto_base = prototype_dir.resolve()
-            candidate = (proto_base / default_src).resolve()
-            candidate.relative_to(proto_base)
+            res_base = resources_dir.resolve()
+            candidate = (res_base / default_src).resolve()
+            candidate.relative_to(res_base)
             if candidate.is_file():
                 return candidate
         except OSError:
@@ -71,7 +71,7 @@ def _player_command(path: Path) -> list[str] | None:
 
 
 class NativeAudioPlayer:
-    """Manages an external looped audio subprocess on Linux hosts without WebKit audio."""
+    """Manages a native looped audio subprocess for ambient wallpaper tracks."""
 
     def __init__(self, log: Any) -> None:
         self.log = log
@@ -92,7 +92,7 @@ class NativeAudioPlayer:
         if cmd is None:
             if not self._warned_missing:
                 self._warned_missing = True
-                self.log.write("Ses oynatıcı bulunamadı (mpv, ffplay veya gst-plugins-good kurun)")
+                self.log.write("Ses oynatıcı bulunamadı (mpv, ffplay veya mpg123 kurun)")
             return
         try:
             self._proc = subprocess.Popen(

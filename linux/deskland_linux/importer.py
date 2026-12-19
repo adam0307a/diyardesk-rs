@@ -1,8 +1,7 @@
-"""Import external theme packages (.zip/.deskland), HTML pages, images, or videos."""
+"""Import external native theme packages (.zip/.deskland), GLSL shaders, images, or videos."""
 
 from __future__ import annotations
 
-import html
 import json
 import os
 import platform
@@ -18,33 +17,24 @@ from typing import Any
 from .config import atomic_write, config_dir
 
 ARCHIVE_EXTS = {".zip", ".deskland"}
-HTML_EXTS = {".html", ".htm"}
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".bmp"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov"}
 SHADER_EXTS = {".glsl", ".frag"}
 RUST_SOURCE_EXTS = {".rs", ".toml", ".lock"}
 NATIVE_BIN_EXTS = {".so", ".dll", ".dylib"}
-SUPPORTED_EXTS = ARCHIVE_EXTS | HTML_EXTS | IMAGE_EXTS | VIDEO_EXTS | SHADER_EXTS
+SUPPORTED_EXTS = ARCHIVE_EXTS | IMAGE_EXTS | VIDEO_EXTS | SHADER_EXTS
 
 ARCHIVE_ALLOWED_EXTS = (
-    HTML_EXTS
-    | IMAGE_EXTS
+    IMAGE_EXTS
     | VIDEO_EXTS
     | {
-        ".css",
-        ".js",
-        ".mjs",
         ".json",
         ".glsl",
         ".vert",
         ".frag",
-        ".wgsl",
-        ".wasm",
         ".txt",
         ".md",
-        ".xml",
         ".csv",
-        ".map",
         ".ico",
         ".ogv",
         ".mp3",
@@ -54,11 +44,8 @@ ARCHIVE_ALLOWED_EXTS = (
         ".m4a",
         ".aac",
         ".flac",
-        ".woff",
-        ".woff2",
         ".ttf",
         ".otf",
-        ".eot",
         ".obj",
         ".mtl",
         ".gltf",
@@ -158,15 +145,6 @@ def _pretty_title(stem: str) -> str:
     return cleaned or "Imported Theme"
 
 
-def _extract_html_title(content: str, fallback: str) -> str:
-    m = re.search(r"<title[^>]*>(.*?)</title>", content, flags=re.IGNORECASE | re.DOTALL)
-    if m:
-        title = re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()
-        if title:
-            return title[:60]
-    return fallback
-
-
 def _safe_zip_members(
     zf: zipfile.ZipFile, *, allow_native: bool = False
 ) -> list[tuple[zipfile.ZipInfo, list[str]]]:
@@ -202,36 +180,6 @@ def _safe_zip_members(
     if not has_root_files and len(top_dirs) == 1:
         entries = [(info, parts[1:]) for info, parts in entries]
     return entries
-
-
-def _find_entry_html(theme_dir: Path, preferred: str | None = None) -> str:
-    if preferred is not None:
-        if not isinstance(preferred, str) or not preferred.strip():
-            raise ValueError("Invalid entry path in theme manifest")
-        clean = preferred.strip().lstrip("/").replace("\\", "/")
-        cand = (theme_dir / clean).resolve()
-        try:
-            cand.relative_to(theme_dir.resolve())
-        except ValueError as exc:
-            raise ValueError(f"Unsafe entry path in theme manifest: {preferred}") from exc
-        if not cand.is_file() or cand.suffix.lower() not in HTML_EXTS:
-            raise ValueError(f"Entry HTML file not found in archive: {clean}")
-        return clean
-    if (theme_dir / "index.html").is_file():
-        return "index.html"
-    root_html = sorted(
-        p.name for p in theme_dir.iterdir() if p.is_file() and p.suffix.lower() in HTML_EXTS
-    )
-    if root_html:
-        return root_html[0]
-    nested_html = sorted(
-        p.relative_to(theme_dir).as_posix()
-        for p in theme_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in HTML_EXTS
-    )
-    if nested_html:
-        return nested_html[0]
-    raise ValueError("No .html entry page found in archive")
 
 
 def _sanitize_color(value: Any, fallback: str = "#4a9eff") -> str:
@@ -389,150 +337,6 @@ def _groups_from_settings(raw_settings: Any) -> list[dict[str, Any]]:
     return _sanitize_groups([{"name": gname, "params": params} for gname, params in grouped.items()])
 
 
-def _shader_wrapper_html(title: str, glsl_source: str) -> str:
-    safe_title = html.escape(title)
-    encoded_glsl = json.dumps(glsl_source)
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{safe_title}</title>
-<style>html,body,canvas{{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#090c14;display:block;}}</style>
-</head>
-<body>
-<canvas id="gl"></canvas>
-<script>
-(() => {{
-  const canvas = document.getElementById('gl');
-  const gl = canvas.getContext('webgl', {{ preserveDrawingBuffer: true, antialias: false }});
-  if (!gl) return;
-  const rawFrag = {encoded_glsl};
-  const hasMainImage = /void\\s+mainImage\\s*\\(/.test(rawFrag);
-  const header = [
-    'precision highp float;',
-    'uniform float u_time;',
-    'uniform vec2 u_resolution;',
-    'uniform vec2 u_mouse;',
-    'uniform float u_speed;',
-    'uniform float u_brightness;',
-    'uniform float u_audio;',
-    'uniform int u_iconCount;',
-    'uniform vec4 u_icons[32];',
-    'uniform vec3 iResolution;',
-    'uniform float iTime;',
-    'uniform vec4 iMouse;',
-  ].join('\\n') + '\\n';
-  const stripped = rawFrag.replace(/^\\s*precision\\s+\\w+\\s+float\\s*;/gm, '');
-  const fragSrc = header + stripped + (hasMainImage
-    ? '\\nvoid main(){{ vec4 c=vec4(0.0); mainImage(c, gl_FragCoord.xy); gl_FragColor=vec4(c.rgb*u_brightness, 1.0); }}\\n'
-    : '');
-  const vertSrc = 'attribute vec2 a_pos; void main(){{ gl_Position = vec4(a_pos, 0.0, 1.0); }}';
-  function compile(type, src) {{
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader compile error');
-    return s;
-  }}
-  const prog = gl.createProgram();
-  try {{
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vertSrc));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fragSrc));
-    gl.linkProgram(prog);
-  }} catch (err) {{
-    document.body.innerHTML = '<pre style="color:#f78;padding:20px;font:13px monospace">' + String(err) + '</pre>';
-    return;
-  }}
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
-  const locPos = gl.getAttribLocation(prog, 'a_pos');
-  gl.enableVertexAttribArray(locPos);
-  gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
-
-  const U = name => gl.getUniformLocation(prog, name);
-  const uTime = U('u_time'), uRes = U('u_resolution'), uMouse = U('u_mouse'),
-        uSpeed = U('u_speed'), uBright = U('u_brightness'), uAudio = U('u_audio'),
-        uIconCount = U('u_iconCount'), uIcons = U('u_icons'),
-        iRes = U('iResolution'), iTime = U('iTime'), iMouse = U('iMouse');
-
-  const cfg = {{ speed: 1.0, brightness: 1.0 }};
-  let paused = false, mouseX = 0, mouseY = 0, audioRms = 0, icons = new Float32Array(128), iconCount = 0;
-  let simTime = 0, lastTs = performance.now();
-
-  function resize() {{
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    canvas.width = Math.max(1, Math.floor(innerWidth * dpr));
-    canvas.height = Math.max(1, Math.floor(innerHeight * dpr));
-    gl.viewport(0, 0, canvas.width, canvas.height);
-  }}
-  addEventListener('resize', resize);
-  resize();
-
-  function applyMsg(raw) {{
-    let m = raw;
-    if (typeof m === 'string') {{ try {{ m = JSON.parse(m); }} catch (_) {{ return; }} }}
-    if (!m || typeof m !== 'object') return;
-    if (m.t === 'settings' && m.v) {{
-      if (typeof m.v.speed === 'number') cfg.speed = m.v.speed;
-      if (typeof m.v.brightness === 'number') cfg.brightness = m.v.brightness;
-    }} else if (m.t === 'reset') {{
-      cfg.speed = 1.0; cfg.brightness = 1.0;
-    }} else if (m.t === 'pause') {{
-      paused = !!m.v;
-    }} else if (m.t === 'pointer' && typeof m.x === 'number') {{
-      mouseX = m.x * (window.devicePixelRatio || 1);
-      mouseY = canvas.height - m.y * (window.devicePixelRatio || 1);
-    }} else if (m.t === 'audioLevels' && typeof m.rms === 'number') {{
-      audioRms = m.rms;
-    }} else if (m.t === 'icons' && Array.isArray(m.r)) {{
-      iconCount = Math.min(32, m.r.length);
-      for (let i = 0; i < iconCount; i++) {{
-        const r = m.r[i] || [0,0,0,0];
-        icons[i*4] = r[0] || 0; icons[i*4+1] = r[1] || 0; icons[i*4+2] = r[2] || 0; icons[i*4+3] = r[3] || 0;
-      }}
-    }}
-  }}
-  addEventListener('message', e => applyMsg(e.data));
-  if (window.chrome && window.chrome.webview) window.chrome.webview.addEventListener('message', e => applyMsg(e.data));
-  addEventListener('pointermove', e => {{ mouseX = e.clientX * (window.devicePixelRatio||1); mouseY = canvas.height - e.clientY * (window.devicePixelRatio||1); }}, {{ passive: true }});
-
-  function render(ts) {{
-    requestAnimationFrame(render);
-    const dt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
-    lastTs = ts;
-    if (paused) return;
-    simTime += dt * cfg.speed;
-    if (uTime) gl.uniform1f(uTime, simTime);
-    if (iTime) gl.uniform1f(iTime, simTime);
-    if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
-    if (iRes) gl.uniform3f(iRes, canvas.width, canvas.height, 1.0);
-    if (uMouse) gl.uniform2f(uMouse, mouseX, mouseY);
-    if (iMouse) gl.uniform4f(iMouse, mouseX, mouseY, 0, 0);
-    if (uSpeed) gl.uniform1f(uSpeed, cfg.speed);
-    if (uBright) gl.uniform1f(uBright, cfg.brightness);
-    if (uAudio) gl.uniform1f(uAudio, audioRms);
-    if (uIconCount) gl.uniform1i(uIconCount, iconCount);
-    if (uIcons) gl.uniform4fv(uIcons, icons);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-  }}
-  window.desklandSnapshot = () => canvas.toDataURL('image/png');
-  requestAnimationFrame(render);
-  if (new URLSearchParams(location.search).get('preview') === '1') parent.postMessage(JSON.stringify({{ t: 'ready' }}), '*');
-  else if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage('ready');
-}})();
-</script>
-</body>
-</html>
-"""
-
-
-def _validate_html_file(path: Path) -> str:
-    raw = path.read_bytes()
-    if not raw or b"\x00" in raw:
-        raise ValueError(f"HTML file is empty or corrupted: {path.name}")
-    return raw.decode("utf-8", errors="replace")
-
-
 def _copy_limited(src_fp, dst_fp, remaining_bytes: int) -> int:
     written = 0
     while True:
@@ -556,21 +360,20 @@ def _find_archive_thumb(theme_dir: Path, theme_id: str, manifest_thumb: Any) -> 
         try:
             cand.relative_to(theme_dir.resolve())
             if cand.is_file():
-                return f"url(__custom/{theme_id}/{rel}) center / cover no-repeat"
+                return str(cand)
         except ValueError:
             pass
     for name in (
         "thumb.webp",
         "thumb.png",
         "thumb.jpg",
-        "thumb.svg",
         "preview.webp",
         "preview.png",
         "preview.jpg",
-        "preview.svg",
     ):
-        if (theme_dir / name).is_file():
-            return f"url(__custom/{theme_id}/{name}) center / cover no-repeat"
+        cand = theme_dir / name
+        if cand.is_file():
+            return str(cand.resolve())
     return (
         "radial-gradient(circle at 28% 35%, rgba(120,210,255,0.45) 0%, transparent 45%), "
         "radial-gradient(circle at 75% 70%, rgba(180,120,255,0.38) 0%, transparent 48%), "
@@ -578,187 +381,68 @@ def _find_archive_thumb(theme_dir: Path, theme_id: str, manifest_thumb: Any) -> 
     )
 
 
-def _media_wrapper_html(media_filename: str, is_video: bool, title: str) -> str:
-    safe_title = html.escape(title)
-    safe_media = html.escape(media_filename)
-    tag = (
-        f'<video id="media" src="{safe_media}" autoplay loop muted playsinline></video>'
-        if is_video
-        else f'<img id="media" src="{safe_media}" alt="{safe_title}">'
-    )
-    speed_block = (
-        "  if (!isVideo) return;\n"
-        "  media.playbackRate = Math.max(0.25, Math.min(2.0, P.speed || 1));\n"
-    )
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{safe_title}</title>
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  html, body {{ width: 100%; height: 100%; overflow: hidden; background: #0d1117; }}
-  #stage {{ position: fixed; inset: 0; overflow: hidden; }}
-  #media {{
-    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-    transform-origin: center center; will-change: transform, filter;
-  }}
-  #halo {{
-    position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none;
-  }}
-  #ghosts {{ position: fixed; inset: 0; pointer-events: none; display: none; }}
-  body.preview #ghosts {{ display: block; }}
-  .ghost {{
-    position: absolute; display: flex; flex-direction: column; align-items: center;
-    padding-top: 6px; opacity: .28;
-  }}
-  .ghost i {{ width: 40px; height: 40px; border-radius: 9px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }}
-  .ghost b {{ width: 46px; height: 6px; margin-top: 8px; border-radius: 3px; background: #fff; }}
-</style>
-</head>
-<body>
-<div id="stage">{tag}</div>
-<canvas id="halo"></canvas>
-<script>
-'use strict';
-const QS = new URLSearchParams(location.search);
-const WALL = QS.has('wallpaper');
-const PREVIEW = QS.has('preview');
-const isVideo = {'true' if is_video else 'false'};
-const P = {{ brightness: 1, dimIcons: 0.28, {'speed: 1' if is_video else 'motion: 0.35'}, adaptive: 1 }};
-const DEFAULTS = Object.assign({{}}, P);
-const media = document.getElementById('media');
-const haloCv = document.getElementById('halo');
-const haloCtx = haloCv.getContext('2d');
-let icons = [];
-let paused = false;
-let t0 = performance.now();
+def _image_wallpaper_frag() -> str:
+    """Generate a native OpenGL 3.3 Core GLSL fragment shader for image wallpapers."""
+    return """#version 330 core
+in vec2 v_uv;
+out vec4 fragColor;
 
-function resize() {{
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  haloCv.width = Math.max(1, Math.round(innerWidth * dpr));
-  haloCv.height = Math.max(1, Math.round(innerHeight * dpr));
-  haloCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawHalo();
-}}
+uniform float u_time;
+uniform vec2 u_res;
+uniform float u_brightness;
+uniform float u_motion;
+uniform float u_dimIcons;
+uniform int u_adaptive;
+uniform int u_icon_count;
+uniform vec4 u_icons[64];
+uniform sampler2D u_tex0;
+uniform vec2 u_tex0_size;
 
-function drawHalo() {{
-  haloCtx.clearRect(0, 0, innerWidth, innerHeight);
-  if (!P.adaptive || P.dimIcons <= 0.01 || !icons.length) return;
-  const a = Math.min(0.75, Math.max(0, P.dimIcons)) * 0.65;
-  for (const ic of icons) {{
-    const cx = ic.x + ic.w * 0.5, cy = ic.y + ic.h * 0.5;
-    const rad = Math.max(ic.w, ic.h) * 0.9;
-    const g = haloCtx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
-    g.addColorStop(0, 'rgba(8, 12, 18, ' + a.toFixed(3) + ')');
-    g.addColorStop(1, 'rgba(8, 12, 18, 0)');
-    haloCtx.fillStyle = g;
-    haloCtx.beginPath();
-    haloCtx.arc(cx, cy, rad, 0, Math.PI * 2);
-    haloCtx.fill();
-  }}
-}}
+void main() {
+    vec2 res = max(u_res, vec2(1.0));
+    vec2 texSize = max(u_tex0_size, vec2(1.0));
+    float brightness = clamp(u_brightness > 0.001 ? u_brightness : 1.0, 0.25, 1.5);
+    float motion = clamp(u_motion, 0.0, 1.0);
+    float dimIcons = clamp(u_dimIcons, 0.0, 1.0);
 
-function syncVisuals(now) {{
-  const b = Math.max(0.35, Math.min(1.5, P.brightness || 1));
-  media.style.filter = 'brightness(' + b.toFixed(2) + ')';
-  if (isVideo) {{
-{speed_block}
-    media.style.transform = 'scale(1)';
-  }} else {{
-    const amt = Math.max(0, Math.min(1, P.motion || 0));
-    if (amt <= 0.01) {{
-      media.style.transform = 'scale(1)';
-    }} else {{
-      const s = (now - t0) * 0.00035;
-      const sc = 1 + amt * (0.04 + 0.03 * (0.5 + 0.5 * Math.sin(s)));
-      const dx = Math.sin(s * 0.7) * amt * 10;
-      const dy = Math.cos(s * 0.53) * amt * 7;
-      media.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + sc.toFixed(4) + ')';
-    }}
-  }}
-}}
+    float screenAspect = res.x / res.y;
+    float imgAspect = texSize.x / texSize.y;
+    vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+    if (screenAspect > imgAspect) {
+        float scale = imgAspect / screenAspect;
+        uv.y = (uv.y - 0.5) * scale + 0.5;
+    } else {
+        float scale = screenAspect / imgAspect;
+        uv.x = (uv.x - 0.5) * scale + 0.5;
+    }
 
-function tick(now) {{
-  if (!paused) syncVisuals(now);
-  requestAnimationFrame(tick);
-}}
+    if (motion > 0.005) {
+        float s = u_time * 0.35;
+        float zoom = 1.0 + motion * (0.04 + 0.03 * (0.5 + 0.5 * sin(s)));
+        vec2 drift = vec2(sin(s * 0.7) * 0.008, cos(s * 0.53) * 0.006) * motion;
+        uv = (uv - 0.5) / zoom + 0.5 + drift;
+    }
 
-function applySettings(v) {{
-  for (const k in v) {{
-    if (k in P && typeof v[k] === 'number') P[k] = v[k];
-  }}
-  syncVisuals(performance.now());
-  drawHalo();
-}}
+    vec3 col = texture(u_tex0, clamp(uv, 0.0, 1.0)).rgb * brightness;
 
-function drawGhosts() {{
-  const box = document.getElementById('ghosts');
-  if (!box) return;
-  box.innerHTML = icons.map(ic => '<div class="ghost" style="left:' + ic.x + 'px;top:' + ic.y + 'px;width:' + ic.w + 'px;height:' + ic.h + 'px"><i></i><b></b></div>').join('');
-}}
+    if (u_adaptive != 0 && dimIcons > 0.01 && u_icon_count > 0) {
+        vec2 px = vec2(v_uv.x * res.x, (1.0 - v_uv.y) * res.y);
+        float halo = 0.0;
+        int n = min(u_icon_count, 64);
+        for (int i = 0; i < n; i++) {
+            vec4 r = u_icons[i];
+            vec2 center = r.xy + 0.5 * r.zw;
+            vec2 sz = max(r.zw, vec2(32.0));
+            float rad = max(sz.x, sz.y) * 0.9;
+            float d = length(px - center);
+            float a = smoothstep(rad, rad * 0.15, d);
+            halo = max(halo, a);
+        }
+        col = mix(col, vec3(0.031, 0.047, 0.071), halo * clamp(dimIcons, 0.0, 0.75) * 0.65);
+    }
 
-function handleMsg(m) {{
-  if (!m) return;
-  if (m.t === 'pause') {{
-    paused = PREVIEW ? false : !!m.v;
-    if (isVideo) {{
-      if (paused) media.pause(); else media.play().catch(() => {{}});
-    }}
-    return;
-  }}
-  if (m.t === 'settings') {{ applySettings(m.v || {{}}); return; }}
-  if (m.t === 'reset') {{ applySettings(Object.assign({{}}, DEFAULTS, m.v || {{}})); return; }}
-  if (m.t === 'icons') {{
-    const k = window.devicePixelRatio || 1;
-    icons = m.vis ? (m.r || []).map(([l, t, r, b]) => ({{ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k }})) : [];
-    if (PREVIEW) drawGhosts();
-    drawHalo();
-  }}
-}}
-
-if (PREVIEW) {{
-  document.body.classList.add('preview');
-  const g = document.createElement('div');
-  g.id = 'ghosts';
-  document.body.appendChild(g);
-  addEventListener('message', ev => {{
-    if (ev.source === parent) handleMsg(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data);
-  }});
-  parent.postMessage(JSON.stringify({{ t: 'ready' }}), '*');
-}} else if (WALL && window.chrome && window.chrome.webview) {{
-  window.chrome.webview.addEventListener('message', ev => handleMsg(JSON.parse(ev.data)));
-  window.chrome.webview.postMessage('ready');
-}}
-
-window.desklandSnapshot = function () {{
-  const cw = Math.max(320, innerWidth), ch = Math.max(180, innerHeight);
-  const c = document.createElement('canvas');
-  c.width = cw; c.height = ch;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0d1117';
-  ctx.fillRect(0, 0, cw, ch);
-  try {{
-    const mw = isVideo ? (media.videoWidth || cw) : (media.naturalWidth || cw);
-    const mh = isVideo ? (media.videoHeight || ch) : (media.naturalHeight || ch);
-    const sc = Math.max(cw / mw, ch / mh);
-    const dw = mw * sc, dh = mh * sc;
-    ctx.drawImage(media, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
-  }} catch (_) {{}}
-  ctx.drawImage(haloCv, 0, 0, cw, ch);
-  const tw = 760, th = Math.round(tw * ch / cw);
-  const tc = document.createElement('canvas');
-  tc.width = tw; tc.height = th;
-  tc.getContext('2d').drawImage(c, 0, 0, tw, th);
-  return {{ canvas: c, thumb: tc.toDataURL('image/jpeg', 0.88) }};
-}};
-
-addEventListener('resize', resize);
-resize();
-requestAnimationFrame(tick);
-</script>
-</body>
-</html>
+    fragColor = vec4(col, 1.0);
+}
 """
 
 
@@ -822,32 +506,13 @@ def _normalize_manifest_engine(raw: Any) -> str:
         return "opengl-rust"
     if val in ("opengl-glsl", "opengl", "gl", "glsl", "shader"):
         return "opengl-glsl"
-    if val in ("web", "html", "webview", "webkit"):
-        return "web"
+    if val in ("native-video", "video"):
+        return "native-video"
     return ""
 
 
-def _native_gl_card_html(title: str, engine: str) -> str:
-    safe_title = html.escape(title)
-    badge = "Rust + OpenGL 3.3 Plugin" if engine == "opengl-rust" else "OpenGL 3.3 Core GLSL"
-    return (
-        "<!doctype html><html><head><meta charset='utf-8'>"
-        f"<title>{safe_title}</title>"
-        "<style>html,body{margin:0;height:100%;display:grid;place-items:center;"
-        "background:radial-gradient(circle at 30% 30%,#1b2640,#0c101b 70%);color:#e6eefc;"
-        "font-family:system-ui,sans-serif;text-align:center}"
-        ".pill{display:inline-block;padding:6px 14px;border-radius:999px;"
-        "background:rgba(50,197,184,.18);border:1px solid rgba(50,197,184,.45);"
-        "color:#7ee8de;font-size:12px;margin-bottom:10px}</style></head>"
-        f"<body><div><div class='pill'>{badge}</div><h2>{safe_title}</h2>"
-        "<p style='opacity:.72;font-size:13px'>Bu tema yerel Rust + OpenGL 3.3 motorunda çalışır.</p>"
-        "</div><script>try{window.chrome&&window.chrome.webview&&window.chrome.webview.postMessage('ready')}catch(e){}</script>"
-        "</body></html>"
-    )
-
-
 def inspect_theme_archive(source: Path) -> dict[str, Any]:
-    """Inspect a theme file/archive before import and classify its target engine(s)."""
+    """Inspect a theme file/archive before import and classify its native target engine."""
     src = Path(source)
     if not src.is_file():
         raise ValueError(f"Selected file does not exist: {src}")
@@ -858,30 +523,20 @@ def inspect_theme_archive(source: Path) -> dict[str, Any]:
         raise ValueError(f"Unsupported file type: {ext or 'none'}")
 
     title = _pretty_title(src.stem)
-    if ext in SHADER_EXTS:
-        head = src.read_bytes()[:2048].decode("utf-8", errors="ignore")
-        if ("#version 330" in head or "#version 4" in head) and "mainImage(" not in head:
-            return {
-                "kind": "opengl-glsl",
-                "engines": ["opengl-glsl"],
-                "requires_native_trust": False,
-                "has_rust_source": False,
-                "has_prebuilt_binary": False,
-                "name": title,
-            }
+    if ext in SHADER_EXTS or ext in IMAGE_EXTS:
         return {
-            "kind": "web",
-            "engines": ["web"],
+            "kind": "opengl-glsl",
+            "engines": ["opengl-glsl"],
             "requires_native_trust": False,
             "has_rust_source": False,
             "has_prebuilt_binary": False,
             "name": title,
         }
 
-    if ext not in ARCHIVE_EXTS:
+    if ext in VIDEO_EXTS:
         return {
-            "kind": "web",
-            "engines": ["web"],
+            "kind": "native-video",
+            "engines": ["native-video"],
             "requires_native_trust": False,
             "has_rust_source": False,
             "has_prebuilt_binary": False,
@@ -918,9 +573,8 @@ def inspect_theme_archive(source: Path) -> dict[str, Any]:
         has_rust_source = has_cargo and has_rs
         has_prebuilt_binary = any(Path(p).suffix.lower() in NATIVE_BIN_EXTS for p in rel_paths)
         has_rust_plugin = has_rust_source or has_prebuilt_binary or declared == "opengl-rust"
-
         has_glsl = any(Path(p).suffix.lower() in SHADER_EXTS for p in rel_paths)
-        has_html = any(Path(p).suffix.lower() in HTML_EXTS for p in rel_paths)
+        has_video = any(Path(p).suffix.lower() in VIDEO_EXTS for p in rel_paths)
 
         # Reject archives containing disallowed/native extensions unless they are genuine Rust plugins
         if not has_rust_plugin:
@@ -928,27 +582,21 @@ def inspect_theme_archive(source: Path) -> dict[str, Any]:
                 if not _is_allowed_archive_member(parts[-1], allow_native=False):
                     raise ValueError(f"Unsupported file type in theme archive: {'/'.join(parts)}")
 
-        engines: list[str] = []
         if has_rust_plugin:
-            engines.append("opengl-rust")
-        elif declared == "opengl-glsl" or (has_glsl and not has_html) or bool(manifest.get("shader")):
-            engines.append("opengl-glsl")
+            engine = "opengl-rust"
+        elif declared == "opengl-glsl" or has_glsl or bool(manifest.get("shader")):
+            engine = "opengl-glsl"
+        elif declared == "native-video" or has_video:
+            engine = "native-video"
+        else:
+            raise ValueError(
+                "Archive must contain a GLSL shader (.frag/.glsl), a Rust OpenGL plugin, or a video file."
+            )
 
-        if has_html and declared not in ("opengl-glsl", "opengl-rust"):
-            engines.append("web")
-        elif has_html and declared in ("opengl-glsl", "opengl-rust"):
-            # Dual package explicitly declaring OpenGL while also shipping a Web fallback
-            if "web" not in engines and any(p.lower() == "index.html" for p in rel_paths):
-                engines.append("web")
-
-        if not engines:
-            engines = ["web"]
-
-        kind = "dual" if len(engines) > 1 else engines[0]
         return {
-            "kind": kind,
-            "engines": engines,
-            "requires_native_trust": "opengl-rust" in engines,
+            "kind": engine,
+            "engines": [engine],
+            "requires_native_trust": engine == "opengl-rust",
             "has_rust_source": has_rust_source,
             "has_prebuilt_binary": has_prebuilt_binary,
             "name": name,
@@ -1062,7 +710,7 @@ def import_theme_file(
     preferred_engine: str | None = None,
     allow_native_code: bool = False,
 ) -> dict[str, Any]:
-    """Import a theme package (Web, OpenGL GLSL, or Rust cdylib plugin), HTML, shader, image, or video."""
+    """Import a native theme package (OpenGL GLSL, Rust cdylib plugin, or video), shader, image, or video."""
     src = Path(source)
     if not src.is_file():
         raise ValueError(f"Selected file does not exist: {src}")
@@ -1152,8 +800,6 @@ def import_theme_file(
 
             if chosen_engine == "opengl-glsl":
                 preferred_shader = manifest.get("shader") or manifest.get("fragment") or manifest.get("entry")
-                if isinstance(preferred_shader, str) and preferred_shader.lower().endswith((".html", ".htm")):
-                    preferred_shader = None
                 entry = _find_entry_glsl(theme_dir, preferred_shader)
                 vert_spec = manifest.get("vert") or manifest.get("vertex")
                 vert_rel = _safe_rel_file(theme_dir, vert_spec, {".vert", ".glsl"}) if vert_spec else None
@@ -1164,8 +810,6 @@ def import_theme_file(
                         if isinstance(tpath, str) and tpath.strip():
                             textures_rel.append(_safe_rel_file(theme_dir, tpath, IMAGE_EXTS))
                 title = str(manifest.get("name") or manifest.get("title") or _pretty_title(src.stem))[:60]
-                if not (theme_dir / "index.html").is_file():
-                    (theme_dir / "index.html").write_text(_native_gl_card_html(title, "opengl-glsl"), encoding="utf-8")
                 theme_obj = {
                     "id": theme_id,
                     "name": title,
@@ -1173,7 +817,6 @@ def import_theme_file(
                     "engine": "opengl-glsl",
                     "themeDir": str(theme_dir.resolve()),
                     "entry": entry,
-                    "page": f"__custom/{theme_id}/index.html",
                     "status": "ready",
                     "product": "free",
                     "custom": True,
@@ -1194,8 +837,6 @@ def import_theme_file(
                 if entry is None:
                     entry = _compile_rust_plugin(theme_dir)
                 title = str(manifest.get("name") or manifest.get("title") or _pretty_title(src.stem))[:60]
-                if not (theme_dir / "index.html").is_file():
-                    (theme_dir / "index.html").write_text(_native_gl_card_html(title, "opengl-rust"), encoding="utf-8")
                 theme_obj = {
                     "id": theme_id,
                     "name": title,
@@ -1203,7 +844,6 @@ def import_theme_file(
                     "engine": "opengl-rust",
                     "themeDir": str(theme_dir.resolve()),
                     "entry": entry,
-                    "page": f"__custom/{theme_id}/index.html",
                     "status": "ready",
                     "product": "free",
                     "custom": True,
@@ -1215,33 +855,35 @@ def import_theme_file(
                     theme_obj["groups"] = groups
 
             else:
-                preferred_entry = (
-                    manifest.get("entry")
-                    or manifest.get("page")
-                    or manifest.get("main")
-                    or manifest.get("file")
-                )
-                if isinstance(preferred_entry, str) and not preferred_entry.lower().endswith((".html", ".htm")):
-                    preferred_entry = None
-                entry = _find_entry_html(theme_dir, preferred_entry)
-                entry_html = _validate_html_file(theme_dir / entry)
-                html_title = _extract_html_title(entry_html, _pretty_title(src.stem))
+                preferred_video = manifest.get("entry") or manifest.get("video") or manifest.get("file")
+                if preferred_video:
+                    entry = _safe_rel_file(theme_dir, str(preferred_video), VIDEO_EXTS)
+                else:
+                    vids = sorted(
+                        p.relative_to(theme_dir).as_posix()
+                        for p in theme_dir.rglob("*")
+                        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
+                    )
+                    if not vids:
+                        raise ValueError("No supported video file found in archive.")
+                    entry = vids[0]
+                title = str(manifest.get("name") or manifest.get("title") or _pretty_title(src.stem))[:60]
                 theme_obj = {
                     "id": theme_id,
-                    "name": str(manifest.get("name") or manifest.get("title") or html_title)[:60],
-                    "desc": str(manifest.get("desc") or manifest.get("description") or "Imported custom theme package."),
-                    "engine": "web",
-                    "page": f"__custom/{theme_id}/{entry}",
+                    "name": title,
+                    "desc": str(manifest.get("desc") or manifest.get("description") or "Imported native video wallpaper."),
+                    "engine": "native-video",
+                    "mediaType": "video",
+                    "themeDir": str(theme_dir.resolve()),
                     "entry": entry,
                     "status": "ready",
                     "product": "free",
                     "custom": True,
                     "imported": True,
-                    "adaptive": bool(manifest.get("adaptive", False)),
+                    "adaptive": False,
                     "thumb": _find_archive_thumb(theme_dir, theme_id, thumb_spec),
+                    "groups": groups or _media_params(True),
                 }
-                if groups:
-                    theme_obj["groups"] = groups
 
         elif ext in SHADER_EXTS:
             raw_glsl = src.read_bytes()
@@ -1250,120 +892,81 @@ def import_theme_file(
             glsl_src = raw_glsl.decode("utf-8", errors="replace")
             title = _pretty_title(src.stem)
             (theme_dir / "main.frag").write_text(glsl_src, encoding="utf-8")
-            if chosen_engine == "opengl-glsl":
-                (theme_dir / "index.html").write_text(_native_gl_card_html(title, "opengl-glsl"), encoding="utf-8")
-                theme_obj = {
-                    "id": theme_id,
-                    "name": title[:60],
-                    "desc": "Imported OpenGL 3.3 Core GLSL fragment shader.",
-                    "engine": "opengl-glsl",
-                    "themeDir": str(theme_dir.resolve()),
-                    "entry": "main.frag",
-                    "page": f"__custom/{theme_id}/index.html",
-                    "status": "ready",
-                    "product": "free",
-                    "custom": True,
-                    "imported": True,
-                    "adaptive": True,
-                    "thumb": (
-                        "radial-gradient(circle at 28% 35%, rgba(168,95,255,0.52) 0%, transparent 50%), "
-                        "radial-gradient(circle at 75% 68%, rgba(72,210,255,0.42) 0%, transparent 48%), "
-                        "linear-gradient(150deg, #131126 0%, #1d2642 55%, #111829 100%)"
-                    ),
-                    "groups": [
-                        {
-                            "name": "Shader",
-                            "params": [
-                                {"key": "speed", "label": "Speed", "min": 0.1, "max": 3.0, "step": 0.05, "default": 1.0, "format": "times"},
-                                {"key": "brightness", "label": "Brightness", "min": 0.4, "max": 1.4, "step": 0.01, "default": 1.0, "format": "percent"},
-                            ],
-                        }
-                    ],
-                }
-            else:
-                (theme_dir / "shader.glsl").write_text(glsl_src, encoding="utf-8")
-                (theme_dir / "index.html").write_text(_shader_wrapper_html(title, glsl_src), encoding="utf-8")
-                theme_obj = {
-                    "id": theme_id,
-                    "name": title[:60],
-                    "desc": "Imported GLSL WebGL fragment shader.",
-                    "engine": "web",
-                    "page": f"__custom/{theme_id}/index.html",
-                    "entry": "index.html",
-                    "status": "ready",
-                    "product": "free",
-                    "custom": True,
-                    "imported": True,
-                    "adaptive": True,
-                    "thumb": (
-                        "radial-gradient(circle at 28% 35%, rgba(168,95,255,0.52) 0%, transparent 50%), "
-                        "radial-gradient(circle at 75% 68%, rgba(72,210,255,0.42) 0%, transparent 48%), "
-                        "linear-gradient(150deg, #131126 0%, #1d2642 55%, #111829 100%)"
-                    ),
-                    "groups": [
-                        {
-                            "name": "Shader",
-                            "params": [
-                                {"key": "speed", "label": "Speed", "min": 0.1, "max": 3.0, "step": 0.05, "default": 1.0, "format": "times"},
-                                {"key": "brightness", "label": "Brightness", "min": 0.4, "max": 1.4, "step": 0.01, "default": 1.0, "format": "percent"},
-                            ],
-                        }
-                    ],
-                }
+            theme_obj = {
+                "id": theme_id,
+                "name": title[:60],
+                "desc": "Imported OpenGL 3.3 Core GLSL fragment shader.",
+                "engine": "opengl-glsl",
+                "themeDir": str(theme_dir.resolve()),
+                "entry": "main.frag",
+                "status": "ready",
+                "product": "free",
+                "custom": True,
+                "imported": True,
+                "adaptive": True,
+                "thumb": (
+                    "radial-gradient(circle at 28% 35%, rgba(168,95,255,0.52) 0%, transparent 50%), "
+                    "radial-gradient(circle at 75% 68%, rgba(72,210,255,0.42) 0%, transparent 48%), "
+                    "linear-gradient(150deg, #131126 0%, #1d2642 55%, #111829 100%)"
+                ),
+                "groups": [
+                    {
+                        "name": "Shader",
+                        "params": [
+                            {"key": "speed", "label": "Speed", "min": 0.1, "max": 3.0, "step": 0.05, "default": 1.0, "format": "times"},
+                            {"key": "brightness", "label": "Brightness", "min": 0.4, "max": 1.4, "step": 0.01, "default": 1.0, "format": "percent"},
+                        ],
+                    }
+                ],
+            }
 
-        elif ext in HTML_EXTS:
-            raw_html = _validate_html_file(src)
-            (theme_dir / "index.html").write_text(raw_html, encoding="utf-8")
-            title = _extract_html_title(raw_html, _pretty_title(src.stem))
+        elif ext in VIDEO_EXTS:
+            media_name = f"media{ext}"
+            with src.open("rb") as min_f, (theme_dir / media_name).open("wb") as mout_f:
+                _copy_limited(min_f, mout_f, MAX_ARCHIVE_BYTES)
+            title = _pretty_title(src.stem)
             theme_obj = {
                 "id": theme_id,
                 "name": title,
-                "desc": "Imported interactive HTML wallpaper.",
-                "engine": "web",
-                "page": f"__custom/{theme_id}/index.html",
-                "entry": "index.html",
+                "desc": "Imported native animated video wallpaper.",
+                "engine": "native-video",
+                "mediaType": "video",
+                "themeDir": str(theme_dir.resolve()),
+                "entry": media_name,
                 "status": "ready",
                 "product": "free",
                 "custom": True,
                 "imported": True,
                 "adaptive": False,
                 "thumb": (
-                    "radial-gradient(circle at 30% 35%, rgba(98,195,255,0.45) 0%, transparent 48%), "
-                    "radial-gradient(circle at 75% 70%, rgba(120,235,190,0.35) 0%, transparent 45%), "
-                    "linear-gradient(150deg, #162231 0%, #243e54 55%, #172738 100%)"
+                    "radial-gradient(circle at 32% 38%, rgba(255,170,95,0.45) 0%, transparent 48%), "
+                    "linear-gradient(150deg, #1e2130 0%, #342f48 55%, #1b1d29 100%)"
                 ),
+                "groups": _media_params(True),
             }
 
         else:
-            is_video = ext in VIDEO_EXTS
             media_name = f"media{ext}"
             with src.open("rb") as min_f, (theme_dir / media_name).open("wb") as mout_f:
                 _copy_limited(min_f, mout_f, MAX_ARCHIVE_BYTES)
+            (theme_dir / "wallpaper.frag").write_text(_image_wallpaper_frag(), encoding="utf-8")
             title = _pretty_title(src.stem)
-            (theme_dir / "index.html").write_text(
-                _media_wrapper_html(media_name, is_video, title),
-                encoding="utf-8",
-            )
-            thumb = (
-                "radial-gradient(circle at 32% 38%, rgba(255,170,95,0.45) 0%, transparent 48%), "
-                "linear-gradient(150deg, #1e2130 0%, #342f48 55%, #1b1d29 100%)"
-                if is_video
-                else f"url(__custom/{theme_id}/{media_name}) center / cover no-repeat"
-            )
             theme_obj = {
                 "id": theme_id,
                 "name": title,
-                "desc": "Imported animated video wallpaper." if is_video else "Imported custom image wallpaper.",
-                "engine": "web",
-                "page": f"__custom/{theme_id}/index.html",
-                "entry": "index.html",
+                "desc": "Imported native OpenGL image wallpaper.",
+                "engine": "opengl-glsl",
+                "mediaType": "image",
+                "themeDir": str(theme_dir.resolve()),
+                "entry": "wallpaper.frag",
+                "textures": [media_name],
                 "status": "ready",
                 "product": "free",
                 "custom": True,
                 "imported": True,
                 "adaptive": True,
-                "thumb": thumb,
-                "groups": _media_params(is_video),
+                "thumb": str((theme_dir / media_name).resolve()),
+                "groups": _media_params(False),
             }
 
         current.append(theme_obj)

@@ -30,6 +30,7 @@ pub type GLintptr = isize;
 pub const GL_DEPTH_BUFFER_BIT: GLbitfield = 0x0000_0100;
 pub const GL_COLOR_BUFFER_BIT: GLbitfield = 0x0000_4000;
 pub const GL_POINTS: GLenum = 0x0000;
+pub const GL_LINES: GLenum = 0x0001;
 pub const GL_TRIANGLES: GLenum = 0x0004;
 pub const GL_TRIANGLE_STRIP: GLenum = 0x0005;
 pub const GL_UNSIGNED_BYTE: GLenum = 0x1401;
@@ -37,6 +38,7 @@ pub const GL_FLOAT: GLenum = 0x1406;
 pub const GL_FALSE: GLboolean = 0;
 pub const GL_TRUE: GLboolean = 1;
 pub const GL_DEPTH_TEST: GLenum = 0x0B71;
+pub const GL_LEQUAL: GLenum = 0x0203;
 pub const GL_CULL_FACE: GLenum = 0x0B44;
 pub const GL_BLEND: GLenum = 0x0BE2;
 pub const GL_PROGRAM_POINT_SIZE: GLenum = 0x8642;
@@ -217,6 +219,7 @@ pub struct GlFns {
     pub BlendFunc: unsafe extern "system" fn(GLenum, GLenum),
     pub BlendFuncSeparate: unsafe extern "system" fn(GLenum, GLenum, GLenum, GLenum),
     pub DepthMask: unsafe extern "system" fn(GLboolean),
+    pub DepthFunc: unsafe extern "system" fn(GLenum),
     pub ClearColor: unsafe extern "system" fn(GLfloat, GLfloat, GLfloat, GLfloat),
     pub Clear: unsafe extern "system" fn(GLbitfield),
     pub DrawArrays: unsafe extern "system" fn(GLenum, GLint, GLsizei),
@@ -267,6 +270,7 @@ pub struct GlFns {
     pub Uniform4f: unsafe extern "system" fn(GLint, GLfloat, GLfloat, GLfloat, GLfloat),
     pub Uniform4fv: unsafe extern "system" fn(GLint, GLsizei, *const GLfloat),
     pub Uniform1fv: unsafe extern "system" fn(GLint, GLsizei, *const GLfloat),
+    pub UniformMatrix3fv: unsafe extern "system" fn(GLint, GLsizei, GLboolean, *const GLfloat),
     pub UniformMatrix4fv: unsafe extern "system" fn(GLint, GLsizei, GLboolean, *const GLfloat),
     pub GenFramebuffers: unsafe extern "system" fn(GLsizei, *mut GLuint),
     pub DeleteFramebuffers: unsafe extern "system" fn(GLsizei, *const GLuint),
@@ -666,6 +670,7 @@ impl GlFns {
             BlendFunc: ld!("glBlendFunc"),
             BlendFuncSeparate: ld!("glBlendFuncSeparate"),
             DepthMask: ld!("glDepthMask"),
+            DepthFunc: ld!("glDepthFunc"),
             ClearColor: ld!("glClearColor"),
             Clear: ld!("glClear"),
             DrawArrays: ld!("glDrawArrays"),
@@ -711,6 +716,7 @@ impl GlFns {
             Uniform4f: ld!("glUniform4f"),
             Uniform4fv: ld!("glUniform4fv"),
             Uniform1fv: ld!("glUniform1fv"),
+            UniformMatrix3fv: ld!("glUniformMatrix3fv"),
             UniformMatrix4fv: ld!("glUniformMatrix4fv"),
             GenFramebuffers: ld!("glGenFramebuffers"),
             DeleteFramebuffers: ld!("glDeleteFramebuffers"),

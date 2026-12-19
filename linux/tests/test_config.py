@@ -35,13 +35,12 @@ def test_settings_tolerates_broken_json(tmp_path):
 def test_theme_registry_free_only(tmp_path):
     data = {
         "themes": [
-            {"id": "beach", "status": "ready", "product": "free", "page": "flat.html"},
+            {"id": "beach", "status": "ready", "product": "free"},
             {"id": "locked", "status": "locked", "locked": True},
         ]
     }
     (tmp_path / "themes.json").write_text(json.dumps(data), encoding="utf-8")
     registry = ThemeRegistry(tmp_path, DummyLog())
-    assert registry.page_for("beach") == "flat.html"
     assert registry.allowed("beach") is True
     assert registry.allowed("locked") is False
 
@@ -49,7 +48,7 @@ def test_theme_registry_free_only(tmp_path):
 def test_theme_registry_reloads_when_themes_json_updates(tmp_path):
     themes_file = tmp_path / "themes.json"
     themes_file.write_text(
-        json.dumps({"themes": [{"id": "beach", "status": "ready", "product": "free", "page": "flat.html"}]}),
+        json.dumps({"themes": [{"id": "beach", "status": "ready", "product": "free"}]}),
         encoding="utf-8",
     )
     registry = ThemeRegistry(tmp_path, DummyLog())
@@ -58,14 +57,13 @@ def test_theme_registry_reloads_when_themes_json_updates(tmp_path):
     themes_file.write_text(
         json.dumps({
             "themes": [
-                {"id": "beach", "status": "ready", "product": "free", "page": "flat.html"},
-                {"id": "roach", "status": "ready", "product": "free", "page": "roach.html"},
+                {"id": "beach", "status": "ready", "product": "free"},
+                {"id": "roach", "status": "ready", "product": "free"},
             ]
         }),
         encoding="utf-8",
     )
     assert registry.allowed("roach") is True
-    assert registry.page_for("roach") == "roach.html"
 
 
 def test_i18n_fallback(tmp_path):

@@ -1,6 +1,6 @@
 """Hardware-accelerated video wallpaper backends for Linux (Wayland & X11).
 
-Supports three native, zero-WebKitGTK backends:
+Supports three native backends:
 1. ``libmpv-gl``: ``libmpv.so`` OpenGL render API inside ``Gtk.GLArea`` — works
    natively on **both Wayland (gtk-layer-shell / GNOME) and X11** with hardware
    decoding (VA-API / NVDEC / Vulkan) and zero external processes.
@@ -8,8 +8,6 @@ Supports three native, zero-WebKitGTK backends:
    on **both Wayland and X11** when ``libmpv`` is unavailable.
 3. ``mpv-wid``: optional ``mpv --wid`` subprocess on X11 when neither ``libmpv``
    nor GStreamer GTK sinks are available.
-
-Safely falls back to WebKitGTK ``<video>`` only when no native backend succeeds.
 """
 from __future__ import annotations
 
@@ -84,7 +82,7 @@ def select_video_backend(
     has_gst_gtk: bool,
     has_mpv_cli: bool,
 ) -> str | None:
-    """Choose the best zero-WebKitGTK video backend for ``display_backend``."""
+    """Choose the best native video backend for ``display_backend``."""
     if display_backend in ("plasma-plugin", "static"):
         return None
     if has_libmpv:
@@ -181,7 +179,7 @@ class MpvVideoBackend:
             return True
         except OSError as exc:
             if self._log is not None:
-                self._log.exception("mpv baslatilamadi; WebView oynaticiya donuluyor", exc)
+                self._log.exception("mpv baslatilamadi", exc)
             self._proc = None
             return False
 
@@ -203,7 +201,7 @@ class MpvVideoBackend:
 
 
 # ----------------------------------------------------------------------------
-# Zero-WebKitGTK Wayland + X11 Gtk.GLArea (`libmpv`) backend
+# Native Wayland + X11 Gtk.GLArea (`libmpv`) backend
 # ----------------------------------------------------------------------------
 class _MpvRenderParam(ctypes.Structure):
     _fields_ = [("type", ctypes.c_int), ("data", ctypes.c_void_p)]
@@ -505,7 +503,7 @@ class LibMpvGlArea:
 
 
 # ----------------------------------------------------------------------------
-# Zero-WebKitGTK GStreamer GTK sink fallback (Wayland & X11)
+# Native GStreamer GTK sink fallback (Wayland & X11)
 # ----------------------------------------------------------------------------
 class GstVideoWidget:
     """Hardware/accelerated GStreamer ``playbin`` + ``gtkglsink``/``gtksink`` widget."""

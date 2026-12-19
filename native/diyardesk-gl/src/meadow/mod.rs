@@ -1792,7 +1792,13 @@ impl MeadowState {
 // =========================================================================
 // Asset Resolution & OpenGL 3.3 Core Meadow Renderer
 // =========================================================================
-fn find_prototype_asset(filename: &str) -> Option<PathBuf> {
+fn find_resource_asset(filename: &str) -> Option<PathBuf> {
+    if let Some(env_dir) = std::env::var_os("DESKLAND_RESOURCES") {
+        let p = PathBuf::from(&env_dir).join("assets").join(filename);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -1820,17 +1826,21 @@ fn find_prototype_asset(filename: &str) -> Option<PathBuf> {
             bases.push(p2.to_path_buf());
         }
     }
-    for base in bases {
-        let p = base.join("prototype").join("assets").join(filename);
+    for base in &bases {
+        let p = base.join("resources").join("assets").join(filename);
         if p.is_file() {
             return Some(p);
+        }
+        let p2 = base.join("assets").join(filename);
+        if p2.is_file() {
+            return Some(p2);
         }
     }
     None
 }
 
 unsafe fn load_sprite_texture(gl: &GlFns, filename: &str, size: u32) -> Option<GLuint> {
-    let path = find_prototype_asset(filename)?;
+    let path = find_resource_asset(filename)?;
     let img = image::open(&path).ok()?;
     let resized = img
         .resize_exact(size, size, image::imageops::FilterType::Triangle)
@@ -2531,21 +2541,6 @@ mod tests {
     use serde_json::Value;
     use std::path::Path;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut eat = |buf: &[u8]| {
-            for &b in buf {
-                hash ^= b as u64;
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
-        };
-        eat(rel_path.replace('\\', "/").as_bytes());
-        eat(&[0]);
-        eat(bytes);
-        eat(&[0]);
-        format!("{hash:016x}")
-    }
-
     fn assert_near(got: f64, exp: f64, eps: f64, label: &str) {
         assert!(
             (got - exp).abs() <= eps,
@@ -2557,25 +2552,6 @@ mod tests {
     #[test]
     fn verify_rust_anything_recorded_meadow_cases() {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let repo_root = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .expect("repo root");
-        let rec_path = manifest_dir.join("src/meadow/recorded-from.json");
-        let rec: Value =
-            serde_json::from_str(&std::fs::read_to_string(&rec_path).expect("read recorded-from"))
-                .expect("parse recorded-from");
-        for src in rec["sources"].as_array().expect("sources array") {
-            let rel = src["path"].as_str().unwrap();
-            let exp = src["fnv1a"].as_str().unwrap();
-            let bytes = std::fs::read(repo_root.join(rel)).expect("read source");
-            assert_eq!(
-                fnv1a_fingerprint(rel, &bytes),
-                exp,
-                "Source fingerprint drift in {rel}"
-            );
-        }
-
         let cases_raw =
             std::fs::read_to_string(manifest_dir.join("src/meadow/cases.jsonl")).expect("cases");
         let mut checked = 0usize;

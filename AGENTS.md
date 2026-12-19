@@ -4,36 +4,33 @@
 > Communicate with the repository owner in **Turkish** when working interactively on this fork.
 
 > [!IMPORTANT]
-> **Native Rust + OpenGL 3.3 Öncelikli Tema Mimarisi (Zorunlu Ajan Kuralı):**
-> DiyarDesk artık birincil duvar kağıdı motoru olarak **native Rust + OpenGL 3.3 (`native/diyardesk-gl` → `host/bin/diyardesk_gl.dll`)** kullanmaktadır. `prototype/*.html` dosyaları önceki emekler ve isteğe bağlı WebView/tarayıcı/içe aktarım uyumluluğu için korunmaktadır; ancak yeni temalar varsayılan olarak yalnızca HTML/JS şeklinde yazılmamalıdır.
+> **%100 Yerel Rust + OpenGL 3.3 Core / ES 3.0 Mimarisi (Zorunlu Ajan Kuralı):**
+> DiyarDesk tüm platformlarda gömülü tarayıcı (WebView2 / WebKitGTK / QtWebEngine / WKWebView / Android WebView) ve HTML/JS olmadan tamamen yerel **Rust + OpenGL 3.3 Core / ES 3.0 (`native/diyardesk-gl`)** motoru ve yerel platform arayüzleriyle çalışır.
 >
-> **Yeni bir tema istendiğinde, yapay zekâ ajanı kodlamaya başlamadan önce kullanıcıya mutlaka aşağıdakini sormalıdır (kullanıcı açıkça belirtmediyse):**
-> 1. **Yalnızca Rust + OpenGL 3.3 (`native/diyardesk-gl`)** *(Varsayılan / Önerilen)*
-> 2. **Yalnızca HTML5/Canvas + JS (`prototype/`)** *(WebView / tarayıcı / içe aktarılabilir tema)*
-> 3. **Her ikisi birden (HTML/JS prototipi + Rust + OpenGL 3.3)**
->
-> **Rust + OpenGL 3.3 Yeni Tema Entegrasyon Kontrol Listesi:**
+> **Yeni bir tema eklerken izlenecek kontrol listesi:**
 > - Modüler klasör yapısı oluştur: `native/diyardesk-gl/src/<tema_id>/` (`mod.rs`, `shaders.rs`, gerekirse `field.rs`, `atlas.rs`, vb.).
-> - Motor bağlantıları: `native/diyardesk-gl/src/lib.rs`, `state.rs`, `renderer.rs` (mevcut diğer temalara dokunmadan).
-> - Windows Host kaydı: `host/DesktopHost.cs` içindeki `NativeGlThemes` (ve yalnızca GL olan temalarda `IsNativeGlPage`) listesine tema kimliğini ekle.
-> - Ayarlar & yerelleştirme: `prototype/themes.json`, `prototype/i18n/en.json`, `prototype/i18n/tr.json` (ve ayarlar iframe'inde 404 olmaması için hafif bir `prototype/<tema_id>.html` kartı/yönlendirmesi).
+> - Motor bağlantıları: `native/diyardesk-gl/src/theme_registry.rs`, `lib.rs`, `state.rs`, `renderer.rs` (mevcut diğer temalara dokunmadan).
+> - Platform tema kimlik listeleri: `native/diyardesk-gl/src/theme_registry.rs` (Windows `native/diyardesk-win` doğrudan bunu kullanır), `linux/deskland_linux/native_gl.py`, `macos/Sources/DiyarDeskCore/ThemeStore.swift`, `android/app/src/main/java/com/diyardesk/tablet/NativeGlBridge.kt`.
+> - Ayarlar & yerelleştirme: `resources/themes.json`, `resources/i18n/*.json` (8 dilde tam anahtar eşliği) ve `resources/thumbs/<tema_id>.webp`.
 > - OpenGL görsel temizlik kuralları:
->   - Hedef alfa kanalını korumak için `(gl.BlendFuncSeparate)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)` kullan (yarı saydam elemanların PNG/DWM üzerinde sütlü gri görünmesini engeller).
+>   - Hedef alfa kanalını korumak için `(gl.BlendFuncSeparate)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)` kullan.
 >   - Radyal glow sprite dokularını RGBA8 üret; dış 1 px kenarlık kesinlikle `alpha = 0` (`GL_CLAMP_TO_EDGE`).
 >   - Önbellekleri `(w, h, icon_count)` yerine monotonik `rev: u64` sayacıyla geçersiz kıl; `resize(w, h)` yalnızca `> 0.5 px` değişimde `dirty = true` yapsın.
-> - Doğrulama: `cargo test --lib` (determinizm, parametre/enum, ikon taşıma/uç durumlar ve GPU PNG görsel incelemesi) + `cargo build --release` → `host/bin/diyardesk_gl.dll` kopyalama.
+> - Doğrulama: `cargo test --lib` (`native/diyardesk-gl` ve `native/diyardesk-win`) + `host\build.ps1` → tek parça `host/bin/DiyarDesk.exe`.
 
 ---
 
 ## 1. Project Overview
 
-**DiyarDesk** renders adaptive desktop wallpapers powered primarily by a **native Rust + OpenGL 3.3 Core engine (`native/diyardesk-gl`)** alongside legacy/portable HTML5/Canvas/WebGL prototypes (`prototype/`), reacting in real time to desktop icon positions (`icons` messages with icon bounding rectangles) without cloud accounts, telemetry, purchase flows, or auto-updater endpoints.
+**DiyarDesk** renders adaptive desktop wallpapers powered 100% natively by **Rust + OpenGL 3.3 Core / ES 3.0 (`native/diyardesk-gl`)** with zero WebView, zero Electron, and zero HTML/JS runtime, reacting in real time to desktop icon positions (`icons` messages with icon bounding rectangles) without cloud accounts, telemetry, purchase flows, or auto-updater endpoints.
 
-This fork (**DiyarDesk**) builds on upstream Deskland Preview (`tools/version.json`: `0.1.4`, GPL-3.0) using its own product identity and original icon, and includes:
-1. **Shared Web Prototype (`prototype/`)** — All wallpaper theme pages, parameter definitions (`themes.json`), settings UI (`settings.html`), snapshot/video sharing (`share.js`), and UI translations (`i18n/en.json`, `i18n/zh-CN.json`, `i18n/zh-TW.json`, `i18n/tr.json`, `i18n/de.json`, `i18n/fr.json`, `i18n/ja.json`, `i18n/ko.json`).
-2. **Linux Desktop Host (`linux/`)** — Python 3 + GTK3 + WebKit2GTK host with X11/Wayland layer-shell wallpaper support, static wallpaper fallback, KDE Plasma wallpaper plugin + IconSpy integration, system tray, fullscreen auto-pause, theme importer, and `.deb`/Arch packaging.
-3. **Windows Desktop Host (`host/` & `tools/`)** — Upstream C#/WinForms/WebView2 host (`host/DesktopHost.cs`), PowerShell build script (`host/build.ps1`), and NSIS installer scripts (`tools/build-installer.ps1`, `tools/installer.nsi`).
-4. **Android Tablet Live Wallpaper (`android/`)** — Native Kotlin `WallpaperService` (`DiyarWallpaperService`, `minSdk = 29`, `requiresSmallestWidthDp = "600"`), shared `settings.html` host, SAF theme importer, and interactive tablet icon/widget layout editor.
+This fork (**DiyarDesk**) builds on upstream Deskland Preview (`GPL-3.0`) using its own product identity and original icon, and includes:
+1. **Shared Native Resources (`resources/`)** — Theme parameter definitions (`themes.json`, `tokens.json`), 8-language UI & theme translations (`i18n/*.json`), `.webp` thumbnails (`thumbs/*.webp`), and sprite/audio assets (`assets/*`).
+2. **Native Rust OpenGL Engine (`native/diyardesk-gl/`)** — All 40 built-in themes plus custom GLSL shader (`opengl-glsl`) and Rust `cdylib` plugin (`opengl-rust`) runners, with C FFI (`diyardesk_gl.dll` / `.so` / `.dylib`) and Android JNI bindings.
+3. **Linux Desktop Host (`linux/`)** — Python 3 + GTK3 host (`NativeSettingsWindow`, `NativeGlArea`, `LibMpvGlArea` / `GstVideoWidget`) with X11/Wayland layer-shell wallpaper support, KDE Plasma 6 native GL plugin + IconSpy integration, system tray, fullscreen auto-pause, native theme importer, and `.deb`/RPM/Flatpak/Arch packaging.
+4. **Windows Desktop Host (`native/diyardesk-win/` & `host/` & `tools/`)** — 100% pure Rust Win32 + OpenGL 3.3 Core + `egui`/`glow` host (`daemon.rs`, `wallpaper.rs`, `icons.rs`, `tray.rs`, `ipc.rs`, `lan_sync.rs`, `bridges.rs`, `video.rs`, `ui_settings.rs`, `ui_switcher.rs`, plus pure Rust desktop shells `shells/{ambxst,ml4w,caelestia,palettes,sys}.rs`, statically linking `native/diyardesk-gl` into a single `DiyarDesk.exe` with zero `.NET Framework` and zero C#), PowerShell build script (`host/build.ps1`), and NSIS installer (`tools/build-installer.ps1`, `tools/installer.nsi`).
+5. **macOS Desktop Host (`macos/`)** — Pure AppKit + OpenGL 3.3 Core (`SettingsWindowController.swift`, `NativeGlView.swift`, `NativeVideoView.swift`) Swift host & `.dmg` packager.
+6. **Android Tablet Live Wallpaper (`android/`)** — Native Kotlin `WallpaperService` (`DiyarWallpaperService`, `minSdk = 29`, `requiresSmallestWidthDp = "600"`), OpenGL ES 3.0 renderer + hardware `MediaPlayer`, pure Android Views settings UI (`NativeSettingsController`), SAF theme importer, and interactive tablet icon/widget layout editor.
 
 ---
 
@@ -41,152 +38,102 @@ This fork (**DiyarDesk**) builds on upstream Deskland Preview (`tools/version.js
 
 | Path | Purpose |
 | --- | --- |
-| `prototype/` | Shared HTML/JS/CSS wallpaper themes, settings UI, i18n JSONs, assets, thumbnails |
-| `prototype/themes.json` | Canonical theme registry (`meadow`, `beach`, `aurora`, `glade`, `rift`, `strike`, `pocket`, `roach`, `rosebrook`, `polarnight`, `desert`, `zen-archipelago`, `istanbul`) |
-| `prototype/settings.html` | Settings window UI (theme grid, live preview iframe, controls, import button & `?` guide modal, snapshot/video share) |
-| `prototype/share.js` | Shared privacy-safe snapshot/video capture helpers (sample icons & color blocks, never real user filenames) |
-| `prototype/i18n/` | UI & theme localization dictionaries (`en.json`, `zh-CN.json`, `zh-TW.json`, `tr.json`, `de.json`, `fr.json`, `ja.json`, `ko.json`) |
-| `prototype/assets/` | Sprite artwork and audio assets (palms, kite boy, black cat, `roach-default.mp3`) |
-| `prototype/thumbs/` | Hand-crafted theme thumbnails (`beach.webp`, `meadow.webp`) and inline data (`thumbs-data.js`) |
-| `prototype/serve.mjs` | Zero-dependency Node dev server (`http://localhost:5178/settings.html`) |
-| `linux/deskland_linux/` | Modular Python Linux host package |
-| `linux/deskland_linux/app.py` | Main `Gtk.Application` (`DesklandHost`), message dispatch, settings/wallpaper lifecycle |
-| `linux/deskland_linux/config.py` | `APP_NAME = "DiyarDesk"`, XDG paths (`~/.config/deskland`), `SettingsStore`, `ThemeRegistry` merge, `I18n`, `Log` |
-| `linux/deskland_linux/server.py` | Loopback HTTP server (`127.0.0.1:<port>`) serving `prototype/`, `/__share/`, `/__audio/`, and `/__custom/` |
-| `linux/deskland_linux/bridge.py` | WebKitGTK `UserScript` bridge translating `window.chrome.webview` ↔ `window.webkit.messageHandlers` |
-| `linux/deskland_linux/icons.py` | Desktop icon position adapters (GVfs/`gio info`, Xfce RC, KDE Plasma config + IconSpy, fallback grid) |
-| `linux/deskland_linux/wallpaper.py` | Wallpaper renderer window (`X11 DESKTOP`, `gtk-layer-shell`, or transparent render surface for static/Plasma) |
-| `linux/deskland_linux/static_wallpaper.py` | Fallback frame-to-PNG setter via `gsettings`, `qdbus` Plasma scripting, `xfconf-query`, `feh` |
-| `linux/deskland_linux/importer.py` | Custom theme validation & import/removal engine (`.zip`/`.deskland`, `.html`, images, videos) |
-| `linux/deskland_linux/pause.py` | Fullscreen / maximized window detector (X11 `xdotool`/`xprop`, `swaymsg`, Hyprland IPC) |
-| `linux/deskland_linux/settings_window.py` | Dedicated WebKitGTK settings dialog |
-| `linux/deskland_linux/tray.py` | AppIndicator3 / `Gtk.StatusIcon` system tray menu |
-| `linux/deskland_linux/share.py` | PNG/WebM share decoding, file saving (`~/Pictures/DiyarDesk`), GTK clipboard & reveal |
-| `linux/deskland_linux/autostart.py` | XDG autostart desktop entry manager (`~/.config/autostart/deskland.desktop`) |
-| `linux/plasma-wallpaper/org.deskland.preview/` | Native KDE Plasma 6 WebEngine wallpaper plugin (`main.qml`, `inject.js`) |
+| `native/diyardesk-gl/` | Core Rust + OpenGL 3.3 Core / ES 3.0 wallpaper engine (40 built-in themes + custom GLSL/Rust runners + JNI/C-FFI) |
+| `resources/` | Shared runtime data (`themes.json`, `tokens.json`, `i18n/*.json`, `thumbs/*.webp`, `assets/*`) |
+| `linux/deskland_linux/` | Modular Python + GTK3 Linux host (`app.py`, `native_settings.py`, `native_gl.py`, `wallpaper.py`, `importer.py`, `icons.py`, `pause.py`, `tray.py`, `mpv_player.py`) |
+| `linux/plasma-wallpaper/org.deskland.preview/` | Native KDE Plasma 6 Rust OpenGL wallpaper plugin (`main.qml`, `NativeGlLayer.qml`) |
 | `linux/kde-iconspy/org.deskland.iconspy/` | KDE Plasma companion helper for live desktop icon coordinates |
-| `linux/packaging/` | Desktop file, SVG icon, `build-deb.sh`, and Arch `arch/PKGBUILD` |
-| `linux/tests/` | Pytest unit test suite (`test_autostart.py`, `test_config.py`, `test_icons.py`, `test_importer.py`, `test_share.py`) |
-| `host/` | Windows C# WebView2 host (`DesktopHost.cs`, `Themes.cs`, `build.ps1`, `app.manifest`, icon) |
-| `android/` | Native Android Tablet (`sw600dp+`) `WallpaperService`, layout editor, SAF importer & JUnit tests |
-| `tools/` | `version.json` and Windows NSIS installer packaging scripts |
-| `dist/` | Built release artifacts (`.exe`, `.apk`, `.deb`, `.pkg.tar.zst`, `.tar.gz`, manifests, SHA256 checksums) |
+| `linux/packaging/` | Desktop file, SVG icon, `build-deb.sh`, RPM spec, Flatpak manifest, and Arch `PKGBUILD` |
+| `linux/tests/` | Pytest unit test suite |
+| `native/diyardesk-win/` | 100% pure Rust Windows host (`DiyarDesk.exe`): Win32 wallpaper/icons/tray, Named Pipe IPC, LAN Sync v3, SMTC/WASAPI bridges, Media Foundation/mpv video, `egui` Settings & Theme Switcher, and pure Rust desktop shells (Ambxst, ML4W + HyprGaps/BlueLight, Caelestia + BongoCat) |
+| `host/` | Windows build script (`build.ps1`), app icon (`DesklandPreview.ico`), and manifest (`app.manifest`) |
+| `macos/` | Pure AppKit + OpenGL 3.3 Swift macOS host & `build-app.sh` |
+| `android/` | Native Android Tablet (`sw600dp+`) OpenGL ES 3.0 `WallpaperService`, `NativeSettingsController`, layout editor & JUnit tests |
+| `tools/` | `version.json`, Windows NSIS installer scripts, benchmark script, WinGet manifests |
 
 ---
 
-## 3. Themes & Prototype Rules
+## 3. Themes & Resource Rules
 
-### Built-in Themes (`prototype/themes.json`)
-All 39 built-in themes listed in `prototype/themes.json` (plus the optional Caelestia Shell overlay) have `status: "ready"` and full source code (no locked placeholder themes); notable adaptive examples include:
-- **`meadow`** (`meadow.html`, adaptive): Ink-and-wash meadow, icon-hugging clouds & shadows, animated kite boy and black cat.
-- **`beach`** (`flat.html`, non-adaptive coastline around icons): Animated shoreline, waves, kayaks, seabirds, and coconut palms.
-- **`aurora`** (`aurora.html`, adaptive): Top-down frozen fjord, ice shimmer, glowing aurora reflection, pine islands & lanterns (`aurora-pines.js`).
-- **`glade`** (`glade.html`, adaptive): Forest glade canopy & trees (`glade-trees.js`).
-- **`rift`** (`rift.html`, adaptive): Interactive geometric rift/chasm (`rift-props.js`).
-- **`strike`** (`strike.html`, adaptive): Lightning/storm reaction around icons (`strike-props.js`).
-- **`pocket`** (`pocket.html`, adaptive): Cozy desktop pocket world (`pocket-props.js`).
-- **`roach`** (`roach.html`, adaptive): Reactive crawling roach world (`roach-props.js`) with optional audio (`prototype/assets/roach-default.mp3`) — keeps default audio **paused (`audioPlay: 0`)** until the user explicitly presses Play.
-- **`rosebrook`** (`rosebrook.html`, adaptive): Blooming flowers/roses around icons over lush green grass & brook (`rosebrook-blooms.js`).
-- **`polarnight`** (`polarnight.html`, adaptive): Side-view polar night lake horizon, triple aurora ribbons, shooting stars, snow forest clearing around icons, and warm shore cabin with smoke.
-- **`desert`** (`desert.html`, adaptive): Overhead Sahara desert dunes with raised sunlit sand hills beneath dropped icons, turquoise date-palm oases, Bedouin tents, walking camel caravans, and robed Arab travelers (`desert-props.js`).
+### Built-in Themes (`resources/themes.json`)
+All **40 built-in themes** listed in `resources/themes.json` have `status: "ready"` and full native Rust + OpenGL 3.3 / ES 3.0 implementations in `native/diyardesk-gl/src/`.
 
 ### Localization & Consistency
 - **Supported UI languages**: **Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`), English (`en`), Turkish (`tr`), German (`de`), French (`fr`), Japanese (`ja`), and Korean (`ko`)**.
-- `settings.html` resolves `t(key)` as `lang -> 'en' -> 'zh-CN' -> key`, while `el.textContent` is written by `applyStatic()` (do not embed HTML markup inside `i18n` values).
-- Keep defaults in `prototype/themes.json` synchronized with fallback defaults in each theme page HTML and translations in `prototype/i18n/en.json`, `prototype/i18n/zh-CN.json`, `prototype/i18n/zh-TW.json`, `prototype/i18n/tr.json`, `prototype/i18n/de.json`, `prototype/i18n/fr.json`, `prototype/i18n/ja.json`, and `prototype/i18n/ko.json`.
-- **Plasma bridge registration**: When adding or renaming a theme HTML page, verify `linux/plasma-wallpaper/org.deskland.preview/contents/ui/inject.js` handles/recognizes it alongside icon injection.
-- **Thumbnails**: `prototype/thumbs/` and `prototype/thumbs-data.js` are hand-crafted; never regenerate or overwrite existing thumbnails unless explicitly requested.
+- Keep defaults in `resources/themes.json` synchronized with Rust theme defaults and translations across all 8 `resources/i18n/*.json` files (strict `ui` key parity is enforced by tests).
+- **Thumbnails**: `resources/thumbs/` are hand-crafted `.webp` assets; never regenerate or overwrite existing thumbnails unless explicitly requested.
 
 ### Rendering & Performance Targets
-- Wallpapers run continuously in the background and target **30 fps on integrated GPUs**.
-- Cache static terrain/background drawing in offscreen layers; avoid per-pixel full-screen fragment shader loops over large object counts.
-- Draw canvases using physical pixels paired with fractional CSS display dimensions (`devicePixelRatio`).
-- After editing any theme, verify: **icon movement response**, **settings iframe preview**, **fullscreen/window pause & resume**, and **privacy-safe snapshot/video share**.
+- Wallpapers run continuously in the background and target **30 fps on integrated GPUs** (`15 fps` in Eco/Low mode, `0 fps` when paused).
+- After editing any theme, verify: `cargo test --lib`, **icon movement response**, **settings live/static preview**, and **fullscreen/window pause & resume**.
 
 ---
 
-## 4. Host ↔ Prototype Message Contract
+## 4. Host ↔ Engine JSON Protocol
 
-Both Windows (`window.chrome.webview`) and Linux (`linux/deskland_linux/bridge.py`) use the same JSON/string message protocol:
+All platform hosts send uniform JSON messages to `native/diyardesk-gl` (`ddgl_post_json` / `ddgl_embedded_post_json` / `nativePostJson`):
 
-- **Host → Wallpaper page**:
-  - `{ t: 'settings', theme, params }` — apply active theme settings
-  - `{ t: 'reset' }` — restore defaults
-  - `{ t: 'icons', vis, r: [[left, top, right, bottom], ...] }` — icon bounding rects in **physical pixels** (`scale * logicalCoords`, unless `DESKLAND_ICON_POS_PHYSICAL=1`)
-  - `{ t: 'pause', v: boolean }` — pause/resume animation
-  - `{ t: 'snapshot' }` / `{ t: 'record' }` — trigger `desklandSnapshot()` / `desklandRecord()`
-- **Wallpaper page → Host**:
-  - `'ready'`
-  - `'snapshot|<thumbDataUrl>|<fullPngDataUrl>'`
-  - `'recprogress|<0..1>'`
-  - `'record|<mime>|<posterDataUrl>|<videoDataUrl>'`
-- **Settings UI → Host**:
-  - `hello`, `set`, `reset`, `theme`, `lang`, `autostart`, `autostartWarnSeen`
-  - `pickAudio`, `importTheme`, `removeTheme`
-  - `share`, `shareVideo`, `openShare`, `revealShare`, `openWebsite`
-- **Host → Settings UI**:
-  - `init`, `icons`, `themeChanged`, `lang`, `autostart`, `recProgress`, `shareResult`, `audioPicked`, `themeImported`, `themeRemoved`, `importError`
+- `{ t: 'theme', id: '<theme_id>' }` — select active built-in or custom theme
+- `{ t: 'customGl', engine: 'opengl-glsl'|'opengl-rust', dir, entry, vert?, textures?, paramOrder?, colorOrder? }` — attach a custom imported shader or Rust plugin
+- `{ t: 'settings', theme, params }` — apply active theme settings
+- `{ t: 'reset' }` — restore defaults
+- `{ t: 'icons', vis, r: [[left, top, right, bottom], ...] }` — icon bounding rects in **physical pixels**
+- `{ t: 'pause', v: boolean }` / `{ t: 'lowMode', v: boolean }` — pause or eco mode
 
 ---
 
-## 5. Custom Theme Importer (`linux/deskland_linux/importer.py`)
+## 5. Custom Theme Importer
 
-Settings UI exposes `+ Import theme…` alongside an in-app **`?` format guide modal** (`#importHelpModal`).
+Settings UI exposes `+ Import theme…` on all platforms (HTML/Web themes are not supported):
 
-- **Storage**: Imported themes live in `$XDG_CONFIG_HOME/deskland/themes/` (`~/.config/deskland/themes/`, override via `DESKLAND_CUSTOM_THEMES_DIR`), indexed in `registry.json` and served at `/__custom/<theme_id>/`. `ThemeRegistry.merged_json_bytes()` appends them seamlessly to `/themes.json`.
+- **Storage**: Imported themes live in `$XDG_CONFIG_HOME/deskland/themes/` on Linux (`%LOCALAPPDATA%\DesklandPreview\themes\` on Windows, `Application Support/DiyarDesk/themes` on macOS, `filesDir/custom_themes` on Android), indexed in `registry.json`.
 - **Supported Formats**:
-  1. **Theme Packages (`.zip`, `.deskland`)**: Up to **150 MB** (`MAX_ARCHIVE_BYTES`) and **2,000 files** (`MAX_ARCHIVE_FILES`). Validates ZIP CRC integrity, rejects symlinks, absolute paths, and zip-slip `..` traversal. Strips a single wrapping directory if present. Reads `manifest.json` or `theme.json` for `name`, `desc`, `entry`/`page`, `adaptive`, `groups`; otherwise falls back to `index.html` or the first `.html` file.
-  2. **Single Web Page (`.html`, `.htm`)**: Single-file HTML/Canvas/Shader wallpaper wrapped into `index.html`, reading `<title>` as default name.
-  3. **Image Wallpapers (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg`, `.avif`, `.bmp`)**: Auto-wrapped into a responsive page with ambient zoom/pan, `brightness`, `motion`, `dimIcons`, `adaptive`, and `desklandSnapshot` support.
-  4. **Video Wallpapers (`.mp4`, `.webm`, `.mkv`, `.mov`)**: Muted looping `<video>` wrapper with `brightness`, `speed`, and `dimIcons` controls.
-- **UI Removal**: Clicking `Remove` (`#removeTheme`) on an imported theme invokes `remove_custom_theme`, removes its directory and `registry.json` entry, and switches back safely to a built-in theme if it was active.
+  1. **Native Theme Packages (`.zip`, `.deskland`)**: Up to **150 MB** and **2,000 files**. Validates ZIP integrity, rejects symlinks, absolute paths, and zip-slip `..` traversal. Supports OpenGL GLSL shader packages (`engine: "opengl-glsl"` + `.frag`/`.glsl`), security-approved Rust `cdylib` plugins (`engine: "opengl-rust"` on desktop), and native video archives (`engine: "native-video"`).
+  2. **Fragment Shaders (`.glsl`, `.frag`)**: Run directly inside `CustomGlslRenderer` (`engine: "opengl-glsl"`).
+  3. **Image Wallpapers (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`)**: Rendered natively in Rust OpenGL via a generated `wallpaper.frag` shader (`u_tex0` + `u_tex0_size`) with ambient drift, brightness, and `dimIcons` halo controls.
+  4. **Video Wallpapers (`.mp4`, `.webm`, `.mkv`, `.mov`)**: Hardware-decoded native playback (`MediaPlayer` / `libmpv` / `GStreamer` / `AVQueuePlayer` / WPF `MediaElement`).
 
 ---
 
 ## 6. Linux Architecture & KDE Plasma Notes
 
 - **Wallpaper Surface Strategy (`wallpaper.py`, `static_wallpaper.py`)**:
-  - **X11**: Uses a `Gdk.WindowTypeHint.DESKTOP` GTK window with empty input region, kept below desktop icon windows (`Nautilus`/`xfdesktop`/etc.).
-  - **wlroots Wayland (Sway, Hyprland, river)**: Attaches to `wlr-layer-shell` `background` layer via `gtk3-layer-shell` (`gir1.2-gtklayershell-0.1`).
-  - **KDE Plasma / GNOME Wayland**: Compositor shell/desktop containment covers standard layer-shell `background`, so Linux host uses either the native Plasma wallpaper plugin (`org.deskland.preview`) + `org.deskland.iconspy`, or `--static` fallback rendering frames on an unintrusive render surface (`DiyarDeskRender`, muted when offscreen/render-only) and applying snapshots natively (`qdbus` / `gsettings`). Do not steal foreground focus or track own/invisible/cloaked helper windows in fullscreen pause checks.
-- **Installed Runtime Paths (local Fedora/Arch/Debian deployment)**:
-  - Code & prototype assets: `/usr/lib/deskland/linux/deskland_linux/` (or `/usr/lib/deskland/deskland_linux/`) and `/usr/lib/deskland/prototype/`
+  - **X11**: Uses a `Gdk.WindowTypeHint.DESKTOP` GTK window hosting `NativeGlArea` (`Gtk.GLArea`) with empty input region, kept below desktop icon windows.
+  - **wlroots Wayland (Sway, Hyprland, river)**: Attaches to `wlr-layer-shell` `background` layer via `gtk3-layer-shell`.
+  - **KDE Plasma / GNOME Wayland**: Uses the native Plasma 6 Rust OpenGL wallpaper plugin (`org.deskland.preview` + `NativeGlLayer.qml` + `org.deskland.iconspy`), or `--static` headless EGL PNG snapshots (`NativeGlHeadless`) applied via `qdbus` / `gsettings`.
+- **Installed Runtime Paths**:
+  - Code & resources: `/usr/lib/deskland/linux/deskland_linux/`, `/usr/lib/deskland/resources/`, and `/usr/lib/deskland/libdiyardesk_gl.so`
   - User config, logs, audio copies, custom themes, rendered static frames: `~/.config/deskland/`
-  - User autostart unit (systemd-managed setups): `systemctl --user restart app-deskland@autostart.service`
 
 ---
 
-## 7. Build, Preview, Test & Verification Commands
+## 7. Build, Test & Verification Commands
 
-### Browser Preview (UI & Theme Development)
+### Native Rust OpenGL Engine
 ```bash
-node prototype/serve.mjs
-# Open http://localhost:5178/settings.html (or ?lang=en)
+cargo test --manifest-path native/diyardesk-gl/Cargo.toml --lib
+cargo build --release --manifest-path native/diyardesk-gl/Cargo.toml
 ```
-Browser preview uses sample icon coordinates; real desktop icon tracking runs under Windows or Linux host.
 
 ### Linux Host Run & Unit Tests
 ```bash
-# Run from source on Linux:
+./linux/build-native.sh
 ./linux/run.sh
-
-# Run Python unit tests (22 tests covering autostart, config, icons, importer, share):
 PYTHONPATH=linux uv run --with pytest pytest -v linux/tests
-# (or `PYTHONPATH=linux pytest -v linux/tests` if pytest is installed in system Python)
 ```
 
 ### Android Tablet Build & Unit Tests
 ```bash
-# Requires Android SDK (also runs via .github/workflows/build-android.yml):
+bash android/build-native-gl.sh
 gradle --project-dir android testDebugUnitTest assembleDebug
 ```
 
 ### Windows Host & Installer (on Windows)
 ```powershell
-powershell -ExecutionPolicy Bypass -File host\build.ps1          # builds host/bin/DiyarDesk.exe
+cargo test --lib --manifest-path native\diyardesk-win\Cargo.toml
+powershell -ExecutionPolicy Bypass -File host\build.ps1          # builds standalone Rust DiyarDesk.exe
 powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1  # NSIS installer -> dist/
 ```
-Note: Editing `prototype/` HTML/JS/CSS/JSON does **not** require recompiling `host/DesktopHost.cs`; reload via tray menu **Reload** (or restart `app-deskland@autostart.service` on Linux).
 
 ---
 

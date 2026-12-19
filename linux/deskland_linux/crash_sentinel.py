@@ -3,7 +3,7 @@
 Pure Python (no GTK imports) so it stays 100% unit-testable on any platform.
 If DiyarDesk fails to stay up for ``DEFAULT_STABLE_SECONDS`` on two consecutive
 launches within ``DEFAULT_WINDOW_SECONDS`` (for example due to a broken custom
-WebGL shader or GPU/WebKit crash), the next launch automatically falls back to
+GLSL shader or GPU driver crash), the next launch automatically falls back to
 a known-safe built-in theme and saves settings so the user is never trapped in
 a startup crash loop.
 """

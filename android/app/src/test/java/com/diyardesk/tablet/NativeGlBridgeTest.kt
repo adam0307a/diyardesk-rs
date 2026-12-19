@@ -118,36 +118,36 @@ class NativeGlBridgeTest {
     }
 
     @Test
-    fun nativeSettingsAndWallpaperRoutingShutsDownWebViewInOpenGlMode() {
-        // GL-only themes
-        assertTrue(NativeGlBridge.isGlOnlyTheme("cosmic-eye"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("ascii-clownfish"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("ascii-jellyfish"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("ascii-shark"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("ascii-lotus"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("ascii-cat-knight"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("turkish-flag"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("lull-focus"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("eye-within-words"))
-        assertTrue(NativeGlBridge.isGlOnlyTheme("material-impulse-gl"))
-        assertFalse(NativeGlBridge.isGlOnlyTheme("papercut"))
-        assertFalse(NativeGlBridge.isGlOnlyTheme("custom-video-1"))
+    fun wallpaperRoutingSupportsBuiltInAndCustomGlslThemes() {
+        val customGlMeta = org.json.JSONObject().apply {
+            put("engine", "opengl-glsl")
+            put("entry", "main.frag")
+            put("textures", org.json.JSONArray().put("media.png"))
+        }
+        val customVideoMeta = org.json.JSONObject().apply {
+            put("engine", "native-video")
+            put("entry", "media.mp4")
+        }
 
-        // Settings UI must use zero-WebView native controller iff OpenGL is enabled and library loaded
-        assertTrue(NativeGlProtocol.shouldUseNativeSettings(rustOpenGl = true, libLoaded = true))
-        assertFalse(NativeGlProtocol.shouldUseNativeSettings(rustOpenGl = false, libLoaded = true))
-        assertFalse(NativeGlProtocol.shouldUseNativeSettings(rustOpenGl = true, libLoaded = false))
+        // Built-in themes run natively when library is loaded
+        assertTrue(NativeGlProtocol.shouldUseNativeWallpaper("papercut", libLoaded = true, failedTheme = null))
+        assertTrue(NativeGlProtocol.shouldUseNativeWallpaper("cosmic-eye", libLoaded = true, failedTheme = null))
+        // Custom GLSL themes run via native OpenGL ES 3.0 engine
+        assertTrue(NativeGlProtocol.shouldUseNativeWallpaper("custom-shader-1", libLoaded = true, failedTheme = null, themeMeta = customGlMeta))
+        // Native video themes route to MediaPlayer (not GL engine)
+        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("custom-video-1", libLoaded = true, failedTheme = null, themeMeta = customVideoMeta))
+        // Unknown custom theme without GL meta does not route to GL
+        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("custom-unknown-1", libLoaded = true, failedTheme = null))
+        // Failed theme does not re-enter GL immediately
+        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("papercut", libLoaded = true, failedTheme = "papercut"))
+        // Missing native library returns false
+        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("cosmic-eye", libLoaded = false, failedTheme = null))
 
-        // Wallpaper backend routing
-        assertTrue(NativeGlProtocol.shouldUseNativeWallpaper("papercut", rustOpenGl = true, libLoaded = true, failedTheme = null))
-        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("papercut", rustOpenGl = false, libLoaded = true, failedTheme = null))
-        // GL-only theme still uses native GL when library is loaded even if global switch is off
-        assertTrue(NativeGlProtocol.shouldUseNativeWallpaper("cosmic-eye", rustOpenGl = false, libLoaded = true, failedTheme = null))
-        // Custom themes always fall back to WebView
-        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("custom-html-1", rustOpenGl = true, libLoaded = true, failedTheme = null))
-        // Failed theme falls back cleanly
-        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("papercut", rustOpenGl = true, libLoaded = true, failedTheme = "papercut"))
-        // Missing native library always falls back
-        assertFalse(NativeGlProtocol.shouldUseNativeWallpaper("cosmic-eye", rustOpenGl = true, libLoaded = false, failedTheme = null))
+        val msg = NativeGlProtocol.buildCustomGlMessage(customGlMeta, File("/tmp/custom-shader-1"))
+        assertTrue(msg != null)
+        assertEquals("customGl", msg!!.getString("t"))
+        assertEquals("opengl-glsl", msg.getString("engine"))
+        assertEquals("main.frag", msg.getString("entry"))
+        assertEquals("media.png", msg.getJSONArray("textures").getString(0))
     }
 }

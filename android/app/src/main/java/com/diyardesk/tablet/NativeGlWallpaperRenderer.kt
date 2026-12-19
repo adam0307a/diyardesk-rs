@@ -14,8 +14,6 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /**
  * Dedicated EGL 1.4 + OpenGL ES 3.0 wallpaper renderer thread drawing directly onto
  * `WallpaperService.SurfaceHolder`'s [Surface] via `libdiyardesk_gl.so` JNI bindings.
- *
- * Eliminates `VirtualDisplay`, `Presentation`, and `WebView` overhead for all native Rust themes.
  */
 class NativeGlWallpaperRenderer(
     private val surface: Surface,
@@ -383,7 +381,7 @@ class NativeGlWallpaperRenderer(
                 }
                 // IMPORTANT: Never call EGL14.eglTerminate(display) on EGL_DEFAULT_DISPLAY.
                 // EGL_DEFAULT_DISPLAY is a process-wide singleton shared with concurrent
-                // WallpaperService.Engine preview/home instances and SettingsActivity WebView;
+                // WallpaperService.Engine preview/home instances;
                 // terminating it invalidates their active EGLContexts and EGLSurfaces.
                 try {
                     EGL14.eglReleaseThread()

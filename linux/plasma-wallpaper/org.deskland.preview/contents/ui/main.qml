@@ -1,12 +1,7 @@
 /*
- * Deskland / DiyarDesk hybrid wallpaper for KDE Plasma 6 (Wayland).
+ * Deskland / DiyarDesk native Rust + OpenGL 3.3 Core wallpaper for KDE Plasma 6 (Wayland).
  *
- * Dynamically selects between:
- *  1. NativeGlLayer.qml — Native Rust + OpenGL 3.3 Core (zero QtWebEngineProcess)
- *     when `rustOpenGl` is enabled in ~/.config/deskland/settings.json and the
- *     active theme is supported natively (or is a GL-only theme).
- *  2. WebEngineLayer.qml — QtWebEngine + inject.js for HTML/CSS/JS themes,
- *     custom imported packages/videos/images, or fallback if the GL plugin is absent.
+ * Always renders via NativeGlLayer.qml (`libdiyardesk_plasma_gl.so` + `libdiyardesk_gl.so`).
  */
 
 import QtQuick
@@ -26,10 +21,7 @@ WallpaperItem {
         return base.replace(/\/+$/, "");
     }
 
-    property string prototypeRoot: "file:///usr/lib/deskland/prototype/"
-    property string theme: "meadow"
-    property bool rustOpenGl: false
-    property bool nativeGlFailed: false
+    property string theme: "papercut"
     property bool settingsLoaded: false
     property var themeParams: ({})
 
@@ -41,76 +33,14 @@ WallpaperItem {
     readonly property bool showingDesktop: KWindowSystem.showingDesktop
     readonly property bool effectivePaused: !disableAutoPause && (screenshotPaused || (windowPaused && !showingDesktop))
 
-    readonly property var nativeGlThemes: ({
-        "material-impulse-gl": true,
-        "material-impulse": true,
-        "liquidglass": true,
-        "thinking-orbs": true,
-        "solar-system": true,
-        "studio-glass": true,
-        "beach": true,
-        "meadow": true,
-        "desert": true,
-        "rosebrook": true,
-        "glade": true,
-        "zen-archipelago": true,
-        "aurora": true,
-        "polarnight": true,
-        "quietsnow": true,
-        "winter": true,
-        "neumorph": true,
-        "claymorph": true,
-        "neobrutalism": true,
-        "voxelcraft": true,
-        "papercut": true,
-        "istanbul": true,
-        "software-world": true,
-        "rift": true,
-        "strike": true,
-        "pocket": true,
-        "roach": true,
-        "ai-mascots": true,
-        "cat-shore": true,
-        "persephone": true,
-        "eye-within-words": true,
-        "cosmic-eye": true,
-        "ascii-clownfish": true,
-        "ascii-jellyfish": true,
-        "ascii-shark": true,
-        "ascii-lotus": true,
-        "ascii-cat-knight": true,
-        "turkish-flag": true,
-        "lull-focus": true
-    })
-
-    readonly property bool isGlOnlyTheme: theme === "material-impulse-gl" || theme === "ai-mascots" || theme === "cat-shore" || theme === "persephone" || theme === "eye-within-words" || theme === "cosmic-eye" || theme === "ascii-clownfish" || theme === "ascii-jellyfish" || theme === "ascii-shark" || theme === "ascii-lotus" || theme === "ascii-cat-knight" || theme === "turkish-flag" || theme === "lull-focus"
-    readonly property bool wantNativeGl: !nativeGlFailed && (isGlOnlyTheme || (rustOpenGl && !!nativeGlThemes[theme]))
-
     onShowingDesktopChanged: pauseEvalTimer.restart()
 
     property string _lastParamsJson: ""
-
-    function resolvePrototypeRoot() {
-        var bridge = hostBridgeLoader.item;
-        if (!bridge || typeof bridge.fileExists !== "function" || !root.homeDir) return;
-        var userProto = root.homeDir + "/.local/share/deskland/prototype";
-        if (bridge.fileExists(userProto + "/meadow.html")) {
-            root.prototypeRoot = "file://" + userProto + "/";
-            return;
-        }
-        if (bridge.fileExists("/usr/lib/deskland/prototype/meadow.html")) {
-            root.prototypeRoot = "file:///usr/lib/deskland/prototype/";
-        }
-    }
 
     function applySettingsObject(data) {
         if (!data || typeof data !== "object") return;
         if (typeof data.theme === "string" && data.theme.length > 0 && data.theme !== root.theme) {
             root.theme = data.theme;
-        }
-        var nextGl = !!data.rustOpenGl;
-        if (nextGl !== root.rustOpenGl) {
-            root.rustOpenGl = nextGl;
         }
         var nextLow = !!data.lowMode;
         if (nextLow !== root.lowMode) {
@@ -187,13 +117,7 @@ WallpaperItem {
         asynchronous: false
         source: Qt.resolvedUrl("HostBridge.qml")
         onStatusChanged: {
-            if (status === Loader.Error) {
-                root.nativeGlFailed = true;
-            } else if (status === Loader.Ready) {
-                if (item && item.available === false) {
-                    root.nativeGlFailed = true;
-                }
-                root.resolvePrototypeRoot();
+            if (status === Loader.Ready) {
                 root.pollHostSettings();
             }
         }
@@ -238,79 +162,16 @@ WallpaperItem {
         id: engineLoader
         anchors.fill: parent
         asynchronous: false
-        source: !root.settingsLoaded
-                ? ""
-                : (root.wantNativeGl ? Qt.resolvedUrl("NativeGlLayer.qml") : Qt.resolvedUrl("WebEngineLayer.qml"))
-
-        onStatusChanged: {
-            if (status === Loader.Error && root.wantNativeGl) {
-                console.warn("DiyarDesk: NativeGlLayer yüklenemedi, QtWebEngine katmanına düşülüyor.");
-                root.nativeGlFailed = true;
-            }
-        }
+        source: root.settingsLoaded ? Qt.resolvedUrl("NativeGlLayer.qml") : ""
 
         onLoaded: {
             if (!item) return;
-            if (root.wantNativeGl && item.available === false) {
-                console.warn("DiyarDesk: libdiyardesk_gl.so bulunamadı, QtWebEngine katmanına düşülüyor.");
-                root.nativeGlFailed = true;
-                return;
-            }
-            syncLayerProps();
-        }
-
-        function syncLayerProps() {
-            if (!item) return;
             item.themeId = Qt.binding(function () { return root.theme; });
             item.lowMode = Qt.binding(function () { return root.lowMode; });
-            if (root.wantNativeGl) {
-                item.hostPaused = Qt.binding(function () { return root.effectivePaused; });
-                item.themeParams = Qt.binding(function () { return root.themeParams; });
-                item.homeDir = Qt.binding(function () { return root.homeDir; });
-            } else {
-                item.prototypeRoot = Qt.binding(function () { return root.prototypeRoot; });
-                item.effectivePaused = Qt.binding(function () { return root.effectivePaused; });
-                item.iconMover = Qt.binding(function () { return root.iconMover; });
-                item.homeDir = Qt.binding(function () { return root.homeDir; });
-            }
+            item.hostPaused = Qt.binding(function () { return root.effectivePaused; });
+            item.themeParams = Qt.binding(function () { return root.themeParams; });
+            item.homeDir = Qt.binding(function () { return root.homeDir; });
         }
-    }
-
-    Binding {
-        target: engineLoader.item
-        property: "themeId"
-        value: root.theme
-        when: engineLoader.item !== null
-    }
-    Binding {
-        target: engineLoader.item
-        property: "lowMode"
-        value: root.lowMode
-        when: engineLoader.item !== null
-    }
-    Binding {
-        target: engineLoader.item
-        property: "homeDir"
-        value: root.homeDir
-        when: engineLoader.item !== null
-    }
-    Binding {
-        target: engineLoader.item
-        property: "hostPaused"
-        value: root.effectivePaused
-        when: engineLoader.item !== null && root.wantNativeGl
-    }
-    Binding {
-        target: engineLoader.item
-        property: "themeParams"
-        value: root.themeParams
-        when: engineLoader.item !== null && root.wantNativeGl
-    }
-    Binding {
-        target: engineLoader.item
-        property: "effectivePaused"
-        value: root.effectivePaused
-        when: engineLoader.item !== null && !root.wantNativeGl
     }
 
     Connections {
@@ -322,30 +183,9 @@ WallpaperItem {
                 mover.applyMoveIcons(rawJson);
             }
         }
-        function onLowModeObserved(v) {
-            if (v !== root.lowMode) {
-                root.lowMode = v;
-                root.updateWindowPause();
-            }
-        }
-        function onDisableAutoPauseObserved(v) {
-            if (v !== root.disableAutoPause) {
-                root.disableAutoPause = v;
-                root.updateWindowPause();
-            }
-        }
-        function onRustOpenGlObserved(v, tid) {
-            if (tid && tid !== root.theme) {
-                root.theme = tid;
-            }
-            if (v !== root.rustOpenGl) {
-                root.rustOpenGl = v;
-            }
-        }
     }
 
     Component.onCompleted: {
-        resolvePrototypeRoot();
         pollHostSettings();
         root.settingsLoaded = true;
         updateWindowPause();

@@ -19,10 +19,10 @@ modules:
   - name: diyardesk
     buildsystem: simple
     build-commands:
-      - install -d /app/lib/deskland/linux/deskland_linux /app/lib/deskland/prototype /app/bin
+      - install -d /app/lib/deskland/linux/deskland_linux /app/lib/deskland/resources /app/bin
       - install -d /app/share/applications /app/share/icons/hicolor/scalable/apps /app/share/metainfo
       - cp -a linux/deskland_linux/. /app/lib/deskland/linux/deskland_linux/
-      - cp -a prototype/. /app/lib/deskland/prototype/
+      - cp -a resources/. /app/lib/deskland/resources/
       - sed 's/^Icon=.*/Icon=io.github.adam0307a.DiyarDesk/' linux/packaging/deskland.desktop > /app/share/applications/io.github.adam0307a.DiyarDesk.desktop
       - chmod 644 /app/share/applications/io.github.adam0307a.DiyarDesk.desktop
       - install -m 644 linux/packaging/deskland.svg /app/share/icons/hicolor/scalable/apps/io.github.adam0307a.DiyarDesk.svg
@@ -31,7 +31,7 @@ modules:
         cat > /app/bin/deskland-linux <<'EOF'
         #!/bin/sh
         export PYTHONPATH="/app/lib/deskland/linux${PYTHONPATH:+:$PYTHONPATH}"
-        export DESKLAND_PROTOTYPE="${DESKLAND_PROTOTYPE:-/app/lib/deskland/prototype}"
+        export DESKLAND_RESOURCES="${DESKLAND_RESOURCES:-/app/lib/deskland/resources}"
         exec python3 -m deskland_linux "$@"
         EOF
       - chmod 755 /app/bin/deskland-linux

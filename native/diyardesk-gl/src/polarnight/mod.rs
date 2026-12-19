@@ -1764,46 +1764,8 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut h: u64 = 0xcbf29ce484222325;
-        let prime: u64 = 0x00000100000001b3;
-        for &b in rel_path.as_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(prime);
-        }
-        h ^= 0;
-        h = h.wrapping_mul(prime);
-        for &b in bytes {
-            h ^= b as u64;
-            h = h.wrapping_mul(prime);
-        }
-        h ^= 0;
-        h = h.wrapping_mul(prime);
-        format!("{:016x}", h)
-    }
-
     #[test]
     fn verify_rust_anything_recorded_polarnight_cases() {
-        let rec_str = include_str!("recorded-from.json");
-        let rec: Value = serde_json::from_str(rec_str).expect("recorded-from.json parse");
-        let sources = rec["sources"].as_object().expect("sources object");
-
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        for (rel, exp_hash_val) in sources {
-            let exp_hash = exp_hash_val.as_str().unwrap();
-            let bytes = std::fs::read(repo_root.join(rel)).expect("read prototype source");
-            let actual_hash = fnv1a_fingerprint(rel, &bytes);
-            assert_eq!(
-                actual_hash, exp_hash,
-                "Source fingerprint mismatch for {}",
-                rel
-            );
-        }
-
         let cases_str = include_str!("cases.jsonl");
         let mut count = 0usize;
         for line in cases_str.lines().filter(|l| !l.trim().is_empty()) {

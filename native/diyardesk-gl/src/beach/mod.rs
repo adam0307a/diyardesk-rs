@@ -946,7 +946,13 @@ impl BeachState {
 // =========================================================================
 // CPU Palm Atlas Synthesizer (1:1 makeMaldivesPalmAtlas in beach-palms.js)
 // =========================================================================
-fn find_prototype_asset(filename: &str) -> Option<PathBuf> {
+fn find_resource_asset(filename: &str) -> Option<PathBuf> {
+    if let Some(env_dir) = std::env::var_os("DESKLAND_RESOURCES") {
+        let p = PathBuf::from(&env_dir).join("assets").join(filename);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -974,10 +980,14 @@ fn find_prototype_asset(filename: &str) -> Option<PathBuf> {
             bases.push(p2.to_path_buf());
         }
     }
-    for base in bases {
-        let p = base.join("prototype").join("assets").join(filename);
+    for base in &bases {
+        let p = base.join("resources").join("assets").join(filename);
         if p.is_file() {
             return Some(p);
+        }
+        let p2 = base.join("assets").join(filename);
+        if p2.is_file() {
+            return Some(p2);
         }
     }
     None
@@ -1063,7 +1073,7 @@ fn build_palm_atlas_rgba() -> Option<(u32, u32, Vec<u8>)> {
     let mut atlas = vec![0u8; atlas_w * atlas_h * 4];
 
     for (variant, style) in BEACH_PALM_STYLES.iter().enumerate() {
-        let path = find_prototype_asset(style.file)?;
+        let path = find_resource_asset(style.file)?;
         let raw_img = image::open(&path).ok()?;
         let tw = (style.width * 2.0).round() as u32;
         let th = (style.height * 2.0).round() as u32;
@@ -1446,21 +1456,6 @@ mod tests {
     use serde_json::Value;
     use std::path::Path;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut eat = |buf: &[u8]| {
-            for &b in buf {
-                hash ^= b as u64;
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
-        };
-        eat(rel_path.replace('\\', "/").as_bytes());
-        eat(&[0]);
-        eat(bytes);
-        eat(&[0]);
-        format!("{hash:016x}")
-    }
-
     fn assert_near(got: f64, exp: f64, eps: f64, label: &str) {
         assert!(
             (got - exp).abs() <= eps,
@@ -1472,22 +1467,6 @@ mod tests {
     #[test]
     fn verify_rust_anything_recorded_beach_cases() {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let repo_root = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .expect("repo root");
-        let rec: Value = serde_json::from_str(
-            &std::fs::read_to_string(manifest_dir.join("src/beach/recorded-from.json"))
-                .expect("read recorded-from"),
-        )
-        .expect("parse recorded-from");
-        for src in rec["sources"].as_array().unwrap() {
-            let rel = src["path"].as_str().unwrap();
-            let exp = src["fnv1a"].as_str().unwrap();
-            let bytes = std::fs::read(repo_root.join(rel)).expect("read source");
-            assert_eq!(fnv1a_fingerprint(rel, &bytes), exp, "Drift in {rel}");
-        }
-
         let raw = std::fs::read_to_string(manifest_dir.join("src/beach/cases.jsonl")).unwrap();
         let mut checked = 0usize;
         for line in raw.lines().filter(|l| !l.trim().is_empty()) {

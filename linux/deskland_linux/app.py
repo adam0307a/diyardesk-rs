@@ -11,7 +11,6 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import gi
 
@@ -34,8 +33,8 @@ from .config import (
     config_dir,
     desktop_dir,
     pictures_dir,
-    prototype_dir,
     repo_root,
+    resources_dir,
 )
 from .crash_sentinel import DEFAULT_STABLE_SECONDS, SAFE_FALLBACK_ORDER, StartupCrashSentinel
 from .diagnostics import export_diagnostics
@@ -50,8 +49,7 @@ from .importer import (
 from .ipc import IpcServer
 from .lan_sync import LanPairingServer
 from .lockscreen import apply_linux_lockscreen, make_blurred_lockscreen
-from .mpv_player import find_theme_video_file
-from .native_gl import NativeGlLibrary, is_custom_gl_theme, is_native_gl_theme
+from .native_gl import NativeGlLibrary
 from .native_settings import NativeSettingsWindow
 from .presets import (
     apply_preset_to_settings,
@@ -61,8 +59,7 @@ from .presets import (
     validate_preset_payload,
 )
 from .scheduler import PlaylistController
-from .server import LocalServer
-from .share import copy_files, copy_image, open_path, reveal_path, save_share
+from .share import copy_image, open_path, reveal_path, save_share
 from .tray import Tray
 from .virtual_icons import (
     add_virtual_icons_batch,
@@ -105,9 +102,11 @@ class DesklandHost:
         self.log = Log()
         self.settings = SettingsStore()
         self.settings.load()
-        self.i18n = I18n(prototype_dir(), self.settings.lang, self.log)
+        res_dir = resources_dir()
+        os.environ.setdefault("DESKLAND_RESOURCES", str(res_dir))
+        self.i18n = I18n(res_dir, self.settings.lang, self.log)
         self.custom_themes_dir = custom_themes_dir()
-        self.themes = ThemeRegistry(prototype_dir(), self.log, custom_dir=self.custom_themes_dir)
+        self.themes = ThemeRegistry(res_dir, self.log, custom_dir=self.custom_themes_dir)
         self.crash_sentinel = StartupCrashSentinel()
         self._stable_timeout = 0
         self.crash_sentinel.apply_to_settings(
@@ -116,14 +115,6 @@ class DesklandHost:
             log=self.log,
         )
         self.audio_dir = config_dir() / "audio"
-        self.server = LocalServer(
-            prototype_dir(),
-            pictures_dir() / "DiyarDesk",
-            audio_dir=self.audio_dir,
-            custom_themes_dir=self.custom_themes_dir,
-            themes_provider=self.themes.merged_json_bytes,
-        )
-        self.server.start()
         self.wallpaper: Wallpaper | None = None
         self.extra_wallpapers: list[Wallpaper] = []
         self._requested_backend = "auto"
@@ -156,10 +147,6 @@ class DesklandHost:
     # ---------------------------------------------------------------- helpers
     def desktop_dir(self) -> Path:
         return desktop_dir()
-
-    @property
-    def current_page(self) -> str:
-        return self.themes.page_for(self.settings.theme) or "flat.html"
 
     def wallpaper_settings_message(self) -> dict[str, Any]:
         return {
@@ -219,16 +206,14 @@ class DesklandHost:
             span = compute_span_rect(comp_monitors)
             self.wallpaper = Wallpaper(
                 host=self,
-                server=self.server,
                 log=self.log,
                 backend=backend,
-                page=self.current_page,
                 adapter=icon_adapter,
                 monitor_info=span,
                 is_primary=True,
                 theme_id=self.settings.theme,
             )
-            self.wallpaper.load_page(self.current_page, theme_id=self.settings.theme)
+            self.wallpaper.load_theme(self.settings.theme)
             return
 
         primary_mon = comp_monitors[0] if comp_monitors else None
@@ -243,17 +228,15 @@ class DesklandHost:
         )
         self.wallpaper = Wallpaper(
             host=self,
-            server=self.server,
             log=self.log,
             backend=backend,
-            page=self.current_page,
             adapter=icon_adapter,
             monitor_info=primary_mon,
             gdk_monitor=primary_gdk,
             is_primary=True,
             theme_id=self.settings.theme,
         )
-        self.wallpaper.load_page(self.current_page, theme_id=self.settings.theme)
+        self.wallpaper.load_theme(self.settings.theme)
 
         if mode in ("independent", "duplicate") and self.wallpaper.backend in ("layer-shell", "x11"):
             extras: list[tuple[MonitorInfo | None, Any]] = []
@@ -274,17 +257,15 @@ class DesklandHost:
                 try:
                     ewp = Wallpaper(
                         host=self,
-                        server=self.server,
                         log=self.log,
                         backend=self.wallpaper.backend,
-                        page=self.current_page,
                         adapter=icon_adapter,
                         monitor_info=minfo,
                         gdk_monitor=gmon,
                         is_primary=False,
                         theme_id=self.settings.theme,
                     )
-                    ewp.load_page(self.current_page, theme_id=self.settings.theme)
+                    ewp.load_theme(self.settings.theme)
                     self.extra_wallpapers.append(ewp)
                 except Exception as exc:
                     self.log.exception("İkincil monitör duvar kağıdı başlatılamadı", exc)
@@ -323,11 +304,9 @@ class DesklandHost:
             on_autostart=self.set_autostart,
             on_exit=self.quit,
             on_low_mode=self.set_low_mode,
-            on_rust_opengl=self.set_rust_opengl,
         )
         self.tray.set_autostart(self.autostart_enabled())
         self.tray.set_low_mode(self.settings.low_mode)
-        self.tray.set_rust_opengl(self.settings.rust_opengl, NativeGlLibrary.is_available())
         self._apply_process_priority(self.settings.low_mode)
         if self.ipc_server.start():
             self.log.write(f"IPC soketi dinleniyor: {self.ipc_server.socket_path}")
@@ -371,27 +350,12 @@ class DesklandHost:
             self.log.write(message)
 
     # ---------------------------------------------------------------- windows
-    def _want_native_settings(self) -> bool:
-        return bool(self.settings.rust_opengl and NativeGlLibrary.is_available())
-
     def open_settings(self) -> None:
         if self._quitting:
             return
-        want_native = self._want_native_settings()
-        if self.settings_window is not None:
-            is_native = bool(getattr(self.settings_window, "is_native_gtk", False))
-            if is_native != want_native:
-                self.settings_window.destroy()
-                self.settings_window = None
         if self.settings_window is None:
-            if want_native:
-                self.settings_window = NativeSettingsWindow(self)
-                self.log.write("Yerel GTK3 + Rust OpenGL ayar penceresi açıldı (WebKit yok)")
-            else:
-                from .settings_window import SettingsWindow
-
-                url = self.server.url(f"settings.html?v={quote(self.version)}")
-                self.settings_window = SettingsWindow(self, url)
+            self.settings_window = NativeSettingsWindow(self)
+            self.log.write("Yerel GTK3 + Rust OpenGL ayar penceresi açıldı")
         self.settings_window.show()
 
     def show_menu(self) -> None:
@@ -518,73 +482,11 @@ class DesklandHost:
         val = bool(enabled)
         self.settings.prefer_mpv = val
         self.schedule_save()
-        page = self.current_page
         for wp in self._all_wallpapers():
-            wp.load_page(page, theme_id=self.settings.theme)
+            wp.load_theme(self.settings.theme)
             wp.sync_mpv_video()
         self._post_settings({"t": "preferMpv", "v": val})
-        self.log.write("Donanim video arka ucu tercih ediliyor" if val else "WebView video oynatici aktif")
-
-    def set_rust_opengl(self, enabled: bool) -> None:
-        available = NativeGlLibrary.is_available()
-        val = bool(enabled) if available else False
-        self.settings.rust_opengl = val
-        theme_switched = False
-        cur_meta = self.themes.find(self.settings.theme)
-        is_video_theme = bool(
-            isinstance(cur_meta, dict)
-            and (
-                cur_meta.get("mediaType") == "video"
-                or find_theme_video_file(self.custom_themes_dir / self.settings.theme) is not None
-            )
-        )
-        if val and not is_video_theme and not is_native_gl_theme(self.settings.theme, cur_meta):
-            fallback = "papercut" if self.themes.allowed("papercut") else "meadow"
-            self.log.write(
-                f"Rust OpenGL aktif: özel HTML temasından yerleşik OpenGL temasına geçildi "
-                f"({self.settings.theme} -> {fallback})"
-            )
-            self.settings.theme = fallback
-            theme_switched = True
-        self.settings.save()
-        if self.tray is not None:
-            self.tray.set_rust_opengl(val, available)
-        page = self.current_page
-        for wp in self._all_wallpapers():
-            wp.load_page(page, theme_id=self.settings.theme)
-        if theme_switched:
-            self._post_settings({"t": "themeChanged", "id": self.settings.theme})
-        self._post_settings({"t": "rustOpenGl", "v": val})
-
-        # Swap SettingsWindow (WebKitGTK) <-> NativeSettingsWindow (zero-WebKit GTK3)
-        # on the next main-loop tick so active UI callbacks unwind cleanly first.
-        if self.settings_window is not None:
-            is_native = bool(getattr(self.settings_window, "is_native_gtk", False))
-            want_native = self._want_native_settings()
-            if is_native != want_native:
-                was_visible = False
-                try:
-                    was_visible = bool(self.settings_window.window.get_visible())
-                except Exception:
-                    was_visible = True
-
-                def _swap_settings() -> bool:
-                    if self._quitting:
-                        return False
-                    if self.settings_window is not None:
-                        self.settings_window.destroy()
-                        self.settings_window = None
-                    if was_visible:
-                        self.open_settings()
-                    return False
-
-                GLib.idle_add(_swap_settings)
-
-        self.log.write(
-            "Yerel Rust OpenGL 3.3 motoru etkinleştirildi"
-            if val
-            else "HTML/CSS/JS WebKitGTK motoruna geçildi"
-        )
+        self.log.write("Donanım video arka ucu tercih ediliyor" if val else "Varsayılan video arka ucu aktif")
 
     def sync_lockscreen(self) -> None:
         if self.wallpaper is None:
@@ -690,12 +592,9 @@ class DesklandHost:
                 "theme": self.settings.theme,
                 "paused": self.manual_pause,
                 "lowMode": self.settings.low_mode,
-                "rustOpenGl": self.settings.rust_opengl,
+                "engine": "rust-opengl",
                 "rustGlAvailable": NativeGlLibrary.is_available(),
-                "nativeSettings": bool(
-                    self.settings_window is not None
-                    and getattr(self.settings_window, "is_native_gtk", False)
-                ),
+                "nativeSettings": True,
                 "displayMode": self.settings.display_mode,
                 "solarSync": self.settings.solar_sync,
                 "windowAware": self.settings.window_aware,
@@ -775,20 +674,6 @@ class DesklandHost:
             target = (not self.settings.prefer_mpv) if st == "toggle" else (st == "on")
             self.set_prefer_mpv(target)
             return {"ok": True, "preferMpv": target, "message": f"preferMpv={target}"}
-        if cmd == "rust-gl":
-            st = str(req.get("state") or "toggle").lower()
-            target = (not self.settings.rust_opengl) if st == "toggle" else (st == "on")
-            self.set_rust_opengl(target)
-            return {
-                "ok": True,
-                "rustOpenGl": self.settings.rust_opengl,
-                "rustGlAvailable": NativeGlLibrary.is_available(),
-                "nativeSettings": bool(
-                    self.settings_window is not None
-                    and getattr(self.settings_window, "is_native_gtk", False)
-                ),
-                "message": f"rustOpenGl={self.settings.rust_opengl}",
-            }
         if cmd == "vicons":
             action = str(req.get("action") or "status").lower()
             if action == "add":
@@ -968,8 +853,6 @@ class DesklandHost:
             self.set_system_bridge(bool(message.get("v")))
         elif kind == "preferMpv":
             self.set_prefer_mpv(bool(message.get("v")))
-        elif kind == "rustOpenGl":
-            self.set_rust_opengl(bool(message.get("v")))
         elif kind == "syncLockscreen":
             self.sync_lockscreen()
         elif kind == "startLanPair":
@@ -996,16 +879,6 @@ class DesklandHost:
             self._finish_share_image(
                 message.get("thumb"),
                 message.get("png"),
-                message.get("error"),
-            )
-        elif kind == "shareVideo":
-            opts = message.get("opts")
-            self._share_video(opts if isinstance(opts, dict) else None)
-        elif kind == "saveRecord":
-            self._finish_share_video(
-                message.get("mime"),
-                message.get("poster"),
-                message.get("video"),
                 message.get("error"),
             )
         elif kind == "openShare":
@@ -1073,12 +946,9 @@ class DesklandHost:
                 "playlistIntervalMin": self.settings.playlist_interval_min,
                 "systemBridge": self.settings.system_bridge,
                 "preferMpv": self.settings.prefer_mpv,
-                "rustOpenGl": self.settings.rust_opengl,
+                "engine": "rust-opengl",
                 "rustGlAvailable": NativeGlLibrary.is_available(),
-                "nativeSettings": bool(
-                    self.settings_window is not None
-                    and getattr(self.settings_window, "is_native_gtk", False)
-                ),
+                "nativeSettings": True,
                 "canSaveSnapshot": True,
                 "ramMb": _current_process_ram_mb(),
             }
@@ -1164,7 +1034,7 @@ class DesklandHost:
             Gtk.STOCK_OPEN, Gtk.ResponseType.OK,
         )
         flt = Gtk.FileFilter()
-        flt.set_name("Theme packages, HTML, images, videos")
+        flt.set_name("Native theme packages, GLSL shaders, images, videos")
         for ext in sorted(SUPPORTED_EXTS):
             flt.add_pattern(f"*{ext}")
             flt.add_pattern(f"*{ext.upper()}")
@@ -1186,32 +1056,6 @@ class DesklandHost:
             return
 
         chosen_engine: str = scan["engines"][0]
-        if scan.get("kind") == "dual":
-            gl_engine = next((e for e in scan["engines"] if e != "web"), "opengl-glsl")
-            choice_dlg = Gtk.MessageDialog(
-                transient_for=parent,
-                flags=Gtk.DialogFlags.MODAL,
-                message_type=Gtk.MessageType.QUESTION,
-                buttons=Gtk.ButtonsType.NONE,
-                text=f"'{scan.get('name', 'Tema')}' hem OpenGL hem Web sürümü içeriyor",
-            )
-            choice_dlg.format_secondary_text(
-                "Bu temayı hangi motor ve arayüzle içe aktarmak istersiniz?"
-            )
-            choice_dlg.add_button("İptal", Gtk.ResponseType.CANCEL)
-            choice_dlg.add_button("Web (HTML/JS)", 2)
-            gl_btn_lbl = "Rust + OpenGL 3.3 (Önerilen)" if gl_engine == "opengl-rust" else "OpenGL 3.3 GLSL (Önerilen)"
-            choice_dlg.add_button(gl_btn_lbl, 1)
-            choice_dlg.set_default_response(1)
-            choice_resp = choice_dlg.run()
-            choice_dlg.destroy()
-            if choice_resp == 1:
-                chosen_engine = gl_engine
-            elif choice_resp == 2:
-                chosen_engine = "web"
-            else:
-                return
-
         allow_native = False
         if chosen_engine == "opengl-rust":
             sec_dlg = Gtk.MessageDialog(
@@ -1255,16 +1099,10 @@ class DesklandHost:
         self.settings.theme = theme_obj["id"]
         self.schedule_save()
 
-        # Automatically switch engine & settings UI to match the imported theme type
-        is_gl_custom = is_custom_gl_theme(theme_obj)
-        want_gl = is_gl_custom and NativeGlLibrary.is_available()
-        if want_gl != bool(self.settings.rust_opengl):
-            self.set_rust_opengl(want_gl)
-        else:
-            for wp in self._all_wallpapers():
-                wp.load_page(theme_obj["page"], theme_id=theme_obj["id"])
+        for wp in self._all_wallpapers():
+            wp.load_theme(theme_obj["id"])
         self._post_settings({"t": "themeImported", "theme": theme_obj, "select": True})
-        self.log.write(f"Tema içe aktarıldı: {theme_obj['id']} (engine={theme_obj.get('engine', 'web')})")
+        self.log.write(f"Tema içe aktarıldı: {theme_obj['id']} (engine={theme_obj.get('engine', 'opengl-glsl')})")
 
     def _on_remove_theme(self, message: dict[str, Any]) -> None:
         theme_id = message.get("id")
@@ -1277,7 +1115,7 @@ class DesklandHost:
         if self.settings.theme == theme_id:
             self.choose_theme()
             for wp in self._all_wallpapers():
-                wp.load_page(self.current_page, theme_id=self.settings.theme)
+                wp.load_theme(self.settings.theme)
         self.schedule_save()
         self._post_settings({"t": "themeRemoved", "id": theme_id, "active": self.settings.theme})
         self.log.write(f"Özel tema kaldırıldı: {theme_id}")
@@ -1315,13 +1153,12 @@ class DesklandHost:
             self._post_settings({"t": "themeChanged", "id": self.settings.theme})
             self.log.write(f"Tema reddedildi: {theme_id}")
             return
-        page = self.themes.page_for(theme_id)
-        if not page or theme_id == self.settings.theme:
+        if theme_id == self.settings.theme:
             return
         self.settings.theme = theme_id
         self.schedule_save()
         for wp in self._all_wallpapers():
-            wp.load_page(page, theme_id=theme_id)
+            wp.load_theme(theme_id)
         self.log.write(f"Tema değişti: {theme_id}")
 
     def _on_lang(self, message: dict[str, Any]) -> None:
@@ -1471,19 +1308,15 @@ class DesklandHost:
         self.set_window_aware(self.settings.window_aware)
         self.set_low_mode(self.settings.low_mode)
 
-        page = self.themes.page_for(tid) or "flat.html"
         if tid != prev_theme:
             for wp in self._all_wallpapers():
-                wp.load_page(page, theme_id=tid)
+                wp.load_theme(tid)
         else:
             for wp in self._all_wallpapers():
                 wp.set_settings(dict(self.settings.for_theme(tid)))
         self.settings.save()
-        if self.settings_window is not None:
-            if getattr(self.settings_window, "is_native_gtk", False) and hasattr(self.settings_window, "reload_from_host"):
-                self.settings_window.reload_from_host()
-            else:
-                self._post_settings({"t": "presetImportPayload", "data": preset})
+        if self.settings_window is not None and hasattr(self.settings_window, "reload_from_host"):
+            self.settings_window.reload_from_host()
         self.log.write(f"Reçete uygulandı: {tid} ({summary['name']})")
         return True, f"preset={summary['name']}"
 
@@ -1584,56 +1417,6 @@ class DesklandHost:
             return
         self.wallpaper.request_snapshot(self._finish_share_image, opts=opts)
 
-    def _finish_share_video(
-        self,
-        mime: str | None,
-        poster: str | None,
-        video: str | None,
-        error: str | None,
-    ) -> None:
-        if error is not None or video is None:
-            self._post_settings(
-                {
-                    "t": "shareResult",
-                    "ok": False,
-                    "msg": error or self.i18n.t("errNoVideo"),
-                }
-            )
-            return
-        try:
-            path = save_share(
-                video,
-                pictures_dir() / "DiyarDesk",
-                "video",
-                mime or "",
-            )
-            self.last_share = path
-            copy_files([path])
-            self._post_settings(
-                {
-                    "t": "shareResult",
-                    "ok": True,
-                    "kind": "video",
-                    "thumb": poster,
-                    "path": str(path),
-                    "url": self.server.url(f"__share/{quote(path.name)}"),
-                }
-            )
-            self.log.write(f"Paylaşım videosu: {path}")
-        except Exception as exc:
-            self.log.exception("Paylaşım videosu kaydedilemedi", exc)
-            self._post_settings(
-                {"t": "shareResult", "ok": False, "msg": str(exc)}
-            )
-
-    def _share_video(self, opts: dict[str, Any] | None = None) -> None:
-        if self.wallpaper is None:
-            self._post_settings(
-                {"t": "shareResult", "ok": False, "msg": self.i18n.t("errNotReady")}
-            )
-            return
-        self.wallpaper.request_record(self._finish_share_video, opts=opts)
-
     # ---------------------------------------------------------------- quit
     def quit(self) -> None:
         if self._quitting:
@@ -1659,7 +1442,6 @@ class DesklandHost:
         if self.tray is not None:
             self.tray.destroy()
             self.tray = None
-        self.server.stop()
         self.app.release()
         self.app.quit()
 

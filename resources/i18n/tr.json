@@ -1,0 +1,2758 @@
+{
+  "name": "Türkçe",
+  "ui": {
+    "adaptive": "Uyarlanabilir",
+    "themes": "Temalar",
+    "collectionTitle": "Manzaranızı seçin.",
+    "collectionSubtitle": "Simgeleriniz manzaranın bir parçası olsun.",
+    "language": "Dil",
+    "langAuto": "Sistem varsayılanı",
+    "langAutoWith": "Sistem varsayılanı ({name})",
+    "autostart": "Windows ile başlat",
+    "autostartTitle": "Oturum açtığınızda DiyarDesk'i otomatik çalıştır",
+    "autostartBlocked": "Otomatik başlatma engellenmiş olabilir",
+    "autostartWarnSw": "DiyarDesk bu kez otomatik başlamadı — {sw} engellemiş olabilir. {sw} uygulamasını açıp başlangıç yöneticisinde DiyarDesk'i İzin Ver olarak ayarlayın.",
+    "autostartWarnGeneric": "DiyarDesk bu kez otomatik başlamadı — güvenlik yazılımınız veya sistemin Başlangıç uygulamaları ayarı engellemiş olabilir. Güvenlik yazılımınızın başlangıç yöneticisinden veya Windows Ayarlar → Uygulamalar → Başlangıç üzerinden DiyarDesk'i açın.",
+    "gotIt": "Anladım",
+    "close": "Kapat",
+    "updateAvailable": "Güncelleme mevcut",
+    "updateVersion": "DiyarDesk {version} hazır. Mevcut temanız ve ayarlarınız korunacak.",
+    "updateProgram": "Şimdi güncelle",
+    "updateRetry": "Güncellemeyi yeniden dene",
+    "updateWorking": "Güncelleniyor…",
+    "updateDownloading": "İndiriliyor ve kuruluyor… {progress}",
+    "updateInstalling": "Güncelleme kuruluyor… {progress}",
+    "updateCompletedTitle": "Güncelleme tamamlandı",
+    "updateCompleted": "Güncelleme indirildi ve kuruldu. DiyarDesk otomatik olarak yeniden başlamazsa uygulamayı tekrar açın.",
+    "updateDone": "Tamamlandı",
+    "updateCanceled": "Güncelleme iptal edildi. Daha sonra yeniden deneyebilirsiniz.",
+    "updateLowBattery": "Pil gücünde güncelleme tamamlanamadı. Cihazınızı şarja takıp tekrar deneyin.",
+    "updateWifiRecommended": "Bu ağ veri ücreti doğurabilir. Ağı değiştirin veya daha sonra tekrar deneyin.",
+    "updateWifiRequired": "Bu güncellemeyi indirmek için Wi-Fi'ye bağlanın.",
+    "updateStoreRequired": "Bu güncelleme yöntemi yalnızca Microsoft Store sürümünde kullanılabilir.",
+    "updateFailed": "Güncelleme başarısız oldu. Bağlantınızı veya Microsoft Store'u kontrol edip tekrar deneyin.",
+    "updateCheckingTitle": "Güncellemeler denetleniyor",
+    "updateChecking": "Güncelleme sunucusuna bağlanılıyor ve yeni sürüm denetleniyor…",
+    "updateFailedTitle": "Güncelleme tamamlanamadı",
+    "updateCheckFailedTitle": "Güncellemeler denetlenemedi",
+    "networkTimeout": "Bağlantı veya indirme zaman aşımına uğradı. Ağınızı, proxy veya güvenlik duvarınızı kontrol edip tekrar deneyin.",
+    "networkDns": "Sunucu adresi çözümlenemedi. Ağ, DNS veya proxy ayarlarınızı kontrol edip tekrar deneyin.",
+    "networkTls": "Güvenli bağlantı kurulamadı. Sistem saatini ve ağ/proxy güvenlik müdahalelerini kontrol edip tekrar deneyin.",
+    "networkLocal": "Ağ bağlantısı başarısız oldu veya kesildi. Ağınızı, proxy veya güvenlik duvarınızı kontrol edip tekrar deneyin.",
+    "serverUnavailable": "Sunucuya ulaşıldı ancak hizmet geçici olarak kullanılamıyor (HTTP 5xx). Lütfen daha sonra tekrar deneyin.",
+    "serverRejected": "Sunucu isteği reddetti (HTTP 4xx). Daha sonra tekrar deneyin veya sorun sürerse destekle iletişime geçin.",
+    "serverInvalid": "Sunucu tanınmayan bir yanıt döndürdü. Daha sonra tekrar deneyin veya sorun sürerse destekle iletişime geçin.",
+    "downloadInvalid": "İndirme eksik kaldı veya güvenlik doğrulamasından geçemedi, bu yüzden kurulum durduruldu. Tekrar deneyin.",
+    "livePreview": "Canlı önizleme",
+    "previewIcons": "Canlı önizleme · masaüstünüzdeki {n} simge kullanılıyor",
+    "previewNoIcons": "Canlı önizleme · masaüstü simgeleri gizli",
+    "previewHide": "Önizlemeyi kapat",
+    "previewShow": "Önizlemeyi aç",
+    "previewOffBadge": "Önizleme kapalı · RAM tasarrufu",
+    "previewRamTip": "Canlı önizleme ek RAM ve GPU kullanır; kapatarak bellek tasarrufu yapabilirsiniz.",
+    "previewToggleTitle": "Canlı önizlemeyi aç veya kapat (kapatıldığında önizleme belleği serbest bırakılır)",
+    "refresh": "Yenile",
+    "refreshTitle": "Bu tema için yeni bir sahne oluştur",
+    "shareImage": "Görsel paylaş",
+    "shareImageTitle": "Masaüstü görselinizi gizliliğinizi koruyarak paylaşın",
+    "shareVideo": "Video paylaş",
+    "shareVideoTitle": "Masaüstü animasyonunuzu gizliliğinizi koruyarak paylaşın",
+    "generating": "Oluşturuluyor…",
+    "preparingRec": "Hazırlanıyor…",
+    "recording": "Kaydediliyor %{p}",
+    "savingVideo": "Kaydediliyor…",
+    "shareFailImage": "Görsel oluşturulamadı: {msg}",
+    "shareFailVideo": "Video kaydedilemedi: {msg}",
+    "unknownReason": "bilinmeyen hata",
+    "shareReadyImage": "Masaüstü görseliniz hazır",
+    "shareReadyVideo": "Masaüstü klibiniz hazır",
+    "sharePrivacy": "Simgeler örnek simgelerle, dosya adları ise renk bloklarıyla değiştirilir; hiçbir dosyanız gösterilmez.",
+    "shareCopiedImage": "Görsel panonuza kopyalandı — doğrudan bir sohbete veya gönderiye yapıştırabilirsiniz.",
+    "shareCopiedVideo": "Video dosyası panonuza kopyalandı — göndermek için sohbet penceresine yapıştırabilirsiniz.",
+    "savedTo": "{path} konumuna kaydedildi",
+    "openFolder": "Klasörde göster",
+    "openImage": "Görseli aç",
+    "openVideo": "Videoyu aç",
+    "saveImage": "Görseli kaydet",
+    "saveVideo": "Videoyu kaydet",
+    "ok": "Tamam",
+    "sharePreviewAlt": "Paylaşılan görselin önizlemesi",
+    "autosave": "Değişiklikler otomatik olarak kaydedilir ve masaüstünüze hemen uygulanır",
+    "saved": "Kaydedildi ✓",
+    "resetAll": "Tümünü sıfırla",
+    "resetAllTitle": "Bu temanın tüm ayarlarını varsayılana döndür",
+    "helpButtonTitle": "Sık sorulan sorular ve sorun giderme",
+    "helpTitle": "Yardım",
+    "helpSubtitle": "Sık sorulan sorular ve sorun giderme",
+    "helpWallpaperQ": "DiyarDesk sürekli titriyor veya yeniden başlıyor. Nasıl düzeltirim?",
+    "helpWallpaperA": "Normal masaüstü duvar kağıdınız otomatik değişiyorsa her değişim DiyarDesk'in titremesine veya yeniden başlamasına yol açabilir. Değişmeyen sabit bir arka plan kullanın.",
+    "helpWallpaperStep1": "Windows Ayarlar → Kişiselleştirme → Arka Plan bölümünü açın.",
+    "helpWallpaperStep2": "‘Arka planınızı kişiselleştirin’ ayarını ‘Resim’ veya ‘Düz renk’ yapın. ‘Slayt gösterisi’ veya ‘Windows Spotlight’ kullanmayın.",
+    "helpWallpaperStep3": "Bu ayarı değiştirdikten sonra DiyarDesk'i yeniden başlatın.",
+    "exportDiag": "Tanılama günlüğü",
+    "exportDiagTitle": "Gizlilik korumalı tanılama raporu ve son uygulama günlüğünü dışa aktar",
+    "exportDiagDoneTitle": "Tanılama günlüğü dışa aktarıldı",
+    "exportDiagFailTitle": "Tanılama günlüğü dışa aktarılamadı",
+    "displayModeTitle": "Çoklu monitör duvar kağıdı yerleşimi",
+    "displayPrimary": "Ekran: Ana monitör",
+    "displayIndependent": "Ekran: Bağımsız",
+    "displaySpan": "Ekran: Genişletilmiş",
+    "displayDuplicate": "Ekran: Aynala",
+    "lanPairBtn": "LAN Eşleştirme",
+    "lanPairTitle": "Yerel Wi-Fi Eşleştirme (Bulutsuz)",
+    "lanPairSubtitle": "Aktif temanızı ve ayarlarınızı bulut hesabı olmadan yerel Wi-Fi ağı üzerinden masaüstü ile Android tablet arasında doğrudan aktarın.",
+    "lanStart": "Eşleştirmeyi başlat",
+    "lanStop": "Eşleştirmeyi durdur",
+    "lanPairActive": "Eşleştirme {sec} dk boyunca etkin. Android tabletinizde adresi ve 4 haneli PIN'i girin.",
+    "lanSyncNow": "Masaüstünden eşitle",
+    "lanSyncing": "Yerel Wi-Fi üzerinden bağlanılıyor…",
+    "lanSyncDone": "Aktif tema ve ayarlar masaüstünden eşitlendi.",
+    "badgeOn": "Kullanımda",
+    "badgeReady": "Hazır",
+    "badgeSoon": "Yakında",
+    "ongoingTitle": "Daha fazlası yolda",
+    "ongoingDesc": "Zamanla yeni sahneler ve öğeler eklenecek.",
+    "noParams": "Bu tema için henüz ayar bulunmuyor",
+    "resetOne": "Varsayılana sıfırla: {v}",
+    "resetOneAria": "{label} ayarını varsayılana sıfırla",
+    "dblclickReset": "Sıfırlamak için çift tıklayın ({v})",
+    "comingSoon": "Yakında:",
+    "audioNone": "Dosya seçilmedi",
+    "audioPick": "Ses seç…",
+    "audioPlay": "▶ Oynat",
+    "audioPause": "⏸ Duraklat",
+    "importTheme": "Tema içe aktar…",
+    "importThemeTitle": "Yerel tema paketi (.zip, .deskland), GLSL shader (.glsl, .frag), görsel veya video içe aktar",
+    "importHelpBtnTitle": "Desteklenen içe aktarma formatları ve rehber",
+    "importHelpTitle": "Tema İçe Aktarma Rehberi",
+    "importHelpSubtitle": "Yerel bir dosya seçmek için + Tema içe aktar… düğmesine tıklayın. Aşağıdaki tüm formatlar desteklenir ve otomatik doğrulanır:",
+    "importHelpHowTitle": "Desteklenen Formatlar ve Davranış",
+    "importHelpZipTitle": "Tema Paketleri (.zip, .deskland)",
+    "importHelpZipDesc": "Yerel OpenGL 3.3 GLSL shader paketleri (manifest.json + main.frag), yerel video arşivleri ve güvenlik onaylı Rust + OpenGL cdylib eklentileri (Cargo.toml + src/lib.rs). Paket içeriği otomatik algılanır; zip-slip ve sembolik bağlantılar engellenir.",
+    "importHelpImageTitle": "Görsel Duvar Kağıtları (.png, .jpg, .jpeg, .webp, .gif, .bmp)",
+    "importHelpImageDesc": "Rust OpenGL 3.3 motorunda doğrudan işlenir; yumuşak ortam yakınlaştırma/kaydırma, parlaklık, hareket ve simge arka plan halesi (dimIcons) kontrolleri sunar.",
+    "importHelpVideoTitle": "Video Duvar Kağıtları (.mp4, .webm, .mkv, .mov)",
+    "importHelpVideoDesc": "Videoyu parlaklık, oynatma hızı ve simge arka plan halesi (dimIcons) kontrolleriyle sessiz döngüde akıcı biçimde oynatır.",
+    "importHelpNote": "Arşivler açılmadan önce bütünlük kontrolünden geçirilir (paket başına en fazla 150 MB / 2.000 dosya). İçe aktarılan temalar kullanıcı klasörünüzde saklanır ve önizleme başlığındaki Kaldır düğmesiyle istenildiğinde silinebilir.",
+    "importHelpManifestTitle": "Manifest ve Ayar Şeması (manifest.json / theme.json)",
+    "importHelpManifestMetaTitle": "Meta Veriler ve Küçük Resim",
+    "importHelpManifestMetaDesc": "name/title, desc/description, engine (opengl-glsl / opengl-rust / native-video), entry/shader, adaptive (true/false) ve thumb/thumbnail/preview (göreli görsel yolu veya CSS gradyan) alanlarını destekler.",
+    "importHelpManifestParamsTitle": "Parametreler (groups veya settings)",
+    "importHelpManifestParamsDesc": "DiyarDesk'in yerel groups dizisini ([{ name, params }]) ve group/category kullanan gruplanmış settings nesnelerini kabul eder; kaydırıcı (range: min/max/step/default), seçici (select: metin listeleri veya { label, value } seçenekleri) ve anahtar (checkbox: true/false) kontrollerini destekler.",
+    "removeTheme": "Kaldır",
+    "removeThemeTitle": "İçe aktarılan bu temayı kaldır",
+    "importErrorTitle": "Tema içe aktarılamadı",
+    "importError": "Tema içe aktarılamadı: {msg}",
+    "virtualBarTitle": "Masaüstünde sanal simgeler çubuğu",
+    "virtualBarAuto": "Simgeler: Otomatik",
+    "virtualBarAlways": "Simgeler: Her zaman göster",
+    "virtualBarOff": "Simgeler: Gizli",
+    "lowMode": "Eco mod (Düşük)",
+    "lowModeTitle": "Sıkı eko optimizasyon: 15 FPS sınırı, 0.75x ölçek, yoğun bulanıklık/gölgeleri kapatır ve pencereler arkasında daha hızlı duraklatır",
+    "disableAutoPause": "Otomatik duraklatmayı kapat",
+    "disableAutoPauseTitle": "Aktifleştirildiğinde büyük veya tam ekran pencere açılsa bile animasyonlar duraklatılmaz",
+    "solarSync": "Güneş döngüsü",
+    "solarSyncTitle": "Yerel şafak, gündüz, gün batımı ve gece saatlerine göre duvar kağıdı tonunu uyarlar (%100 çevrimdışı)",
+    "windowAware": "Pencere duyarlı",
+    "windowAwareTitle": "Simge bulunmayan Wayland (Hyprland/Sway/niri) ve masaüstünde açık pencerelere tepki verir",
+    "playlistTitle": "Otomatik yerel tema döngüsü",
+    "playlistOff": "Döngü: Kapalı",
+    "playlist15": "Döngü: 15 dk",
+    "playlist30": "Döngü: 30 dk",
+    "playlist60": "Döngü: 1 saat",
+    "playlist180": "Döngü: 3 saat",
+    "systemBridge": "Ses ve CPU tepkisi",
+    "systemBridgeTitle": "Uyumlu temaların yerel ses çıkışına ve CPU/RAM/pil durumuna tepki vermesini sağlar (%100 çevrimdışı)",
+    "preferMpv": "Donanım video oynatıcı (mpv)",
+    "preferMpvTitle": "Yüklüyse içe aktarılan video duvar kağıtlarını GPU hızlandırmalı mpv ile oynatır",
+    "syncLockscreen": "Kilit ekranını eşitle",
+    "syncLockscreenTitle": "Aktif duvar kağıdından bulanıklaştırılmış kilit ekranı görseli oluşturur",
+    "qualityProfileTitle": "Görüntü kalitesi ve FPS profili",
+    "qualityEco": "Kalite: Eco (15 FPS)",
+    "qualityBalanced": "Kalite: Dengeli (30 FPS)",
+    "qualityHigh": "Kalite: Yüksek (60 FPS)",
+    "rustOpenGl": "Rust OpenGL",
+    "rustOpenGlFast": "Hızlı ve hafif",
+    "rustOpenGlRam": "900 MB'a kadar daha az RAM",
+    "rustOpenGlBannerDesc": "Tamamen yerel Rust + OpenGL 3.3 Core motoru — ultra düşük RAM ve akıcı GPU performansı.",
+    "rustOpenGlTitle": "Hızlı ve hafif: tüm yerleşik ve özel shader temalarını doğrudan yerel Rust OpenGL 3.3 Core motorunda çalıştırır.",
+    "ramTierLight": "Hafif",
+    "ramTierMedium": "Orta",
+    "ramTierHeavy": "Yoğun",
+    "ramTierTitle": "Tahmini RAM ve GPU doku yoğunluğu",
+    "ramLiveBadge": "Uygulama Toplam RAM: {mb} MB",
+    "ramOpenGlBadge": "OpenGL (GPU): {mb} MB",
+    "nativeVideoBadge": "Donanım Video · MediaPlayer",
+    "removeThemeConfirmTitle": "İçe aktarılan tema kaldırılsın mı?",
+    "removeThemeConfirmBody": "“{name}” teması ve kayıtlı ayarları kalıcı olarak silinecek. Bu işlem geri alınamaz.",
+    "cancel": "Vazgeç",
+    "searchThemesPlaceholder": "Tema ara…",
+    "searchThemesEmpty": "“{q}” ile eşleşen tema bulunamadı.",
+    "searchThemesClear": "Aramayı temizle",
+    "catAll": "Tümü",
+    "catWidgets": "Widget & Etkileşim",
+    "catDesign3d": "3B & Tasarım",
+    "catNature": "Doğa & Fizik",
+    "catArt": "Sanat & Atmosfer",
+    "catCustom": "Özel",
+    "welcomeTipTitle": "Masaüstünüzü 30 saniyede canlandırın",
+    "welcomeTipBody": "Masaüstünüzdeki bir simgeyi sürükleyin ve sahnenin etrafında şekillenişini izleyin. Hızlı bir başlangıç seçin:",
+    "welcomePickWidgets": "İş & Widget Masası",
+    "welcomePickLight": "Ultra Hafif (Kâğıt Bahçe)",
+    "welcomePickPhysics": "Pencere Fiziği (Sessiz Kar)",
+    "welcomeTipDismiss": "Gizle",
+    "quickPresets": "Hızlı stiller",
+    "exportPreset": "Reçete dışa aktar",
+    "exportPresetTitle": "Aktif temayı ve tüm ayarları paylaşılabilir .deskland-preset dosyası olarak kaydet",
+    "importPreset": "Reçete içe aktar",
+    "importPresetTitle": "Bir .deskland-preset reçete dosyası yükle (veya bu pencereye sürükleyip bırak)",
+    "presetExported": "Reçete kaydedildi — arkadaşlarınızla paylaşabilirsiniz!",
+    "presetImported": "“{name}” reçetesi uygulandı",
+    "presetImportError": "Geçersiz reçete dosyası: {msg}",
+    "playlistSmart": "Döngü: Akıllı Gün Rutini",
+    "shareFormat16x9": "16:9 Yatay",
+    "shareFormat9x16": "9:16 Dikey (Reels/Shorts)",
+    "shareShowBadge": "Vitrin rozeti",
+    "shareShowBadgeTitle": "Paylaşılan görsel ve kliplerde zarif DiyarDesk + RAM rozeti göster",
+    "welcomeIconTask": "Canlı tepkiyi görmek için hemen bir masaüstü simgesini sürükleyin!",
+    "welcomeIconDone": "Harika! DiyarDesk simge hareketinize anında tepki verdi.",
+    "welcomeStepStyle": "Masaüstü tarzı",
+    "welcomeStyleIcons": "Bol simgeli",
+    "welcomeStyleClean": "Temiz / Widget’lı",
+    "welcomeStepPriority": "Öncelik",
+    "welcomePrioLight": "Hafif ve Hızlı",
+    "welcomePrio3d": "3B & Görsel",
+    "welcomePrioPhysics": "Canlı Fizik",
+    "welcomeRecommended": "Sana özel öneriler",
+    "androidSetupTitle": "DiyarDesk Canlı Duvar Kağıdını Etkinleştir",
+    "androidSetupBody": "1. Canlı Duvar Kağıdı Yap’a dokunun → 2. Sistem seçicide DiyarDesk’i seçin → 3. İkon Düzeni’nden tablet simgelerinizi eşleştirin.",
+    "androidSetupCta": "Canlı Duvar Kağıdı Yap",
+    "androidSetupIconsCta": "İkon Düzenini Aç",
+    "iconSnapSave": "İkon düzenini kaydet",
+    "iconSnapSaveTitle": "Bu ekran çözünürlüğündeki mevcut masaüstü simge konumlarını yedekle",
+    "iconSnapRestore": "İkonları geri yükle",
+    "iconSnapRestoreTitle": "Ekran veya çözünürlük değişiminden sonra kayıtlı simge konumlarını geri yükle",
+    "iconSnapSaved": "{n} masaüstü simge konumu kaydedildi ({res})",
+    "iconSnapRestored": "{n} masaüstü simgesi geri yüklendi ({res})",
+    "iconSnapNone": "Henüz kayıtlı masaüstü simge düzeni yok",
+    "iconSnapAutoArrange": "Windows Otomatik Düzenleme açık. Masaüstüne sağ tıklayıp Görünüm -> Simgeleri otomatik düzenle seçeneğini kapatıp tekrar deneyin.",
+    "iconSnapUnavailable": "Masaüstü simgelerine şu an erişilemedi",
+    "focusRules": "Toplantı / Oyun oto-duraklatma",
+    "focusRulesTitle": "Kamera/mikrofon aktifken (Zoom/Teams/Meet) veya listedeki oyun/uygulamalar çalışırken duvar kağıdını otomatik duraklat",
+    "focusRulesApps": "Kural uygulamaları (.exe, virgülle)",
+    "focusRulesAppsPlaceholder": "obs64.exe, blender.exe, valorant.exe",
+    "advSettingsBtn": "Gelişmiş",
+    "advSettingsTitle": "Gelişmiş davranış ve otomasyon ayarları",
+    "iconIslands": "Akıllı İkon Adaları",
+    "iconIslandsTitle": "Rust OpenGL uyumlu arazilerde yakın masaüstü simgelerini tek bir ada çerçevesinde kümeler",
+    "trayNextTheme": "Sonraki tema",
+    "trayThemeSwitcher": "Tema seçici (Ctrl+Alt+T)",
+    "trayCaelestiaShell": "Caelestia Shell (Ctrl+Alt+C)",
+    "caelestiaShell": "Caelestia Shell",
+    "caelestiaShellTitle": "Hyprland/Caelestia tarzı dikey bar, kontrol merkezi, başlatıcı ve OSD masaüstü kabuğunu açar",
+    "caelestiaBannerDesc": "Herhangi bir duvar kağıdı üzerinde çalışan Hyprland/Quickshell tarzı sol dikey bar, Kontrol Merkezi, Uygulama Başlatıcı (Ctrl+Alt+Space), OSD ve Oturum kabuğu.",
+    "caelestiaCardBadge": "Masaüstü Kabuğu",
+    "caelestiaPillLinux": "Linux Rice · Kabuk",
+    "caelestiaOpenDash": "Kontrol Merkezi",
+    "caelestiaOpenLauncher": "Başlatıcı",
+    "caelestiaOpenSession": "Oturum",
+    "caelestiaSchemeLabel": "Renk Paleti",
+    "caelestiaWsHotkeyLabel": "Çalışma Alanı",
+    "caelestiaWsOff": "Kapalı",
+    "caelestiaOpenUtil": "Araçlar",
+    "caelestiaHideTaskbar": "Görev Çubuğunu Gizle",
+    "caelestiaHideTaskbarTitle": "Caelestia Shell etkinken Windows görev çubuğunu / topbar'ı gizler (çıkışta otomatik geri gelir)",
+    "caelestiaWinKey": "Win Tuşu -> Başlatıcı",
+    "caelestiaWinKeyTitle": "Yalnızca Windows tuşuna basıp bırakınca Caelestia Uygulama Başlatıcısını açar (Win+E, Win+R, Win+L vb. çalışmaya devam eder)",
+    "trayMl4wShell": "ML4W Shell (Ctrl+Alt+M)",
+    "ml4wShell": "ML4W Shell",
+    "ml4wShellTitle": "MyLinuxForWork tarzı yüzen üst bar, duvar kağıdı seçici, kontrol merkezi, Walker başlatıcı ve alt dock'u açar",
+    "ml4wBannerDesc": "Herhangi bir duvar kağıdı üzerinde çalışan MyLinuxForWork tasarımından ilham alan yüzen üst bar, Duvar Kağıdı Seçici (Ctrl+Alt+W), Kontrol Merkezi (Ctrl+Alt+S), Walker Başlatıcı ve Dock.",
+    "ml4wCardBadge": "Masaüstü Kabuğu",
+    "ml4wPillLinux": "Cam Kabuk · Linux Rice",
+    "ml4wOpenSidebar": "Kontrol Merkezi",
+    "ml4wOpenWallpaper": "Duvar Kağıtları",
+    "ml4wOpenLauncher": "Başlatıcı",
+    "ml4wOpenWelcome": "Hoş Geldiniz",
+    "ml4wSchemeLabel": "Renk Paleti",
+    "trayAmbxstShell": "Ambxst Shell (Ctrl+Alt+A)",
+    "ambxstShell": "Ambxst Shell",
+    "ambxstShellTitle": "Ambxst tarzı 4 kenarlı bar, dinamik notch paneli, masaüstü widget'ları ve 10 hazır temayı açar",
+    "ambxstBannerDesc": "Axenide/Ambxst tasarımından ilham alan Dinamik Notch (Ctrl+Alt+N), 4 kenarlı bar (Üst/Alt/Sol/Sağ), masaüstü widget'ları ve 10 hazır tema (Kanagawa, Gruvbox, OLED, Win95, Manga, SpongeBob, Frutiger Aero).",
+    "ambxstCardBadge": "Masaüstü Kabuğu",
+    "ambxstPillLinux": "Notch · 10 Tema",
+    "ambxstPresetLabel": "Tema Paketi",
+    "ambxstBarPosLabel": "Bar Konumu",
+    "ambxstOpenHome": "Panel",
+    "ambxstOpenThemes": "Temalar",
+    "ambxstOpenSystem": "Sistem",
+    "ambxstOpenLauncher": "Başlatıcı",
+    "ambxstOpenSettings": "Ayarlar",
+    "ambxstBarTop": "Üst",
+    "ambxstBarBottom": "Alt",
+    "ambxstBarLeft": "Sol",
+    "ambxstBarRight": "Sağ",
+    "switcherTitle": "Tema Seçici",
+    "switcherSearchHint": "Aramak için yazın",
+    "switcherNoMatch": "Eşleşen tema bulunamadı",
+    "switcherActive": "AKTİF",
+    "switcherHintArrows": "← → Geç",
+    "switcherHintEffect": "↑ ↓ Efekt",
+    "switcherHintPreview": "Boşluk Önizle",
+    "switcherHintApply": "Enter Uygula",
+    "switcherHintClose": "Esc Kapat",
+    "transitionTitle": "Rust OpenGL tema geçiş animasyonu (swww tarzı)",
+    "transitionGrow": "Geçiş: Büyüme (Grow)",
+    "transitionWipe": "Geçiş: Süpürme (Wipe)",
+    "transitionWave": "Geçiş: Dalga (Wave)",
+    "transitionOuter": "Geçiş: Dıştan İçe (Outer)",
+    "transitionCenter": "Geçiş: Merkez (Center)",
+    "transitionFade": "Geçiş: Yumuşak (Fade)",
+    "transitionRandom": "Geçiş: Rastgele",
+    "transitionNone": "Geçiş: Kapalı",
+    "transitionSpeedTitle": "Tema geçiş animasyonu süresi",
+    "transitionSpeedFast": "Hız: Hızlı (0.45s)",
+    "transitionSpeedNormal": "Hız: Normal (0.85s)",
+    "transitionSpeedSmooth": "Hız: Akıcı (1.25s)",
+    "transitionSpeedSlow": "Hız: Yavaş (1.8s)",
+    "transitionSpeedCinematic": "Hız: Sinematik (2.4s)",
+    "ramCompareTitle": "DiyarDesk neden bu kadar hafif?",
+    "ramCompareCurrent": "DiyarDesk şu an: {mb} MB RAM",
+    "ramCompareBrowser": "Tarayıcı tabanlı duvar kağıdı: ~{mb} MB",
+    "ramCompareSaved": "Tahmini RAM tasarrufu: ~{mb} MB",
+    "dropOverlayHint": "Anında uygulamak için .deskland-preset dosyasını bırakın",
+    "dropPresetApplied": "Reçete uygulandı: {name}",
+    "dropThemeImported": "Tema içe aktarıldı: {name}",
+    "lanPushBtn": "Masaüstüne gönder",
+    "lanPushDone": "Tema ve Impulse verileri masaüstüne gönderildi."
+  },
+  "host": {
+    "traySettings": "Ayarlar…",
+    "trayPause": "Animasyonu duraklat",
+    "trayLowMode": "Eco mod (Düşük güç)",
+    "trayReload": "Yeniden yükle",
+    "trayAutostart": "Sistem ile başlat",
+    "trayExit": "Çıkış (duvar kağıdını geri yükle)",
+    "welcomeTitle": "DiyarDesk çalışıyor",
+    "welcomeBody": "Menüyü açmak için sistem tepsisindeki DiyarDesk simgesine tıklayın{hotkey}.\nGöremiyorsanız görev çubuğunun sağındaki ^ simgesine tıklayın.",
+    "welcomeHotkey": " veya Ctrl+Alt+H tuşlarına basın",
+    "errNotReady": "Duvar kağıdı henüz hazır değil",
+    "errNoImage": "Görsel geri dönmedi",
+    "errNoVideo": "Video geri dönmedi",
+    "errBusyImage": "Önceki görsel hâlâ oluşturuluyor",
+    "errBusyVideo": "Önceki klip hâlâ kaydediliyor",
+    "errImageTimeout": "Oluşturma çok uzun sürdü",
+    "errVideoTimeout": "Kayıt çok uzun sürdü",
+    "errBadData": "Sayfa eksik veri döndürdü",
+    "errRebuilt": "Windows duvar kağıdı katmanını sürekli yeniden oluşturduğu için DiyarDesk durduruldu.",
+    "errSeeLog": "Ayrıntılar için günlüğe bakın: {path}",
+    "errSettings": "Ayarlar penceresi açılamadı: {msg}",
+    "errNoPage": "Sayfa bulunamadı: {path}",
+    "errNoDesktop": "Masaüstü penceresi bulunamadığı için duvar kağıdı bağlanamıyor.",
+    "errStart": "Başlatılamadı: {msg}",
+    "nativePluginNoteSource": "Bu paket Cargo ile yerel kod (.dll) derleyip çalıştıracaktır.",
+    "nativePluginNoteBinary": "Bu paket yerel çalıştırılabilir kod (.dll) içermektedir.",
+    "nativePluginPrompt": "\"{name}\" yerel Rust + OpenGL 3.3 eklentisi olarak içe aktarılsın mı?\n\n{note}"
+  },
+  "themes": {
+    "material-impulse": {
+      "name": "DiyarDesk Impulse · Widget'lar",
+      "creditPrefix": "İlham kaynağı",
+      "desc": "end-4/dots-hyprland (illogical-impulse) tasarımından ilham alan DiyarDesk Material You duvar kağıdı: harici shell kurmadan DiyarDesk içinde çalışan Cookie hibrit saat, dalgalı müzik oynatıcı, çevrimdışı DiyarDesk Takvim (.ics içe aktarma), DiyarDesk Görevler, /todo komut ve hesap makinesi çubuğu, notlar ve odak zamanlayıcısı.",
+      "groups": [
+        "DiyarDesk Renk & Arka Plan",
+        "DiyarDesk Widget'ları",
+        "Kart Görünümü & Simgeler",
+        "Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "Dinamik renk paleti",
+          "hint": "Material You yüzey ve vurgu tonlarını anında değiştirin",
+          "options": [
+            "Lavanta Akşamı",
+            "Adaçayı Ormanı",
+            "Gün Batımı Mercan",
+            "Okyanus Camgöbeği",
+            "Monokrom Mürekkep"
+          ]
+        },
+        "colorMode": {
+          "label": "Tema kipi",
+          "hint": "Otomatik kip yerel gün saatine göre açık ve koyu Material yüzeyler arasında geçiş yapar",
+          "options": [
+            "Otomatik",
+            "Koyu",
+            "Açık"
+          ]
+        },
+        "backdrop": {
+          "label": "Arka plan dokusu",
+          "hint": "Akışkan Material You bulutları, topografik şeritler veya yıldızlı bokeh ağı",
+          "options": [
+            "Akışkan Işıltı",
+            "Topografik Şerit",
+            "Yıldızlı Ağ"
+          ]
+        },
+        "motion": {
+          "label": "Arka plan hareketi",
+          "hint": "Arka plan geçişlerinin ve ışık dalgalarının akış hızı"
+        },
+        "layout": {
+          "label": "Widget yerleşimi",
+          "hint": "Hazır yerleşim seçin (veya herhangi bir kartı başlığından tutup masaüstünde sürükleyin)",
+          "options": [
+            "Impulse Bölünmüş",
+            "Sağ Kenar Çubuğu",
+            "Orta Bento",
+            "Minimal Saat"
+          ]
+        },
+        "showClock": {
+          "label": "DiyarDesk Saat",
+          "hint": "Material 3 dalgalı Cookie hibrit saati veya DiyarDesk Bakış saat kartını gösterir",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "clockStyle": {
+          "label": "Saat stili",
+          "hint": "12 dilimli dalgalı Cookie hibrit (analog + dijital + ay/gün rozetli) veya DiyarDesk Bakış kartı",
+          "options": [
+            "Cookie Hibrit",
+            "DiyarDesk Bakış"
+          ]
+        },
+        "showMedia": {
+          "label": "DiyarDesk Müzik",
+          "hint": "Windows'ta çalan müziği (Spotify, YouTube vb.) canlı gösterir ve kontrol eder; kapağa tıklayarak yerel ses de çalabilirsiniz",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showCalendar": {
+          "label": "DiyarDesk Takvim (.ics)",
+          "hint": "Etkileşimli aylık takvim ve ajanda; .ics takvim dosyalarını %100 çevrimdışı içe aktarır",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showTasks": {
+          "label": "DiyarDesk Görevler",
+          "hint": "Yıldızlama ve filtre destekli yerel yapılacaklar listesi",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showTools": {
+          "label": "DiyarDesk Araçlar",
+          "hint": "/todo hızlı ekleme, çevrimdışı hesap makinesi/birim çevirici, notlar ve Pomodoro/sistem halkaları",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "clock24": {
+          "label": "Saat biçimi",
+          "hint": "24 saat veya 12 saat (AM/PM) gösterimi arasında geçiş yapın",
+          "options": [
+            "12 saat",
+            "24 saat"
+          ]
+        },
+        "widgetScale": {
+          "label": "Widget ölçeği",
+          "hint": "Tüm masaüstü widget kartlarının genel boyut ölçeği"
+        },
+        "cardOpacity": {
+          "label": "Kart opaklığı",
+          "hint": "Material You yüzey kaplarının saydamlık yoğunluğu"
+        },
+        "glassBlur": {
+          "label": "Buzlu cam bulanıklığı",
+          "hint": "Kartların arkasındaki bulanıklık yarıçapı (Eco modda güç tasarrufu için kapanır)"
+        },
+        "cornerRadius": {
+          "label": "Köşe yuvarlaklığı",
+          "hint": "Material 3 Expressive kart ve simge yuvası köşe yarıçapı"
+        },
+        "iconStyle": {
+          "label": "Simge yuvası stili",
+          "hint": "Uyarlanabilir kipte masaüstü simgelerinin altında görünen Material You tabanı",
+          "options": [
+            "Yumuşak Kapsül",
+            "Çerçeveli Kart",
+            "Işık Halesi",
+            "Kapalı"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Arka plan tuvali çözünürlük bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "studio-glass": {
+      "name": "Stüdyo Camı",
+      "creditPrefix": "İlham kaynağı:",
+      "desc": "Three.js ile inşa edilmiş 3B tasarımcı stüdyosu: Sabah, Fırtına (camda yağmur), Öğleden Sonra, Gün Batımı ve Gece ışık önayarları. Panjuru çekin, monitörü çevirin; klavye, fare, sandalye, kalemlik, defter ve pencere önü bitkilerini doğrudan sürükleyip hareket ettirin.",
+      "groups": [
+        "Işık ve Hava",
+        "Stüdyo ve Eşyalar",
+        "Cam ve Simgeler",
+        "Performans"
+      ],
+      "params": {
+        "preset": {
+          "label": "Işık önayarı",
+          "hint": "Otomatik saat veya beş 3B stüdyo ışığı arasında yumuşak geçiş yapın",
+          "options": [
+            "Otomatik",
+            "Sabah",
+            "Fırtına",
+            "Öğleden Sonra",
+            "Gün Batımı",
+            "Gece"
+          ]
+        },
+        "blinds": {
+          "label": "Panjur açıklığı",
+          "hint": "Sol penceredeki ahşap jaluziyi açıp kapatın (masaüstünde panjuru doğrudan sürükleyebilirsiniz)"
+        },
+        "shafts": {
+          "label": "Pencere ışık hüzmeleri",
+          "hint": "Panjur aralıklarından odaya düşen 3B hacimsel ışık hüzmelerinin parlaklığı"
+        },
+        "weather": {
+          "label": "Yağmur ve ışık tozları",
+          "hint": "Fırtına modunda camda akan yağmur damlaları ile güneşli modlarda havada süzülen tozların yoğunluğu"
+        },
+        "monitorAngle": {
+          "label": "Monitör açısı",
+          "hint": "3B monitörü sağa/sola çevirin (klavye, fare, sandalye ve bitkiler de doğrudan sürüklenebilir)"
+        },
+        "deskLamp": {
+          "label": "Mantar masa lambası",
+          "hint": "Sağdaki sıcak buzlu cam mantar lambanın parlaklığı (lambaya tıklayıp açıp kapatabilirsiniz)"
+        },
+        "parallax": {
+          "label": "Kamera paralaksı",
+          "hint": "3B kameranın fare hareketine verdiği yumuşak derinlik tepkisi"
+        },
+        "showHud": {
+          "label": "Cam ışık kontrol paneli",
+          "hint": "Üstte sürüklenebilir, gerçek kırılmalı Studio Lighting cam kartlarını ve parlaklık kaydırıcısını göster",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "refraction": {
+          "label": "Kırılma ve kromatik dağılım",
+          "hint": "Cam panellerin ve simge plakalarının arkasındaki 3B sahneyi bükme ve kenar ışığı gücü"
+        },
+        "frost": {
+          "label": "Buzlu cam yumuşatması",
+          "hint": "Cam kartların ve simge plakalarının Gaussian buzlu cam bulanıklığı"
+        },
+        "iconGlass": {
+          "label": "Simge cam biçimi",
+          "hint": "Masaüstü simgelerinin altında oluşan 3B kırılmalı cam plakanın stili",
+          "options": [
+            "Cam Kart",
+            "Prizma",
+            "Kapalı"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Three.js 3B sahne ve kırılma geçişi çözünürlük bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "quietsnow": {
+      "name": "Sessiz Kar",
+      "creditPrefix": "İlham kaynağı:",
+      "desc": "Snowhush projesinden ilham alan gerçekçi canlı fizik ve etkileşim: Kar, camda süzülen yağmur damlaları, sonbahar yaprakları ve kiraz çiçeği modları. Ekran dibinde, masaüstü simgelerinde ve açık pencerelerin üstünde birikir; hareket edince dökülür ve imleçle süpürülür.",
+      "groups": [
+        "Mevsim ve Hava",
+        "Birikme ve Etkileşim",
+        "Atmosfer ve Görünüm",
+        "Performans"
+      ],
+      "params": {
+        "mode": {
+          "label": "Mevsim modu",
+          "hint": "Gerçekçi kar, camda süzülen yağmur damlaları, sonbahar yaprakları ve kiraz çiçeği arasında anında geçiş yapın",
+          "options": [
+            "Kar",
+            "Yağmur",
+            "Sonbahar Yaprakları",
+            "Kiraz Çiçeği"
+          ]
+        },
+        "intensity": {
+          "label": "Yağış yoğunluğu",
+          "hint": "Kar tanesi, yağmur, yaprak veya taçyaprak yoğunluğu"
+        },
+        "wind": {
+          "label": "Rüzgâr yönü ve gücü",
+          "hint": "Eksi değerler sola, artı değerler sağa eser"
+        },
+        "gusts": {
+          "label": "Doğal esintiler",
+          "hint": "Zaman zaman artan rüzgâr hamleleri ve kar yüzeyinden savrulma (spindrift)"
+        },
+        "accumulate": {
+          "label": "Birikme yüzeyi",
+          "hint": "Karın, yaprakların veya yağmur damlalarının yalnızca zeminde mi yoksa masaüstü simgelerinde de mi birikeceğini seçin",
+          "options": [
+            "Kapalı",
+            "Yalnızca Zemin",
+            "Zemin ve Simgeler"
+          ]
+        },
+        "windows": {
+          "label": "Pencerelerde birikme",
+          "hint": "Kar, yapraklar ve yağmur açık pencerelerin üst kenarlarında da birikir; pencere taşınınca veya kapanınca dökülür",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "melt": {
+          "label": "Doğal erime / solma",
+          "hint": "Kar yığınlarının yavaşça erimesi veya yaprak/taçyaprakların zamanla solup sahneyi dengede tutması"
+        },
+        "cursor": {
+          "label": "İmleç etkileşimi",
+          "hint": "Fareyi gezdirerek karı süpürün, yaprakları havalandırın veya yağmur damlalarını sıyırın",
+          "options": [
+            "Kapalı",
+            "Yumuşak",
+            "Güçlü"
+          ]
+        },
+        "depth": {
+          "label": "Yığın derinliği",
+          "hint": "Zeminde ve simge üstlerinde oluşabilecek en yüksek birikinti kalınlığı"
+        },
+        "atmosphere": {
+          "label": "Arka plan atmosferi",
+          "hint": "Sakin kış atmosferi ve ortam ışıklandırmasını seçin",
+          "options": [
+            "Gece Sessizliği",
+            "Mavi Saat",
+            "Sisli Kış Sabahı",
+            "Sokak Lambası Sıcaklığı"
+          ]
+        },
+        "sparkle": {
+          "label": "Parıltı ve ışık dokusu",
+          "hint": "Kar kristali yüzey parıltısı, yağmur damlası yansıması ve taçyaprak ışık geçişi"
+        },
+        "backdrop": {
+          "label": "Uzak silüet ve sis",
+          "hint": "Ufuktaki dağ sırtları, uzaktaki çam gölgeleri ve yer sisinin belirginliği"
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Çizim çözünürlüğü ve parçacık bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "papercut": {
+      "name": "Kâğıt Bahçe — Katı' Işığında",
+      "desc": "Katmanlı kâğıt kesme (shadow box) bahçesi: lale, karanfil, sümbül, selvi, çınar ve uzakta Boğaz silüeti. Masaüstü ikonları kâğıtlara kesilmiş, üç halkalı niş pencerelere dönüşür.",
+      "groups": [
+        "Işık ve Zaman",
+        "Kâğıt",
+        "Bahçe",
+        "Hareket",
+        "İkon pencereleri",
+        "Performans"
+      ],
+      "params": {
+        "time": {
+          "label": "Zaman dilimi",
+          "hint": "Otomatik mod sistem saatine göre sabah, öğle, gün batımı veya gece paletine geçer",
+          "options": [
+            "Otomatik",
+            "Sabah",
+            "Öğle",
+            "Gün batımı",
+            "Gece"
+          ]
+        },
+        "light": {
+          "label": "Işık yönü",
+          "hint": "Işığın geldiği yön; gölgeler tersine düşer (225° = sol üst)"
+        },
+        "shadow": {
+          "label": "Gölge derinliği",
+          "hint": "Kâğıt katmanlarının birbirine düşürdüğü gölgenin koyuluğu"
+        },
+        "palette": {
+          "label": "Palet",
+          "hint": "Katmanların ve çiçeklerin renk ailesi",
+          "options": [
+            "Gül Bahçesi",
+            "Turkuaz-Mercan",
+            "Lacivert-Altın",
+            "Pastel"
+          ]
+        },
+        "grain": {
+          "label": "Kâğıt dokusu",
+          "hint": "Kâğıt lifi ve tane görünümünün şiddeti"
+        },
+        "gap": {
+          "label": "Katman aralığı",
+          "hint": "Katmanlar arası uzaklık; arttıkça kutu daha derin görünür"
+        },
+        "flowers": {
+          "label": "Çiçek yoğunluğu",
+          "hint": "Ön plandaki lale, karanfil ve sümbül sayısı"
+        },
+        "trees": {
+          "label": "Selvi ve çınar",
+          "hint": "Kenarlardaki yaprak delikli ağaç katmanı",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "critters": {
+          "label": "Kuş ve kelebek",
+          "hint": "Gökte uçan kâğıt kuşlar ve çiçek üstünde kelebekler",
+          "options": [
+            "Yok",
+            "Az",
+            "Çok"
+          ]
+        },
+        "skyline": {
+          "label": "Şehir silüeti",
+          "hint": "Kubbe, minare ve Galata Kulesi silüeti",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "frame": {
+          "label": "Kutu çerçevesi",
+          "hint": "Ekran kenarında kabartmalı kâğıt çerçeve",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "sway": {
+          "label": "Rüzgâr",
+          "hint": "Çiçeklerin rüzgârda sallanma miktarı"
+        },
+        "fw": {
+          "label": "Çerçeve genişliği",
+          "hint": "İkon etrafındaki üç kâğıt halkanın toplam genişliği"
+        },
+        "fstyle": {
+          "label": "Çerçeve biçimi",
+          "hint": "Niş kemer üstten yuvarlak, alttan düzdür",
+          "options": [
+            "Niş kemer",
+            "Yuvarlak"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Çizim çözünürlüğü ve çiçek sayısı bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "software-world": {
+      "name": "Yazılım Dünyası",
+      "desc": "Masaüstü simgelerinin veri akışları, paketler, git dalları ve terminal atmosferiyle etkileşimli düğümlere dönüştüğü canlı yazılım ekosistemi.",
+      "groups": [
+        "Ekosistem",
+        "Atmosfer",
+        "Performans"
+      ],
+      "params": {
+        "animSpeed": {
+          "label": "Animasyon hızı",
+          "hint": "Paketlerin, düğüm nabızlarının, git dallarının ve ortam akışının genel hızı"
+        },
+        "networkActivity": {
+          "label": "Ağ etkinliği",
+          "hint": "Bağlantılar üzerindeki veri paketlerinin sıklığı ve akış yoğunluğu"
+        },
+        "connectionIntensity": {
+          "label": "Bağlantı yoğunluğu",
+          "hint": "Düğümler arasındaki bağımlılık ve veri akışı bağlantılarının görünürlüğü ve erişimi"
+        },
+        "particleDensity": {
+          "label": "Parçacık yoğunluğu",
+          "hint": "Ortam ağ ve arka plan sistem parçacıklarının yoğunluğu"
+        },
+        "codeParticleDensity": {
+          "label": "Kod parçacık yoğunluğu",
+          "hint": "Arka plandaki programlama sembolü parçacıklarının yoğunluğu"
+        },
+        "envDetail": {
+          "label": "Ortam detayı",
+          "hint": "Git dalları, terminal günlükleri, derleme yayları ve ızgara ayrıntı düzeyi"
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "İşleme çözünürlük ölçeği ve ekosistem bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "beach": {
+      "name": "Sahil",
+      "desc": "Dalgalar kumsala vururken kıyı şeridi dosyalarınızın etrafından kıvrılır",
+      "groups": [
+        "Kıyı şeridi",
+        "Su",
+        "Ayrıntılar"
+      ],
+      "params": {
+        "palms": {
+          "label": "Hindistan cevizi palmiyeleri",
+          "hint": "Kıyı palmiyesi sayısı; gizlemek için 0 yapın. Yeterli kum yoksa daha az görünür.",
+          "unit": ""
+        },
+        "sigma": {
+          "label": "Simgelerden uzaklık",
+          "hint": "Kıyı şeridinin simgelerinizden ne kadar uzakta duracağı"
+        },
+        "warp": {
+          "label": "Kıvrımlı kıyı",
+          "hint": "Kıyı şeridinin ne kadar kıvrılıp büküleceği"
+        },
+        "shoal": {
+          "label": "Berrak sığlık",
+          "hint": "Kum üzerindeki şeffaf su kuşağının genişliği"
+        },
+        "shallow": {
+          "label": "Sığ deniz",
+          "hint": "Suyun turkuazdan derin maviye geçiş mesafesi"
+        },
+        "kayaks": {
+          "label": "Kanolar",
+          "unit": ""
+        },
+        "birds": {
+          "label": "Deniz kuşları",
+          "hint": "Yukarıda süzülüp daire çizen martılar",
+          "unit": ""
+        }
+      }
+    },
+    "meadow": {
+      "name": "Çayır",
+      "desc": "Simgelerinizin koyu yeşil gölgeler düşüren beyaz bulutların içine gizlendiği suluboya çayır",
+      "groups": [
+        "Simgelerin çevresi",
+        "Bulutlar",
+        "Karakterler"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Bulut boyutu",
+          "hint": "Simgelerinizin etrafındaki bulutların ne kadar yayılacağı"
+        },
+        "cover": {
+          "label": "Çayır üzerindeki bulutlar",
+          "hint": "Açık çayır üzerinde süzülen bulut sayısı"
+        },
+        "flow": {
+          "label": "Süzülme hızı",
+          "hint": "Bulutların sürüklenme ve şekil değiştirme hızı"
+        },
+        "showBoy": {
+          "label": "Çocuğu göster",
+          "hint": "Uçurtmalı çocuğu göster veya gizle",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showCat": {
+          "label": "Kedi yavrusunu göster",
+          "hint": "Çimenlerde dinlenen küçük siyah kedi yavrusu",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        }
+      }
+    },
+    "aurora": {
+      "name": "Aurora Gölü",
+      "desc": "Gece yarısı donmuş göl kutup ışıklarını yansıtırken simgeleriniz çamlar ve sıcak fenerlerle karlı adacıklarda dinlenir",
+      "groups": [
+        "Karlı kıyı",
+        "Aurora ve buz",
+        "Ayrıntılar"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Kar açıklığı",
+          "hint": "Karlı adacıkların simgelerinizin etrafında ne kadar genişleyeceği"
+        },
+        "warp": {
+          "label": "Kıvrımlı kıyı",
+          "hint": "Karlı kıyı çizgisinin ne kadar kıvrımlı olacağı"
+        },
+        "shoal": {
+          "label": "Buzlu kenar",
+          "hint": "Kıyı etrafındaki soluk buzlu sınırın genişliği"
+        },
+        "aurora": {
+          "label": "Aurora ışıltısı",
+          "hint": "Kuzey ışıklarının donmuş göl üzerinde ne kadar parlak parıldayacağı"
+        },
+        "flow": {
+          "label": "Akış hızı",
+          "hint": "Aurora şeritlerinin ve kar yağışının hızı"
+        },
+        "pines": {
+          "label": "Karlı çamlar",
+          "hint": "Adacıklardaki kar kaplı çam ağaçları; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "lanterns": {
+          "label": "Sıcak fenerler",
+          "hint": "Karlı kıyı boyunca yerleştirilmiş sıcak parlayan fenerler",
+          "unit": ""
+        },
+        "snow": {
+          "label": "Kar yağışı",
+          "hint": "Sahne boyunca süzülen kar tanesi yoğunluğu"
+        }
+      }
+    },
+    "glade": {
+      "name": "Orman Açıklığı",
+      "desc": "Guaj boyalı ağaçlar hafifçe sallanır ve simgelerinizin etrafında güneşli çayır açıklıkları açar; dallarda minik kuşlar konar",
+      "groups": [
+        "Açıklık",
+        "Orman",
+        "Yaban hayatı"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Açıklık boyutu",
+          "hint": "Simgelerinizin etrafında güneşli çayır açıklığının genişliği"
+        },
+        "warp": {
+          "label": "Kenar kıvrımı",
+          "hint": "Orman sınırının ne kadar organik biçimde kıvrılacağı"
+        },
+        "density": {
+          "label": "Ağaç yoğunluğu",
+          "hint": "Ağaçların ormanlık alanı ne kadar sık kaplayacağı"
+        },
+        "wind": {
+          "label": "Rüzgar salınımı",
+          "hint": "Ağaç tepelerinin ve kuşların rüzgarda ne kadar sallanacağı"
+        },
+        "birds": {
+          "label": "Orman kuşları",
+          "hint": "Ağaç tepelerine konan ve ormanda uçuşan minik kuşlar; gizlemek için 0 yapın",
+          "unit": ""
+        }
+      }
+    },
+    "rift": {
+      "name": "Rünik Vadi",
+      "desc": "Ressamane orman ve parıldayan nehir ortasında, altın ve camgöbeği Hextech rünleriyle bezeli taş sunaklar simgelerinizin etrafında açılır",
+      "groups": [
+        "Sunak",
+        "Rünler ve nehir",
+        "Kalıntılar ve ışıklar"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Arena boyutu",
+          "hint": "Oyma taş sunağın simgelerinizin etrafında ne kadar açılacağı"
+        },
+        "warp": {
+          "label": "Uçurum hattı",
+          "hint": "Orman uçurum kenarının ne kadar keskin veya organik kıvrılacağı"
+        },
+        "glow": {
+          "label": "Hextech ışıltısı",
+          "hint": "Camgöbeği rünlerin, totem kristallerinin ve nehrin parlaklığı"
+        },
+        "wind": {
+          "label": "Esinti ve akış",
+          "hint": "Ağaçların salınım, nehir dalgalarının akış ve perilerin süzülme hızı"
+        },
+        "heroes": {
+          "label": "Vadi şampiyonları",
+          "hint": "Taş sunaklar ile nehir kıyısında dolaşan sevimli koruyucular ve boynuzlu kar ruhu; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "turrets": {
+          "label": "Büyülü kuleler",
+          "hint": "Sunak kenarlarını koruyan Mavi ve Kızıl taş savunma kuleleri; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "wards": {
+          "label": "Totem fenerleri",
+          "hint": "Simge kenarlarında duran pirinç ve kristal rün fenerleri; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "wisps": {
+          "label": "Mana perileri",
+          "hint": "Nehir ve orman üzerinde süzülen ışıklı mana perileri; gizlemek için 0 yapın",
+          "unit": ""
+        }
+      }
+    },
+    "strike": {
+      "name": "Bomba Alanı Tozu",
+      "desc": "Güneşli çöl bomba alanı: simgeler kurşun izli beton etki bölgelerinde yer alır; pirinç kovanlar, sandıklar, tavuklar ve dokununca fırlayan futbol topuyla",
+      "groups": [
+        "Etki bölgesi",
+        "Atmosfer",
+        "Nesneler ve sürprizler"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Etki yarıçapı",
+          "hint": "Kurşun izli beton bölgenin simgelerinizin etrafında ne kadar genişleyeceği"
+        },
+        "warp": {
+          "label": "Moloz kenarı",
+          "hint": "Beton sınırının avlu kumuna ne kadar pürüzlü geçiş yapacağı"
+        },
+        "holes": {
+          "label": "Mermi yoğunluğu",
+          "hint": "Simge bölgelerindeki mermi izi, çatlak ve boş kovan yoğunluğu"
+        },
+        "smoke": {
+          "label": "Toz ve duman",
+          "hint": "Taktik dumanların ve güneşli çöl pusunun görünürlüğü"
+        },
+        "wind": {
+          "label": "Esinti ve hız",
+          "hint": "Taktik dumanların, uçuşan kumun ve tavukların hareket hızı"
+        },
+        "ball": {
+          "label": "Futbol topu",
+          "hint": "Üzerine simge geldiğinde yuvarlanıp seken klasik CS futbol topu; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "chickens": {
+          "label": "Gezen tavuklar",
+          "hint": "Avluda yemlenen ve simgelerden kaçışan çöl tavukları; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "crates": {
+          "label": "Siper sandıkları",
+          "hint": "Açık koridorlardaki ahşap mühimmat sandığı, varil ve kum torbası yoğunluğu"
+        }
+      }
+    },
+    "pocket": {
+      "name": "Cephe Kuşatması",
+      "desc": "Simge kümelerinin, klasör dillerine göre otomatik eşleşen Türk, Alman veya İngiliz NATO tümen işaretleriyle kuşatılmış savaş cebine dönüştüğü büyük strateji haritası",
+      "groups": [
+        "Cephe ve Kuşatma",
+        "Tümenler ve Ülkeler",
+        "Harekat ayrıntıları"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Cephe yarıçapı",
+          "hint": "Kuşatılmış savaş cebinin simgelerinizin etrafında ne kadar uzanacağı"
+        },
+        "warp": {
+          "label": "Cephe eğrisi",
+          "hint": "Kuşatma sınırının arazi sırtlarını ne kadar doğal izleyeceği"
+        },
+        "arrows": {
+          "label": "Taarruz okları",
+          "hint": "İçe dönük harekat planı oklarının ve cephe vurgularının parlaklığı"
+        },
+        "divisions": {
+          "label": "Tümen pulları",
+          "hint": "Cepleri kuşatan Age of History / HOI4 tarzı tümen pulu sayısı; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "faction": {
+          "label": "Kuşatan kuvvet",
+          "hint": "0 = Klasör dilini otomatik algıla (Türkçe/Almanca/İngilizce); 1 = Türk; 2 = Alman; 3 = İngiliz"
+        },
+        "pace": {
+          "label": "Harekat temposu",
+          "hint": "Cephe yarmalarının animasyon ve tümenlerin yürüyüş hızı"
+        },
+        "skirmish": {
+          "label": "Topçu ateşi",
+          "hint": "Cephe tümenlerinin içeri doğru topçu parlaması ve dumanı üretme sıklığı"
+        },
+        "supply": {
+          "label": "Harita ve kaleler",
+          "hint": "Topoğrafik eşyükselti eğrilerinin, koordinat ızgarasının ve ikmal depolarının görünürlüğü"
+        }
+      }
+    },
+    "roach": {
+      "name": "Hamamböceği Kasabası",
+      "desc": "Viral insansı hamamböceği karakterler — deri yelekli meyve suyu içici, kravatlı öğrenci, baretli fabrika ekibi, pembe tüylü diva ve kırmızı elbiseli çift — Arnavut kaldırımlı caddede simge kaldırımlarının etrafında gezinir",
+      "groups": [
+        "Cadde ve Kaldırım",
+        "Hamamböceği Kadrosu"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Kaldırım genişliği",
+          "hint": "Sıcak fayanslı kaldırım adasının masaüstü simgelerinizin etrafında ne kadar uzanacağı"
+        },
+        "warp": {
+          "label": "Kaldırım doğallığı",
+          "hint": "Kaldırım taşının simge kümelerinizin etrafından ne kadar akıcı kıvrılacağı"
+        },
+        "glow": {
+          "label": "Sokak lambası ışıltısı",
+          "hint": "Su birikintilerindeki sıcak kehribar lamba yansımalarının yoğunluğu"
+        },
+        "vibe": {
+          "label": "Gün ışığı avlusu",
+          "hint": "Alacakaranlık Beyoğlu Arnavut kaldırımlı bulvardan güneşli avluya yumuşak geçiş"
+        },
+        "crowd": {
+          "label": "Karakter sayısı",
+          "hint": "Gezinen, dans eden ve meyve suyu içen karakter sayısı; gizlemek için 0 yapın",
+          "unit": ""
+        },
+        "speed": {
+          "label": "Yürüyüş temposu",
+          "hint": "Karakterlerin yürüme, dans etme ve köşe dönüş hızı"
+        },
+        "props": {
+          "label": "Lambalar ve nesneler",
+          "hint": "Ferforje sokak lambaları, meyve suyu kutuları ve ince belli çay bardaklarının yoğunluğu"
+        },
+        "audio": {
+          "label": "Arka plan sesi",
+          "hint": "Hamamböceği Kasabası için yerel bir ses dosyası seçin ve dilediğiniz zaman oynatın veya duraklatın",
+          "defaultName": "Roach Town (Varsayılan)"
+        }
+      }
+    },
+    "rosebrook": {
+      "name": "Gül Deresi",
+      "desc": "Kristal berraklığında bir derenin geçtiği yemyeşil çayırlar. Bir simgeyi bıraktığınızda veya taşıdığınızda etrafında katmanlı güller ve kır çiçekleri açar, rüzgarda taç yaprakları süzülür.",
+      "groups": [
+        "Dere ve Çayır",
+        "Güller ve Yapraklar"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Çayır yarıçapı",
+          "hint": "Her simgenin etrafındaki güneşli çimen ve çiçek halkasının genişliği",
+          "unit": "px"
+        },
+        "stream": {
+          "label": "Dere genişliği",
+          "hint": "Çayır boyunca kıvrılan orman deresinin genişliği"
+        },
+        "flow": {
+          "label": "Akıntı hızı",
+          "hint": "Dalgaların ve güneş parıltılarının akıntı yönündeki hızı"
+        },
+        "sunlight": {
+          "label": "Su parıltısı",
+          "hint": "Dere üzerindeki sıcak güneş ışığı ve pırıltılı yansımalar"
+        },
+        "roses": {
+          "label": "Gül yoğunluğu",
+          "hint": "Bırakılan simgelerin çevresinde açan gül ve kır çiçeği zenginliği"
+        },
+        "petals": {
+          "label": "Uçuşan yapraklar",
+          "hint": "Havada süzülen gül yaprakları ve bahçe kelebeklerinin sayısı"
+        },
+        "breeze": {
+          "label": "Çayır esintisi",
+          "hint": "Çiçeklerin salınım ve uçuşan gül yapraklarının hızı"
+        }
+      }
+    },
+    "polarnight": {
+      "name": "Kutup Gecesi Aurorası",
+      "desc": "Donmuş bir göl kıyısında kutup gecesi: aurora gökyüzünde dalgalanıp buza yansır, simgeleriniz ise karlı çam ormanının açıklığında dinlenir",
+      "groups": [
+        "Simgelerin çevresi",
+        "Aurora",
+        "Kış gecesi"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Açıklık boyutu",
+          "hint": "Ağaçlar başlamadan önce simgelerinizin etrafındaki açık kar alanının genişliği"
+        },
+        "density": {
+          "label": "Orman yoğunluğu",
+          "hint": "Açıklığın ötesindeki çam ormanının sıklığı; 0 ağaçları gizler"
+        },
+        "glow": {
+          "label": "Aurora parlaklığı",
+          "hint": "Gökyüzündeki üç ışık şeridinin parlaklık düzeyi"
+        },
+        "flow": {
+          "label": "Akış hızı",
+          "hint": "Auroranın dalgalanma, buzun parıldama ve karın yağma hızı"
+        },
+        "palette": {
+          "label": "Aurora renkleri",
+          "hint": "Işık şeritlerinin renk paleti",
+          "options": [
+            "Yeşil ve pembe",
+            "Mor ve camgöbeği",
+            "Altın ve yeşil"
+          ]
+        },
+        "snow": {
+          "label": "Kar yağışı",
+          "hint": "Düşen kar tanesi miktarı; 0 kar yağışını durdurur",
+          "unit": ""
+        },
+        "meteor": {
+          "label": "Kayan yıldızlar",
+          "hint": "Gece gökyüzünden ara sıra kayıp geçen meteorlar",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "cabin": {
+          "label": "Kulübe",
+          "hint": "Simgelerinizden uzakta duran sıcak pencereli ve dumanlı kıyı kulübesi",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        }
+      }
+    },
+    "desert": {
+      "name": "Sahra Vahası",
+      "desc": "Altın çöl kumullarına kuşbakışı: simgeler güneşli kum tepeleri yükseltirken deve kervanları ve Arap gezginler hurma vahaları arasında yol alır",
+      "groups": [
+        "Simge kumulları",
+        "Vaha ve güneş ışığı",
+        "Kervan ve gezginler"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Kumul boyutu",
+          "hint": "Her simgenin etrafında yükselen kumul tepeciğinin genişliği"
+        },
+        "warp": {
+          "label": "Rüzgar dalgaları",
+          "hint": "Kumulların doğal kıvrımları ve rüzgarla şekillenen hatları"
+        },
+        "oases": {
+          "label": "Vaha sayısı",
+          "hint": "Çukur havzalarda yer alan turkuaz çöl vahalarının sayısı",
+          "unit": ""
+        },
+        "warmth": {
+          "label": "Güneş sıcaklığı",
+          "hint": "Altın Sahra güneş ışığının ve titreşen çöl sıcaklığının yoğunluğu"
+        },
+        "wind": {
+          "label": "Rüzgar ve kervan hızı",
+          "hint": "Savrulan kumların, sallanan palmiyelerin ve yürüyen kervanların hızı"
+        },
+        "camels": {
+          "label": "Develer",
+          "hint": "Kumullar arasında ilerleyen deve sayısı; 0 kervanları gizler",
+          "unit": ""
+        },
+        "travelers": {
+          "label": "Arap gezginler",
+          "hint": "Kefiye takmış cüppeli Arap kervan rehberleri ve Bedevi vaha çadırları",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "palms": {
+          "label": "Hurma palmiyeleri",
+          "hint": "Vahaları çevreleyen gür hurma ağaçlarının sayısı",
+          "unit": ""
+        }
+      }
+    },
+    "zen-archipelago": {
+      "name": "Zen Takımadası",
+      "desc": "Simgelerinizin etrafına uyarlanan biyolüminesan koi lagünü, ahşap köprüler, sakura adacıkları ve yüzen fenerler",
+      "groups": [
+        "Atmosfer ve dalgalar",
+        "Adalar ve köprüler",
+        "Lagün ve fenerler"
+      ],
+      "params": {
+        "timeOfDay": {
+          "label": "Günün saati",
+          "hint": "Biyolüminesan gece, altın gün batımı ve zümrüt gündüz arasında geçiş yapın",
+          "options": [
+            "Biyolüminesan Gece",
+            "Altın Gün Batımı",
+            "Zümrüt Gündüz"
+          ]
+        },
+        "waveIntensity": {
+          "label": "Dalga yoğunluğu",
+          "hint": "Her adanın kıyılarına vuran dalgaların gücü ve ışıltısı"
+        },
+        "islandMargin": {
+          "label": "Ada boyutu",
+          "hint": "Her simge adasının kum, çimen ve resif olarak ne kadar büyüyeceği"
+        },
+        "bridgeDistance": {
+          "label": "Köprü açıklığı",
+          "hint": "Yakın simge adaları arasına ahşap köprü kurulabilecek maksimum mesafe"
+        },
+        "koiCount": {
+          "label": "Koi balıkları",
+          "hint": "Lagün içinde zarafetle yüzen koi balığı sayısı",
+          "unit": ""
+        },
+        "lanternCount": {
+          "label": "Yüzen fenerler",
+          "hint": "Lagün boyunca süzülen sıcak ahşap tōrō fenerleri",
+          "unit": ""
+        },
+        "sakuraDensity": {
+          "label": "Sakura çiçekleri",
+          "hint": "Kiraz çiçeği ağaçlarının ve uçuşan yaprakların yoğunluğu"
+        },
+        "fireflies": {
+          "label": "Ateş böcekleri",
+          "hint": "Üzerinde süzülen biyolüminesan sporların ve ateş böceklerinin sayısı"
+        }
+      }
+    },
+    "istanbul": {
+      "name": "İstanbul — Boğaz'da Gün Batımı",
+      "desc": "İstanbul'a kuşbakışı: Boğaziçi, Haliç, kubbeler, minareler, vapurlar, martılar ve simgelerinizin etrafında laleli çini meydanlarla ahşap iskeleler",
+      "groups": [
+        "Zaman ve ışıltı",
+        "Boğaziçi",
+        "Simge çevresi",
+        "Şehir"
+      ],
+      "params": {
+        "time": {
+          "label": "Günün saati",
+          "hint": "Otomatik seçenek sistem saatinize göre sabah, öğle, gün batımı ve geceyi izler",
+          "options": [
+            "Otomatik",
+            "Sabah",
+            "Öğle",
+            "Gün batımı",
+            "Gece"
+          ]
+        },
+        "glow": {
+          "label": "Işık parıltısı",
+          "hint": "Su yakamozu, şehir pencereleri ve meydan fenerlerinin yoğunluğu"
+        },
+        "ferries": {
+          "label": "Vapurlar",
+          "hint": "Boğaz'dan geçen şehir hatları vapuru sayısı",
+          "unit": ""
+        },
+        "flow": {
+          "label": "Akıntı ve vapur hızı",
+          "hint": "Geçen dalgaların ve yolcu vapurlarının hızı"
+        },
+        "gulls": {
+          "label": "Martılar",
+          "hint": "Boğaz semalarında süzülen martı sürüleri",
+          "options": [
+            "Yok",
+            "Az",
+            "Çok"
+          ]
+        },
+        "pad": {
+          "label": "Meydan boyutu",
+          "hint": "Karadaki çini meydanın ve sudaki ahşap iskelenin simge etrafındaki genişliği"
+        },
+        "tulips": {
+          "label": "Laleler",
+          "hint": "Kara simgelerinin etrafındaki meydanları süsleyen lale bordürleri",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "cats": {
+          "label": "Sokak kedileri",
+          "hint": "Huzurlu İstanbul meydanlarında güneşlenen kediler",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "landmarks": {
+          "label": "Tarihi yapılar",
+          "hint": "Ayasofya, Sultanahmet, Süleymaniye, Galata Kulesi ve Kız Kulesi",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        }
+      }
+    },
+    "solar-system": {
+      "name": "Etkileşimli Güneş Sistemi ve Kara Delik",
+      "desc": "Masaüstü simgelerini imleç kütleçekimi ve yörüngesel simge hareketiyle göreli bir kara deliğin etrafında dönen canlı güneş sistemlerine dönüştürür",
+      "groups": [
+        "Kara Delik ve Çekirdek",
+        "Güneş Sistemi",
+        "Uzay",
+        "Fizik",
+        "Performans"
+      ],
+      "params": {
+        "centerBodyType": {
+          "label": "Merkez gök cismi",
+          "options": [
+            "Kara Delik",
+            "Dev Güneş",
+            "Derin Uzay"
+          ]
+        },
+        "blackHoleSize": {
+          "label": "Kara delik ölçeği"
+        },
+        "accretionIntensity": {
+          "label": "Yığılma ve mercek ışıltısı"
+        },
+        "iconOrbitMode": {
+          "label": "Simge yörünge hareketi",
+          "options": [
+            "Merkezde Dön",
+            "Sabit Çapa"
+          ]
+        },
+        "globalOrbitSpeed": {
+          "label": "Simge dönüş hızı"
+        },
+        "planetCount": {
+          "label": "Gezegen sayısı"
+        },
+        "orbitSize": {
+          "label": "Yörünge boyutu"
+        },
+        "orbitSpeed": {
+          "label": "Yörünge hızı"
+        },
+        "planetSize": {
+          "label": "Gezegen boyutu"
+        },
+        "starDensity": {
+          "label": "Yıldız yoğunluğu"
+        },
+        "nebulaIntensity": {
+          "label": "Bulutsu yoğunluğu"
+        },
+        "asteroidDensity": {
+          "label": "Asteroit yoğunluğu"
+        },
+        "shootingStars": {
+          "label": "Kayan yıldızlar",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "gravityStrength": {
+          "label": "Kütleçekim gücü"
+        },
+        "systemAttraction": {
+          "label": "Sistem çekimi"
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "winter": {
+      "name": "Kış Kulübesi ve Canlı Kar",
+      "desc": "Karlı zirveler, çam ormanı, sıcak kulübe dumanı ve masaüstü simgelerinizi kucaklayan kar yığınlarıyla sakin kış alacakaranlığı",
+      "groups": [
+        "Kar ve Rüzgar",
+        "Manzara ve Kulübe",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "snowIntensity": {
+          "label": "Kar yoğunluğu"
+        },
+        "snowSpeed": {
+          "label": "Kar hızı"
+        },
+        "windStrength": {
+          "label": "Rüzgar gücü"
+        },
+        "atmosphereDensity": {
+          "label": "Atmosfer yoğunluğu"
+        },
+        "mountainVisibility": {
+          "label": "Dağ görünürlüğü"
+        },
+        "treeDensity": {
+          "label": "Ağaç yoğunluğu"
+        },
+        "smokeAmount": {
+          "label": "Duman miktarı"
+        },
+        "iconSnowAmount": {
+          "label": "Simge kar miktarı"
+        },
+        "animSpeed": {
+          "label": "Animasyon hızı"
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "neumorph": {
+      "name": "Neomorfik Dokunsal Yüzey",
+      "desc": "Yay fizikli dokunsal karolar, döner kadranlar, tıklama dalgaları ve masaüstü simgelerinin etrafında kabartmalı yuvalar sunan yumuşak UI yüzeyi",
+      "groups": [
+        "Yüzey ve Aydınlatma",
+        "Dokunsal Hareket",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "Yüzey paleti",
+          "options": [
+            "Kaymaktaşı",
+            "Sıcak Kum",
+            "Gece Arduvazı",
+            "Adaçayı Sisi"
+          ]
+        },
+        "accentColor": {
+          "label": "Vurgu LED'i",
+          "options": [
+            "Kobalt",
+            "Mercan",
+            "Zümrüt",
+            "Kehribar"
+          ]
+        },
+        "reliefDepth": {
+          "label": "Kabartma derinliği"
+        },
+        "lightFollowCursor": {
+          "label": "İmleç aydınlatması",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "waveSpeed": {
+          "label": "Nefes dalgası hızı"
+        },
+        "tileDensity": {
+          "label": "Karo yoğunluğu"
+        },
+        "rippleStrength": {
+          "label": "Tıklama dalgası gücü"
+        },
+        "iconStyle": {
+          "label": "Simge kalıp stili",
+          "options": [
+            "Kabartmalı yuva",
+            "Oyuk hazne",
+            "Minimal halka"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "claymorph": {
+      "name": "Claymorphism Dokunsal Dünya",
+      "desc": "Jöle kıvamında esneme fiziği, yumuşak imleç itmesi ve masaüstü simgelerinin altında şişirilmiş kil yuvaları barındıran kabarık 3B pastel kil küreleri ve kapsülleri",
+      "groups": [
+        "Kil ve Palet",
+        "Yüzen Heykeller",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "Kil paleti",
+          "options": [
+            "Pastel Stüdyo",
+            "Böğürtlen ve Krema",
+            "Matcha Kili",
+            "Alacakaranlık Kili"
+          ]
+        },
+        "puffiness": {
+          "label": "Kabarıklık"
+        },
+        "squishStrength": {
+          "label": "Esneme ve zıplama"
+        },
+        "blobCount": {
+          "label": "Heykel yoğunluğu"
+        },
+        "floatSpeed": {
+          "label": "Süzülme hızı"
+        },
+        "cursorRepel": {
+          "label": "İmleç yastık itmesi"
+        },
+        "iconCradle": {
+          "label": "Simge yuvası stili",
+          "options": [
+            "Kabarık pastel",
+            "Krema yastık",
+            "Kil halka"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "neobrutalism": {
+      "name": "Neo-Brütalizm Kinetik Poster",
+      "desc": "Keskin kalın mürekkep kenarlıklı yüksek kontrastlı renk blokları, bulanıklıksız sert ofset gölgeler, mekanik tıklama tepkisi ve çerçeveli masaüstü simge kartları",
+      "groups": [
+        "Palet ve Mürekkep",
+        "Hareket ve Etkileşim",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "Poster paleti",
+          "options": [
+            "Bauhaus Pop",
+            "Asit Poster",
+            "Retro Zine",
+            "Geceyarısı Zine"
+          ]
+        },
+        "borderWeight": {
+          "label": "Kenarlık kalınlığı"
+        },
+        "shadowDepth": {
+          "label": "Sert gölge mesafesi"
+        },
+        "halftonePattern": {
+          "label": "Tram noktaları",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "shapeCount": {
+          "label": "Blok yoğunluğu"
+        },
+        "motionSpeed": {
+          "label": "Süzülme hızı"
+        },
+        "cursorPush": {
+          "label": "İmleç itmesi"
+        },
+        "iconFrame": {
+          "label": "Simge çerçeve stili",
+          "options": [
+            "Renkli kart",
+            "Eğik çıkartma",
+            "Mavi baskı çizgisi"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "voxelcraft": {
+      "name": "Voxel Craft Dünyası",
+      "desc": "Değiştirilebilir biyomlar, kübik gece-gündüz döngüsü, sıcak meşaleler, piksel arılar, XP blok kırma patlamaları ve simge altı yüzen voksel platformları",
+      "groups": [
+        "Dünya ve Gökyüzü",
+        "Yaşam ve Atmosfer",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "biome": {
+          "label": "Biyom",
+          "options": [
+            "Yeşil Düzlükler",
+            "Kiraz Korusu",
+            "Karlı Tayga",
+            "Kızıl Nether"
+          ]
+        },
+        "timeOfDay": {
+          "label": "Günün saati",
+          "options": [
+            "Otomatik döngü",
+            "Gündüz",
+            "Gün batımı",
+            "Yıldızlı gece"
+          ]
+        },
+        "blockSize": {
+          "label": "Blok ölçeği"
+        },
+        "cloudDensity": {
+          "label": "Kübik bulutlar"
+        },
+        "weatherAmount": {
+          "label": "Parçacıklar ve ateş böcekleri"
+        },
+        "critterAmount": {
+          "label": "Piksel arılar"
+        },
+        "torchGlow": {
+          "label": "Meşale parıltısı"
+        },
+        "animSpeed": {
+          "label": "Döngü hızı"
+        },
+        "iconBlockStyle": {
+          "label": "Simge voksel platformu",
+          "options": [
+            "Yüzen ada",
+            "Ahşap kalaslar",
+            "Piksel çerçeve"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "liquidglass": {
+      "name": "Liquid Glass Kırınımlı Yüzey",
+      "creditPrefix": "Optik motor / atıf:",
+      "desc": "WebGL2 çok geçişli gerçek fiziksel Apple Liquid Glass: Snell yasası kenar kırılımı, RGB kromatik prizma saçılımı, 2 geçişli Gaussian buzlu cam, LCH Fresnel ve çift yönlü kenar parıltısı, sıvı kaynaşma (smin) ve yaylı imleç merceği",
+      "groups": [
+        "Cam ve Işık",
+        "Sıvı Hareket",
+        "Simgeler ve Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "İpek paleti",
+          "options": [
+            "Tahoe Gök Mavisi",
+            "Aurora Prizması",
+            "Gün Batımı İpeği",
+            "Obsidyen Cam",
+            "Klasik İpek"
+          ]
+        },
+        "refraction": {
+          "label": "Optik kırınım"
+        },
+        "frostAmount": {
+          "label": "Buzlu yayılım"
+        },
+        "dispersion": {
+          "label": "Kromatik kenar"
+        },
+        "mergeRate": {
+          "label": "Sıvı kaynaşma",
+          "hint": "Cam damlalarının, imleç merceğinin ve simge yuvalarının birbirine yaklaşınca sıvı cam gibi birleşme derecesi"
+        },
+        "dropletCount": {
+          "label": "Damlacık sayısı"
+        },
+        "flowSpeed": {
+          "label": "Akış hızı"
+        },
+        "cursorLens": {
+          "label": "İmleç cam merceği",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "iconGlassStyle": {
+          "label": "Simge cam stili",
+          "options": [
+            "Buzlu kapsül",
+            "Berrak damla",
+            "Prizma kenar"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "thinking-orbs": {
+      "name": "ThinkingOrbs 3D Küre",
+      "desc": "Masaüstü merkezinde büyük 3D noktasal küre, seçilebilir 9 ThinkingOrbs modu, fare hover 3D eğim ve manyetik nokta tepkisi ile uyarlanabilir simge bağlantıları",
+      "groups": [
+        "Küre ve Mod",
+        "Hareket ve Etkileşim",
+        "Görünüm ve Performans"
+      ],
+      "params": {
+        "orbDesign": {
+          "label": "Küre modu",
+          "hint": "9 farklı 3D noktasal ThinkingOrbs animasyonu arasında anında geçiş yapın",
+          "options": [
+            "Çalışıyor",
+            "Arıyor",
+            "Çözüyor",
+            "Dinliyor",
+            "Bağlanıyor",
+            "Örüyor",
+            "Oluşturuyor",
+            "Nefes alıyor",
+            "Şekillendiriyor"
+          ]
+        },
+        "autoCycle": {
+          "label": "Otomatik mod döngüsü",
+          "hint": "Açıkken 9 tasarım arasında belirli aralıklarla yumuşak geçiş yapar",
+          "options": [
+            "Kapalı",
+            "Açık"
+          ]
+        },
+        "orbScale": {
+          "label": "Küre boyutu",
+          "hint": "Merkezdeki ana kürenin genel çapını ayarlar"
+        },
+        "dotDensity": {
+          "label": "Nokta yoğunluğu",
+          "hint": "Küre yüzeyindeki parçacık ve kafes yoğunluğunu ayarlar"
+        },
+        "animSpeed": {
+          "label": "Animasyon hızı",
+          "hint": "Küre dönüşü, tarama meridyeni ve dalga akış hızı"
+        },
+        "hoverReaction": {
+          "label": "Hover ve dokunma tepkisi",
+          "hint": "Fare üzerine gelince 3D eğim, manyetik nokta açılması ve tıklama/dokunma dalgası gücü",
+          "options": [
+            "Kapalı",
+            "Yumuşak",
+            "Güçlü"
+          ]
+        },
+        "dotGlow": {
+          "label": "Işıltı yoğunluğu",
+          "hint": "Merkez ortam halesi ve aktif noktaların parlaklığı"
+        },
+        "palette": {
+          "label": "Renk paleti",
+          "options": [
+            "Koyu Monokrom",
+            "Açık Monokrom",
+            "Kobalt AI",
+            "Kehribar",
+            "Zümrüt Matris"
+          ]
+        },
+        "iconLinks": {
+          "label": "Simge bağlantıları",
+          "hint": "Uyarlanabilir açıkken masaüstü simgeleri ile merkez küre arasında noktasal hatlar çizer",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "material-impulse-gl": {
+      "name": "DiyarDesk Impulse · OpenGL (Rust)",
+      "creditPrefix": "İlham kaynağı",
+      "desc": "Yerel Rust OpenGL 3.3 Core donanım hızlandırmalı motor: ultra düşük RAM, 12 loblu Cookie hibrit saat, gerçek buzlu cam kartlar, canlı dalgalı müzik çalar, takvim, görevler ve sistem halkaları.",
+      "groups": [
+        "DiyarDesk Renk & Arka Plan",
+        "DiyarDesk Widget'ları",
+        "Kart Görünümü & Simgeler",
+        "Performans"
+      ],
+      "params": {
+        "palette": {
+          "label": "Dinamik renk paleti",
+          "hint": "Material You yüzey ve vurgu tonlarını anında değiştirin",
+          "options": [
+            "Lavanta Akşamı",
+            "Adaçayı Ormanı",
+            "Gün Batımı Mercan",
+            "Okyanus Camgöbeği",
+            "Monokrom Mürekkep"
+          ]
+        },
+        "colorMode": {
+          "label": "Tema kipi",
+          "hint": "Otomatik kip yerel gün saatine göre açık ve koyu Material yüzeyler arasında geçiş yapar",
+          "options": [
+            "Otomatik",
+            "Koyu",
+            "Açık"
+          ]
+        },
+        "backdrop": {
+          "label": "Arka plan dokusu",
+          "hint": "Akışkan Material You bulutları, topografik şeritler veya yıldızlı bokeh ağı",
+          "options": [
+            "Akışkan Işıltı",
+            "Topografik Şerit",
+            "Yıldızlı Ağ"
+          ]
+        },
+        "motion": {
+          "label": "Arka plan hareketi",
+          "hint": "Arka plan geçişlerinin ve ışık dalgalarının akış hızı"
+        },
+        "layout": {
+          "label": "Widget yerleşimi",
+          "hint": "Hazır yerleşim seçin (veya herhangi bir kartı başlığından tutup masaüstünde sürükleyin)",
+          "options": [
+            "Impulse Bölünmüş",
+            "Sağ Kenar Çubuğu",
+            "Orta Bento",
+            "Minimal Saat"
+          ]
+        },
+        "showClock": {
+          "label": "DiyarDesk Saat",
+          "hint": "Material 3 dalgalı Cookie hibrit saati veya DiyarDesk Bakış saat kartını gösterir",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "clockStyle": {
+          "label": "Saat stili",
+          "hint": "12 dilimli dalgalı Cookie hibrit (analog + dijital + ay/gün rozetli) veya DiyarDesk Bakış kartı",
+          "options": [
+            "Cookie Hibrit",
+            "DiyarDesk Bakış"
+          ]
+        },
+        "showMedia": {
+          "label": "DiyarDesk Müzik",
+          "hint": "Windows'ta çalan müziği (Spotify, YouTube vb.) canlı gösterir ve kontrol eder; kapağa tıklayarak yerel ses de çalabilirsiniz",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showCalendar": {
+          "label": "DiyarDesk Takvim (.ics)",
+          "hint": "Etkileşimli aylık takvim ve ajanda; .ics takvim dosyalarını %100 çevrimdışı içe aktarır",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showTasks": {
+          "label": "DiyarDesk Görevler",
+          "hint": "Yıldızlama ve filtre destekli yerel yapılacaklar listesi",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "showTools": {
+          "label": "DiyarDesk Araçlar",
+          "hint": "/todo hızlı ekleme, çevrimdışı hesap makinesi/birim çevirici, notlar ve Pomodoro/sistem halkaları",
+          "options": [
+            "Gizle",
+            "Göster"
+          ]
+        },
+        "clock24": {
+          "label": "Saat biçimi",
+          "hint": "24 saat veya 12 saat (AM/PM) gösterimi arasında geçiş yapın",
+          "options": [
+            "12 saat",
+            "24 saat"
+          ]
+        },
+        "widgetScale": {
+          "label": "Widget ölçeği",
+          "hint": "Tüm masaüstü widget kartlarının genel boyut ölçeği"
+        },
+        "cardOpacity": {
+          "label": "Kart opaklığı",
+          "hint": "Material You yüzey kaplarının saydamlık yoğunluğu"
+        },
+        "glassBlur": {
+          "label": "Buzlu cam bulanıklığı",
+          "hint": "Kartların arkasındaki bulanıklık yarıçapı (Eco modda güç tasarrufu için kapanır)"
+        },
+        "cornerRadius": {
+          "label": "Köşe yuvarlaklığı",
+          "hint": "Material 3 Expressive kart ve simge yuvası köşe yarıçapı"
+        },
+        "iconStyle": {
+          "label": "Simge yuvası stili",
+          "hint": "Uyarlanabilir kipte masaüstü simgelerinin altında görünen Material You tabanı",
+          "options": [
+            "Yumuşak Kapsül",
+            "Çerçeveli Kart",
+            "Işık Halesi",
+            "Kapalı"
+          ]
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Arka plan tuvali çözünürlük bütçesi",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "ai-mascots": {
+      "name": "AI Mascot Lab · OpenGL (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 ile çalışan sakin gece yapay zekâ araştırma kampüsü: 8 özgün AI maskotu laboratuvarlar ve sunucu odaları arasında yaşar; masaüstü simgeleriniz ışıklı istasyonlara dönüşür, yollar ve ağaçlar simgelerin etrafından yumuşakça kıvrılır.",
+      "groups": [
+        "Kampüs Atmosferi",
+        "AI Maskotları ve Hareket",
+        "Performans"
+      ],
+      "params": {
+        "timeMode": {
+          "label": "Zaman Atmosferi",
+          "hint": "Sakin gece, akşam alacakaranlığı, yumuşak gündüz veya yavaş döngü arasında seçim yapın",
+          "options": [
+            "Gece",
+            "Akşam",
+            "Gündüz",
+            "Yavaş Döngü"
+          ]
+        },
+        "lightingGlow": {
+          "label": "Kampüs Aydınlatması",
+          "hint": "Laboratuvar pencereleri, terminaller ve yol lambalarının yumuşak parıltı şiddeti"
+        },
+        "iconHalo": {
+          "label": "Simge İstasyonu Parıltısı",
+          "hint": "Masaüstü simgelerinin altındaki çalışma platformları ve bağlantı yollarının ışığı"
+        },
+        "mascotActivity": {
+          "label": "Maskot Hareketliliği",
+          "hint": "8 AI maskotunun yürüme, çalışma, şarj olma ve simgeleri inceleme temposu"
+        },
+        "particleDensity": {
+          "label": "Veri Parçacıkları ve Dronlar",
+          "hint": "Süzülen veri parçacıkları ile minyatür devriye dronlarının yoğunluğu"
+        },
+        "parallax": {
+          "label": "Hafif Paralaks",
+          "hint": "Sabit kamera açısında imleci izleyen yumuşak derinlik hissi"
+        },
+        "quality": {
+          "label": "Kalite",
+          "hint": "Parçacık ve efekt bütçesi",
+          "options": [
+            "Düşük",
+            "Orta",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "cat-shore": {
+      "name": "Kıyı Kedisi · OpenGL (Rust)",
+      "desc": "Yerel Rust + OpenGL 3.3 ile boyanmış çakıllı sahil ve sığ su halkaları: ortadaki siyah kedi fare imlecini gözleriyle canlı takip eder, göz kırpar ve okşayınca dalga çıkarır; üstte açılır kapanır görev, 45 dk nokta-matris odak sayacı, not ve takvim çubuğu bulunur.",
+      "groups": [
+        "Üst Çubuk ve Kedi",
+        "Su Halkaları ve Sahil Işığı"
+      ],
+      "params": {
+        "notchMode": {
+          "label": "Üst Açılır Çubuk",
+          "hint": "Fareyle üzerine gelince veya tıklayınca açılır, sabitlenebilir ya da gizlenebilir",
+          "options": [
+            "Otomatik (Açılır/Kapanır)",
+            "Her Zaman Açık",
+            "Yalnızca Üst Çentik",
+            "Gizli"
+          ]
+        },
+        "catScale": {
+          "label": "Kedi Boyutu",
+          "hint": "Suyun ortasında duran siyah kedinin ölçeği"
+        },
+        "shoreTone": {
+          "label": "Sahil Atmosferi",
+          "hint": "Gündüz berrak kıyısı, altın ikindi veya alacakaranlık paleti",
+          "options": [
+            "Gündüz",
+            "Altın İkindi",
+            "Alacakaranlık"
+          ]
+        },
+        "rippleStrength": {
+          "label": "Su Halkası Şiddeti",
+          "hint": "Kedi ve masaüstü simgelerinin etrafında yayılan eşmerkezli su dalgalarının belirginliği"
+        },
+        "waterSpeed": {
+          "label": "Dalga Hızı",
+          "hint": "Su halkalarının yayılma ve kedi kuyruğunun sallanma hızı"
+        }
+      }
+    },
+    "persephone": {
+      "name": "Persephone · Gümüş Gravür (Rust GL)",
+      "desc": "Saf Rust + OpenGL 3.3 ile gerçek zamanlı yıldız kıvılcımlı gümüş gravür: gözlerden dışa doğru binlerce ince çizgi kıvılcımlarla çizilir, ardından ay ışığı dolgu dalgası, göksel ışık hüzmeleri, sedef parıltı geçişi ve kelime kelime şiir belirir. Tıklayarak çizimi yeniden başlatabilirsin.",
+      "groups": [
+        "Atmosfer ve Koreografi",
+        "Kıvılcım ve Yıldız Tozu"
+      ],
+      "params": {
+        "palette": {
+          "label": "Ay Işığı Paleti",
+          "hint": "Orijinal gümüş-mor gece, gül-inci altın veya buz safiri tonu",
+          "options": [
+            "Gümüş Gece (Orijinal)",
+            "Gül İnci & Altın",
+            "Buz Safiri"
+          ]
+        },
+        "playMode": {
+          "label": "Oynatma Modu",
+          "hint": "Çizim bittikten sonra sakince bekleyip tekrar çizsin ya da tek seferde kalsın",
+          "options": [
+            "Döngü (Tekrar Çiz)",
+            "Tek Sefer"
+          ]
+        },
+        "quoteMode": {
+          "label": "Üst Şiir Alıntısı",
+          "hint": "Ay halesinin üzerinde kelime kelime beliren alıntı dili",
+          "options": [
+            "Orijinal (Portekizce)",
+            "Türkçe",
+            "İngilizce",
+            "Gizli"
+          ]
+        },
+        "showCodePanel": {
+          "label": "Sağ Kod Paneli",
+          "hint": "Referans videodaki gibi sağda canlı aşama vurgulu kod sütununu göster"
+        },
+        "traceSpeed": {
+          "label": "Çizim Hızı",
+          "hint": "Kontur çizimi, ay ışığı dolumu ve sedef dalgasının temposu"
+        },
+        "sparkIntensity": {
+          "label": "Kıvılcım Parlaklığı",
+          "hint": "Çizim uçlarındaki parlak yıldız kıvılcımları ve 45 parıltı yıldızının şiddeti"
+        },
+        "dustDensity": {
+          "label": "Yıldız Tozu Yoğunluğu",
+          "hint": "Obsidyen gece gökyüzünde süzülen 140 sedef yıldız tozunun yoğunluğu"
+        },
+        "parallax": {
+          "label": "Fare Paralaksı",
+          "hint": "İmleç hareketine duyarlı yumuşak derinlik hissi"
+        }
+      }
+    },
+    "eye-within-words": {
+      "name": "Kelimelerin İçindeki Göz · OpenGL (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 üretken tipografi: ekranın tamamı kenardan kenara okunabilir felsefi alıntılarla dolar; binlerce kelime doğal göz kırpan ve imleci takip eden dev bir insan gözü oluşturur; sinematik kamera geniş görünüm ile 2.55x yakın plan arasında yavaşça gezinir (mishratanya2311/eye_python'un birebir Rust portu).",
+      "groups": [
+        "Palet ve Koreografi",
+        "Fırınlama ve Tohum"
+      ],
+      "params": {
+        "palette": {
+          "label": "Kelime Paleti",
+          "hint": "Gece Şiiri (orijinal camgöbeği-mavi-mor), Biyolüminesans turkuaz veya Astral ametist el yazması",
+          "options": [
+            "Gece Şiiri",
+            "Biyolüminesans",
+            "Astral El Yazması"
+          ]
+        },
+        "autoBlink": {
+          "label": "Doğal Göz Kırpma",
+          "hint": "3-6 saniyede bir biyolojik göz kırpma ritmi, ara sıra çift kırpma ile"
+        },
+        "autoZoom": {
+          "label": "Sinematik Kamera",
+          "hint": "Geniş görünüm (1.0x) ile yakın plan (2.55x) arasında sürekli yavaş yakınlaştırma"
+        },
+        "adaptive": {
+          "label": "Simge Zemini",
+          "hint": "Masaüstü simgelerinin arkasına yumuşak koyu yuvarlatılmış zemin ekleyerek kelime denizi üzerinde net okunmalarını sağlar"
+        },
+        "seed": {
+          "label": "Kelime Tohumu",
+          "hint": "Tüm kelime alanını düzenleyen rastgele tohum (değiştirmek düzeni yeniden oluşturur)"
+        },
+        "quality": {
+          "label": "Fırınlama Kalitesi",
+          "hint": "Sanal tipografi tuvalinin fırınlama çözünürlüğü",
+          "options": [
+            "Düşük",
+            "Dengeli",
+            "Yüksek"
+          ]
+        }
+      }
+    },
+    "cosmic-eye": {
+      "name": "Kozmik ASCII Göz · OpenGL (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 canlı ASCII sanat döngüsü: göz bebeğinin derinliklerinde dönen halkalı Jüpiter ile başlar, yumuşakça uzaklaşıp altın kehribar gözün tamamını gösterir; göz sağa sola bakınıp göz kırptıktan sonra kusursuz bir geçişle tekrar göz bebeğinin içindeki gezegene yakınlaşır.",
+      "groups": [
+        "ASCII Stili ve Palet",
+        "Kamera Döngüsü ve Etkileşim"
+      ],
+      "params": {
+        "palette": {
+          "label": "Renk Paleti",
+          "hint": "Orijinal sıcak kehribar-altın (1:1), Zümrüt Kozmos veya Camgöbeği Nebula",
+          "options": [
+            "Klasik Kehribar",
+            "Zümrüt Kozmos",
+            "Camgöbeği Nebula"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Karakter Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara boyutu (küçüldükçe detay artar)"
+        },
+        "speed": {
+          "label": "Döngü Hızı",
+          "hint": "Yakınlaşma/uzaklaşma, göz hareketleri, göz kırpma ve gezegen dönüş hızı"
+        },
+        "autoLoop": {
+          "label": "Sonsuz Kozmik Döngü",
+          "hint": "Göz içi dönen gezegen → uzaklaşan tam göz → sağa sola bakış ve kırpma → tekrar göz içine yumuşak geçiş"
+        },
+        "mouseFollow": {
+          "label": "İmleci Takip Et",
+          "hint": "Tam göz aşamasında bakışın imleci hafifçe takip etmesi (tıklamak göz kırptırır)"
+        },
+        "adaptive": {
+          "label": "Simge Zemini",
+          "hint": "Masaüstü simgelerinin arkasında okunabilirliği artıran yumuşak koyu zemin"
+        }
+      }
+    },
+    "ascii-clownfish": {
+      "name": "Palyaço Balığı ve Anemon · ASCII (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 etkileşimli ASCII mercan resifi duvar kağıdı: 50 canlı anemon kolu arasında kıvrılarak yüzen 3D palyaço balığı. Fareyi gezdirdiğinizde sular dalgalanır ve anemonlar parlar; tıkladığınızda balığın kovaladığı parlayan bir yem düşer, masaüstü simgeleri resif kayasına dönüşür.",
+      "groups": [
+        "ASCII Stili ve Palet",
+        "Fizik ve Etkileşim"
+      ],
+      "params": {
+        "palette": {
+          "label": "Renk Paleti",
+          "hint": "Orijinal mercan turuncusu (1:1), Safir Resif veya Biyolüminesan Neon",
+          "options": [
+            "Orijinal Mercan",
+            "Safir Resif",
+            "Neon Biyoışıma"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Hücre Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara boyutu (küçüldükçe detay artar)"
+        },
+        "glow": {
+          "label": "Parıltı Yoğunluğu",
+          "hint": "Karakter ve su altı plankton fosfor parlaklığı"
+        },
+        "speed": {
+          "label": "Yüzme Hızı",
+          "hint": "Kuyruk vuruş frekansı, anemon salınımı ve kamera akışı"
+        },
+        "mouseInteract": {
+          "label": "İmleç Akıntısı ve Yem",
+          "hint": "Fare anemon kollarını büker ve ışıldatır; tıklama balık yemi bırakır"
+        },
+        "adaptive": {
+          "label": "Simge Etkileşimi",
+          "hint": "Anemon kolları simgelerden nazikçe uzaklaşır ve arkalarında koyu zemin oluşur"
+        }
+      }
+    },
+    "ascii-jellyfish": {
+      "name": "Denizanası Kalbi · ASCII (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 biyolüminesan ASCII duvar kağıdı: camgöbeği ve pembe iki denizanası sarmal dansla yükselip dokunaçlarıyla parlayan bir 3D kalp oluşturur. İmleci gezdirdikçe dokunaçlar savrulur, tıkladığınızda ışıklı kalp nabzı dalgası yayılır.",
+      "groups": [
+        "ASCII Stili ve Palet",
+        "Sarmal Dans ve Etkileşim"
+      ],
+      "params": {
+        "palette": {
+          "label": "Renk Paleti",
+          "hint": "Orijinal camgöbeği-pembe ikilisi (1:1), Zümrüt Altın veya Gün Batımı Gülü",
+          "options": [
+            "Orijinal Buz ve Orkide",
+            "Zümrüt ve Altın",
+            "Gün Batımı Gülü"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Hücre Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara boyutu (küçüldükçe detay artar)"
+        },
+        "glow": {
+          "label": "Biyo-Parıltı",
+          "hint": "Denizanası çanları ve dokunaç kurdelelerinin ışık halesi"
+        },
+        "speed": {
+          "label": "Nabız Hızı",
+          "hint": "Çan kasılma ritmi ve sarmal yükseliş hızı"
+        },
+        "mouseInteract": {
+          "label": "İmleç Girdabı ve Kalp Nabzı",
+          "hint": "Fare dokunaçları savurur ve kamerayı eğip büker; tıklama kalp dalgası yayar"
+        },
+        "adaptive": {
+          "label": "Simge Zemini",
+          "hint": "Masaüstü simgelerinin arkasında derin okyanus okunabilirlik zemini"
+        }
+      }
+    },
+    "ascii-shark": {
+      "name": "Köpekbalığı Takibi · ASCII (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 hidrodinamik ASCII deniz duvar kağıdı: gün ışıklı kaustiklerin altında 80 gümüş balık sürüsü ayrılırken gerçek omurga fiziğine sahip köpekbalığı sürüyü yarar. İmleç balıkları ürkütür; tıklamak su altı şok dalgası ve kuyruk deparı tetikler.",
+      "groups": [
+        "Okyanus Işığı ve ASCII",
+        "Sürü Fiziği ve Etkileşim"
+      ],
+      "params": {
+        "palette": {
+          "label": "Deniz Tonu",
+          "hint": "Orijinal turkuaz resif suyu (1:1), Derin Lacivert veya Sıcak Lagün",
+          "options": [
+            "Orijinal Turkuaz",
+            "Derin Okyanus",
+            "Sıcak Lagün"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Hücre Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara boyutu (küçüldükçe detay artar)"
+        },
+        "glow": {
+          "label": "Gümüş Yansıma",
+          "hint": "Balık pulları ve güneş ışığı kaustiklerinin parıltısı"
+        },
+        "speed": {
+          "label": "Takip Hızı",
+          "hint": "Köpekbalığı ve 80 balıklı sürünün akış temposu"
+        },
+        "mouseInteract": {
+          "label": "Sürü Dağıtma ve Şok Dalgası",
+          "hint": "İmleç yakın balıkları kaçırır; tıklama su altı şok dalgası ve köpekbalığı deparı başlatır"
+        },
+        "adaptive": {
+          "label": "Simge Resifi",
+          "hint": "Balık sürüsü simgelerin etrafından akar ve simgeler net kalır"
+        }
+      }
+    },
+    "ascii-lotus": {
+      "name": "Yağmur Sonrası Nilüfer · ASCII (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 Sobel kenar konturlu ASCII duvar kağıdı: yağmur sonrası 14 mor yapraklı nilüfer açılırken bir çiğ damlası gölete düşüp halkalar yayar ve tüylü bir bombus arısı çiçeğe konar. Fare esinti ve arı çekimi yaratır; tıklamak yeni yağmur halkaları başlatır.",
+      "groups": [
+        "Botanik Renkler ve Kontur",
+        "Esinti ve Yağmur Etkileşimi"
+      ],
+      "params": {
+        "palette": {
+          "label": "Nilüfer Paleti",
+          "hint": "Orijinal yağmur sonrası mor nilüfer (1:1 doku), Gece Çiviti veya Şafak Gül",
+          "options": [
+            "Orijinal Mor Nilüfer",
+            "Gece Çiviti",
+            "Şafak Pembesi"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Hücre Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara boyutu (küçüldükçe detay artar)"
+        },
+        "glow": {
+          "label": "Su Halkası Işıltısı",
+          "hint": "Altın polenler ve gölet dalgalarının yumuşak ışıltısı"
+        },
+        "speed": {
+          "label": "Çiçeklenme Hızı",
+          "hint": "Taç yaprakların açılışı, damla düşüşü ve arı uçuş temposu"
+        },
+        "mouseInteract": {
+          "label": "Esinti, Arı ve Yağmur Damlası",
+          "hint": "Fare çiçek yapraklarını esnetip arıyı çeker; tıklamak gölete yeni damla düşürür"
+        },
+        "adaptive": {
+          "label": "Simge Gölet Zemini",
+          "hint": "Masaüstü simgelerinin arkasında sakin koyu su okunabilirlik zemini"
+        }
+      }
+    },
+    "ascii-cat-knight": {
+      "name": "Şövalye Kedi · ASCII (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 ASCII duvar kağıdı: gümüş zırhlı yavru kedi dikey parlayan kılıcını tutarken rüzgârda Verlet kumaş fizikli pelerini dalgalanır, göz kırpar ve çimenler salınır. Fare ile göz takibi, pelerin rüzgârı ve kılıç parlaması tetiklenir.",
+      "groups": [
+        "Görünüm ve Kamera",
+        "Rüzgâr Fiziği ve Etkileşim"
+      ],
+      "params": {
+        "palette": {
+          "label": "Zırh Paleti",
+          "hint": "Orijinal sıcak gümüş parşömen, Altın Şövalye veya Ay Işığı Muhafızı",
+          "options": [
+            "Orijinal Gümüş",
+            "Altın Paladin",
+            "Ay Işığı Muhafızı"
+          ]
+        },
+        "cameraMode": {
+          "label": "Kamera Modu",
+          "hint": "Tam boy şövalye, sinematik yakınlaştırmalı döngü veya yakın portre kadrajı",
+          "options": [
+            "Tam Boy Şövalye",
+            "Sinematik Uzaklaşma",
+            "Yakın Portre"
+          ]
+        },
+        "charSize": {
+          "label": "ASCII Hücre Boyutu",
+          "hint": "Eşit aralıklı ASCII ızgara yoğunluğu (küçüldükçe detay artar)"
+        },
+        "glow": {
+          "label": "Kılıç ve Fosfor Işıltısı",
+          "hint": "Kılıç parlaması ve zırh vurgularının yumuşak fosfor ışıltısı"
+        },
+        "wind": {
+          "label": "Rüzgâr Şiddeti",
+          "hint": "Pelerin dalgalanması, tüy titreşimi ve çimen salınımı gücü"
+        },
+        "speed": {
+          "label": "Hareket Hızı",
+          "hint": "Verlet pelerin fiziği, göz kırpma ve kamera geçiş temposu"
+        },
+        "mouseInteract": {
+          "label": "Rüzgâr, Göz ve Kılıç Etkileşimi",
+          "hint": "Fare pelerine rüzgâr verir ve gözleri çeker; tıklamak kılıcı parlatıp esinti patlatır"
+        },
+        "adaptive": {
+          "label": "Simge Rüzgâr Yönlendirmesi",
+          "hint": "Pelerin kumaşı masaüstü simgelerini hisseder ve altlarında okunaklı arka plan korunur"
+        }
+      }
+    },
+    "turkish-flag": {
+      "name": "Dalgalanan Türk Bayrağı · (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 canlı masaüstü duvar kağıdı: gönderde altın alemli direği ve süzülen bulutlu gökyüzüyle (Gün Işığı, Gün Batımı, Yıldızlı Gece veya Saatle Otomatik) 2893 sayılı Türk Bayrağı Kanunu oranlarına sadık, Verlet kumaş fizikli dalgalanan Türk Bayrağı.",
+      "groups": [
+        "Gökyüzü ve Atmosfer",
+        "Bayrak ve Rüzgâr Fiziği"
+      ],
+      "params": {
+        "skyMode": {
+          "label": "Gökyüzü Modu",
+          "hint": "Güneşli gün ışığı, kızıl gün batımı, yıldızlı gece veya yerel saate göre otomatik geçiş",
+          "options": [
+            "Gün Işığı",
+            "Gün Batımı",
+            "Gece ve Yıldızlar",
+            "Otomatik (Saat)"
+          ]
+        },
+        "clouds": {
+          "label": "Bulut Yoğunluğu",
+          "hint": "Gökyüzünde süzülen yüksek ve orta katman bulutların yoğunluğu"
+        },
+        "atmosphere": {
+          "label": "Atmosfer ve Işık",
+          "hint": "Güneş/ay halesi, ufuk parıltısı ve kumaş arkadan ışık geçirgenliği"
+        },
+        "wind": {
+          "label": "Rüzgâr Şiddeti",
+          "hint": "Bayrağın gerginliği, dalga genliği ve bulutların akış hızı"
+        },
+        "speed": {
+          "label": "Dalgalanma Hızı",
+          "hint": "Verlet kumaş fiziği ve rüzgâr dalgalarının zaman temposu"
+        },
+        "fabric": {
+          "label": "Kumaş Dokusu",
+          "hint": "Parlak saten ipek, tok pamuklu dokuma veya ağır tören kadifesi",
+          "options": [
+            "İpek Saten",
+            "Pamuklu Dokuma",
+            "Tören Kadifesi"
+          ]
+        },
+        "mouseInteract": {
+          "label": "Fare Rüzgâr Etkileşimi",
+          "hint": "İmleç bayrağın üzerinde esinti oluşturur; tıklamak canlı bir rüzgâr darbesi verir"
+        },
+        "adaptive": {
+          "label": "Simge Okunabilirlik Zemini",
+          "hint": "Parlak bulutlar üzerinde masaüstü simgelerinin altında yumuşak kontrast sağlar"
+        }
+      },
+      "presets": {
+        "anatolian-sun": "Anadolu Güneşi",
+        "crimson-sunset": "Kızıl Gün Batımı",
+        "starry-night": "Yıldızlı Gece",
+        "strong-poyraz": "Sert Poyraz"
+      }
+    },
+    "lull-focus": {
+      "name": "Lull Sıvı Odak · (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 sıvı Soft-UI derin çalışma ortamı: tek bir porselen damladan eriyip bölünen dokunsal kartlar, canlı odak sayacı, 3B mercan metaball müzik kartı, sürüklenebilir ambiyans tüpü, 4·7·8 nefes çukuru, Rahatsız Etme anahtarı ve günlük seri halkası.",
+      "groups": [
+        "Yüzey ve Masaüstü Düzeni",
+        "Odak ve Sıvı Etkileşim"
+      ],
+      "params": {
+        "layout": {
+          "label": "Masaüstü Düzeni",
+          "hint": "Geniş masaüstü bento ızgarası, klasik dikey sütun, sağ kenar yerleşimi veya sade mod",
+          "options": [
+            "Masaüstü Bento",
+            "Klasik Dikey Sütun",
+            "Sağ Kenar Dock",
+            "Sade (Odak + Saat)"
+          ]
+        },
+        "surfaceTone": {
+          "label": "Yüzey Tonu",
+          "hint": "Porselen adaçayı, sıcak yulaf, koyu arduvaz veya saate göre otomatik geçiş",
+          "options": [
+            "Porselen Adaçayı",
+            "Sıcak Yulaf",
+            "Koyu Arduvaz",
+            "Otomatik (Saat)"
+          ]
+        },
+        "accentTone": {
+          "label": "Sıvı Vurgu Rengi",
+          "hint": "Odak hapı, 3B metaball, nefes halkası ve ambiyans sıvısının vurgu rengi",
+          "options": [
+            "Mercan Turuncu",
+            "Sıcak Kehribar",
+            "Adaçayı Nane",
+            "Kobalt Mavi"
+          ]
+        },
+        "widgetScale": {
+          "label": "Kart Ölçeği",
+          "hint": "Tüm Lull kart kümesinin masaüstündeki boyutu"
+        },
+        "liquidMorph": {
+          "label": "Sıvı Bölünme Açılışı",
+          "hint": "Açılışta ve yenile düğmesine tıklandığında kartların tek damladan eriyip bölünmesi"
+        },
+        "speed": {
+          "label": "Sıvı Akış Hızı",
+          "hint": "Metaball akışı, sıvı dalgası ve açılış animasyonunun temposu"
+        },
+        "focusMinutes": {
+          "label": "Odak Blok Süresi",
+          "hint": "Odak sayacı halkasının hedef süresi",
+          "options": [
+            "25 dk",
+            "45 dk",
+            "60 dk"
+          ]
+        },
+        "clock24": {
+          "label": "24 Saat Biçimi",
+          "hint": "Kart üzerindeki saati 24 saat veya AM/PM biçiminde göster"
+        },
+        "iconCradles": {
+          "label": "Simge Yuvaları",
+          "hint": "Masaüstü simgelerinin altında yumuşak gömülü veya kabartmalı yuvalar",
+          "options": [
+            "Gömülü Çukur",
+            "Kabartmalı Karo",
+            "Kapalı"
+          ]
+        },
+        "adaptive": {
+          "label": "Simgelerden Kaçın",
+          "hint": "Simge kümesi tespit edildiğinde kart kümesini boş alana kaydırır"
+        }
+      },
+      "presets": {
+        "lull-porcelain": "Lull Porselen",
+        "vertical-classic": "Dikey Klasik",
+        "midnight-slate": "Gece Arduvazı",
+        "warm-studio": "Sıcak Stüdyo"
+      }
+    },
+    "lily": {
+      "name": "Zambak ve Yasemin · Nokta-Çizgi (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 etkileşimli 3B botanik nokta bulutu duvar kağıdı (Kenzamn/lily ve Kenzamn/jasmine uyarlaması): Zambak (3 açmış çiçek, 1 solmuş çiçek, 1 tomurcuk, 5 yaprak; 373k nokta) veya Yasemin (5 yıldız çiçek, 3 pembe tomurcuk, bileşik yapraklı sarmaşık; 173k nokta) seçilebilir. Fareyle döndürme, tıklamayla hafif esinti ve masaüstü simgelerine göre yumuşak kaydırma.",
+      "groups": [
+        "Botanik Stil ve Sahne",
+        "Nokta ve Çizgi Detayları",
+        "Hareket ve Etkileşim"
+      ],
+      "params": {
+        "flower": {
+          "label": "Çiçek Türü",
+          "hint": "Zambak buketi (Kenzamn/lily) veya Yasemin sarmaşığı (Kenzamn/jasmine) arasında geçiş yap",
+          "options": [
+            "Zambak",
+            "Yasemin"
+          ]
+        },
+        "palette": {
+          "label": "Renk Paleti",
+          "hint": "Orijinal (1:1 kızıl zambak / beyaz yasemin), sakura pembesi, kraliyet moru, kehribar veya fildişi",
+          "options": [
+            "Orijinal",
+            "Sakura Pembesi",
+            "Kraliyet Moru",
+            "Kehribar",
+            "Fildişi"
+          ]
+        },
+        "bgStyle": {
+          "label": "Arka Plan",
+          "hint": "Saf siyah (1:1 orijinal), kadife bordo vinyet veya derin gece laciverti",
+          "options": [
+            "Saf Siyah",
+            "Kadife Vinyet",
+            "Gece Laciverti"
+          ]
+        },
+        "zoom": {
+          "label": "Kamera Yakınlığı",
+          "hint": "Zambak buketinin ekran üzerindeki ölçeği"
+        },
+        "pointSize": {
+          "label": "Nokta Boyutu",
+          "hint": "Yaprak ve gövdeleri oluşturan nokta tanelerinin boyutu"
+        },
+        "hairLength": {
+          "label": "Kenar Tüyü Uzunluğu",
+          "hint": "Taç yaprak kenarlarındaki ince tüylerin uzunluğu (0 = kapalı)"
+        },
+        "connOpacity": {
+          "label": "Bağlantı Çizgileri",
+          "hint": "Yüzeyler arasındaki ince yatay bağlantı çizgilerinin görünürlüğü"
+        },
+        "speed": {
+          "label": "Animasyon Hızı",
+          "hint": "Nefes alan salınım, yüzey dalgası ve tüy titreşiminin hızı"
+        },
+        "mouseRotate": {
+          "label": "Fareyle Döndür",
+          "hint": "İmleç hareketine göre bitkiyi yumuşakça 3B döndür (boş alana tıklamak hafif esinti yaratır)"
+        },
+        "pluckable": {
+          "label": "Çiçek Koparma",
+          "hint": "Çiçeği tutup çekerek kopart; basılı tuttuğunda elinde kalır, bırakınca süzülerek düşer ve dal ucundan yenisi açar"
+        },
+        "adaptive": {
+          "label": "Simge Uyarlaması",
+          "hint": "Buketi simge yoğunluğundan uzaklaştırır ve simgelerin altına yumuşak koyu zemin ekler"
+        }
+      }
+    }
+  }
+}

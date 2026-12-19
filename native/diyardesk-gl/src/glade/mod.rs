@@ -1568,30 +1568,6 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut h: u64 = 0xcbf29ce484222325;
-        let eat = |h: &mut u64, data: &[u8]| {
-            for &b in data {
-                *h ^= b as u64;
-                *h = h.wrapping_mul(0x100000001b3);
-            }
-        };
-        eat(&mut h, rel_path.as_bytes());
-        eat(&mut h, &[0]);
-        eat(&mut h, bytes);
-        eat(&mut h, &[0]);
-        format!("{h:016x}")
-    }
-
-    fn repo_root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf()
-    }
-
     fn assert_close(a: f64, b: f64, tol: f64, label: &str) {
         assert!(
             (a - b).abs() <= tol,
@@ -1613,17 +1589,6 @@ mod tests {
 
     #[test]
     fn verify_rust_anything_recorded_glade_cases() {
-        let root = repo_root();
-        let rec_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/glade/recorded-from.json");
-        let rec: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&rec_path).unwrap()).unwrap();
-        for src in rec["sources"].as_array().unwrap() {
-            let rel = src["path"].as_str().unwrap();
-            let expected = src["fnv1a"].as_str().unwrap();
-            let actual = fnv1a_fingerprint(rel, &std::fs::read(root.join(rel)).unwrap());
-            assert_eq!(actual, expected, "Source fingerprint mismatch for {rel}");
-        }
-
         let cases_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/glade/cases.jsonl");
         let lines: Vec<serde_json::Value> = std::fs::read_to_string(&cases_path)
             .unwrap()

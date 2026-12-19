@@ -12,6 +12,7 @@ final class NativeGlLibrary {
     typealias SetLowModeFn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
     typealias PostJsonFn = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
     typealias RenderFn = @convention(c) (UnsafeMutableRawPointer?, Float, UInt32) -> Int32
+    typealias RenderPngFn = @convention(c) (UnsafeMutableRawPointer?, UInt32, UnsafePointer<CChar>?) -> Int32
     typealias PollEventFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<CChar>?, Int32) -> Int32
 
     static let shared: NativeGlLibrary? = NativeGlLibrary()
@@ -25,6 +26,7 @@ final class NativeGlLibrary {
     let setLowMode: SetLowModeFn
     let postJson: PostJsonFn
     let render: RenderFn
+    let renderPng: RenderPngFn?
     let pollEvent: PollEventFn
 
     private init?() {
@@ -63,6 +65,7 @@ final class NativeGlLibrary {
         self.setLowMode = fSetLowMode
         self.postJson = fPostJson
         self.render = fRender
+        self.renderPng = sym("ddgl_embedded_render_png", as: RenderPngFn.self)
         self.pollEvent = fPollEvent
     }
 
@@ -246,6 +249,19 @@ final class NativeGlView: NSOpenGLView {
             glLib.setLowMode(eng, low ? 1 : 0)
         }
         rescheduleTimer()
+    }
+
+    func renderSnapshotPNG(to url: URL) -> Bool {
+        guard !tornDown,
+              let eng = engine,
+              let fn = glLib.renderPng,
+              let ctx = openGLContext,
+              let cgl = ctx.cglContextObj else { return false }
+        CGLLockContext(cgl)
+        defer { CGLUnlockContext(cgl) }
+        ctx.makeCurrentContext()
+        let ok = url.path.withCString { fn(eng, UInt32.max, $0) }
+        return ok != 0 && FileManager.default.fileExists(atPath: url.path)
     }
 
     func teardown() {

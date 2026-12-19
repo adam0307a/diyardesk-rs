@@ -1,9 +1,7 @@
-"""Zero-WebKit native GTK3 + OpenGL 3.3 Core settings window for DiyarDesk on Linux.
+"""Native GTK3 + Rust OpenGL 3.3 Core settings window for DiyarDesk on Linux.
 
-Mirrors Windows' `NativeSettingsForm.cs`: when `rustOpenGl` is enabled, opens a
-lightweight native GTK3 window with a live `NativeGlArea` (OpenGL 3.3 Core)
-preview and zero `WebKitWebProcess` overhead. Switching `rustOpenGl` off
-transitions seamlessly back to `SettingsWindow` (`settings.html` in WebKitGTK).
+Provides a lightweight native GTK3 window with a live `NativeGlArea` (OpenGL 3.3 Core)
+preview, theme gallery, parameter controls, virtual icons bar, and system settings.
 """
 
 from __future__ import annotations
@@ -13,23 +11,22 @@ import random
 from pathlib import Path
 from typing import Any
 
-from .config import DISPLAY_MODES, SUPPORTED_LANGS, prototype_dir
+from .config import DISPLAY_MODES, SUPPORTED_LANGS, resources_dir
 from .native_gl import (
     NativeGlArea,
     NativeGlLibrary,
     build_custom_gl_message,
     is_custom_gl_theme,
-    is_native_gl_page,
     is_native_gl_theme,
 )
 from .virtual_icons import VIRTUAL_ICON_TYPES, VIRTUAL_ICON_TYPE_LABELS, infer_icon_type
 
 
 class SettingsI18n:
-    """Pure-Python reader for prototype/i18n/<code>.json (`ui` and `themes` tables)."""
+    """Pure-Python reader for resources/i18n/<code>.json (`ui` and `themes` tables)."""
 
-    def __init__(self, proto: Path | None = None, code: str = "en") -> None:
-        self.proto = proto or prototype_dir()
+    def __init__(self, res: Path | None = None, code: str = "en") -> None:
+        self.res = res or resources_dir()
         self.code = code if code in SUPPORTED_LANGS else "en"
         self._cache: dict[str, dict[str, Any]] = {}
 
@@ -41,7 +38,7 @@ class SettingsI18n:
             return self._cache[code]
         data: dict[str, Any] = {}
         try:
-            raw = (self.proto / "i18n" / f"{code}.json").read_text(encoding="utf-8")
+            raw = (self.res / "i18n" / f"{code}.json").read_text(encoding="utf-8")
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
                 data = parsed
@@ -132,7 +129,7 @@ class SettingsI18n:
 
 
 def format_param_value(param: dict[str, Any], value: Any) -> str:
-    """Format a slider parameter value consistently with prototype/settings.html."""
+    """Format a slider parameter value for display in the settings UI."""
     try:
         num = float(value)
     except (TypeError, ValueError):
@@ -259,7 +256,7 @@ class NativeSettingsWindow:
         self._GLib = GLib
         self._Pango = Pango
         self.host = host
-        self._i18n = SettingsI18n(prototype_dir(), host.i18n.code)
+        self._i18n = SettingsI18n(resources_dir(), host.i18n.code)
         self._closed = False
         self._syncing = False
         self._preview_gl: NativeGlArea | None = None
@@ -325,18 +322,10 @@ class NativeSettingsWindow:
         self._lang_combo.connect("changed", self._on_lang_changed)
         hb.pack_end(self._lang_combo)
 
-        # Right: Prominent Rust OpenGL switch
-        gl_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._hdr_gl_lbl = Gtk.Label(label=self._i18n.ui("rustOpenGl", "Rust OpenGL"))
+        # Right: Native Rust OpenGL badge
+        self._hdr_gl_lbl = Gtk.Label(label="Rust OpenGL 3.3")
         self._hdr_gl_lbl.get_style_context().add_class("dd-badge-gl")
-        self._hdr_gl_switch = Gtk.Switch()
-        self._hdr_gl_switch.set_valign(Gtk.Align.CENTER)
-        self._hdr_gl_switch.set_active(bool(self.host.settings.rust_opengl))
-        self._hdr_gl_switch.set_sensitive(NativeGlLibrary.is_available())
-        self._hdr_gl_switch.connect("notify::active", self._on_rust_gl_toggled)
-        gl_box.pack_start(self._hdr_gl_lbl, False, False, 0)
-        gl_box.pack_start(self._hdr_gl_switch, False, False, 0)
-        hb.pack_end(gl_box)
+        hb.pack_end(self._hdr_gl_lbl)
 
         self.window.set_titlebar(hb)
 
@@ -516,7 +505,7 @@ class NativeSettingsWindow:
         Gtk = self._Gtk
         box = self._sys_box
 
-        # Rust OpenGL banner card
+        # Rust OpenGL info card
         gl_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         gl_card.get_style_context().add_class("dd-banner-gl")
         gl_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
@@ -528,12 +517,7 @@ class NativeSettingsWindow:
         self._sys_gl_desc.get_style_context().add_class("dd-dim")
         gl_info.pack_start(self._sys_gl_title, False, False, 0)
         gl_info.pack_start(self._sys_gl_desc, False, False, 0)
-        self._sys_gl_switch = Gtk.Switch()
-        self._sys_gl_switch.set_valign(Gtk.Align.CENTER)
-        self._sys_gl_switch.set_sensitive(NativeGlLibrary.is_available())
-        self._sys_gl_switch.connect("notify::active", self._on_rust_gl_toggled)
         gl_card.pack_start(gl_info, True, True, 0)
-        gl_card.pack_end(self._sys_gl_switch, False, False, 0)
         box.pack_start(gl_card, False, False, 0)
 
         def make_switch_row(key: str, default_lbl: str, on_change):
@@ -656,22 +640,21 @@ class NativeSettingsWindow:
                 nlbl.set_ellipsize(Pango.EllipsizeMode.END)
                 top.pack_start(nlbl, True, True, 0)
 
-                is_video = str(theme.get("mediaType") or "").lower() == "video"
-                is_gl = (
-                    is_custom_gl_theme(theme)
-                    or is_native_gl_theme(tid)
-                    or is_native_gl_page(str(theme.get("page") or ""))
+                is_video = (
+                    str(theme.get("engine") or "").lower() == "native-video"
+                    or str(theme.get("mediaType") or "").lower() == "video"
                 )
+                is_gl = is_custom_gl_theme(theme) or is_native_gl_theme(tid, theme)
                 if str(theme.get("engine") or "") == "opengl-rust":
                     badge_txt = "Rust Plugin"
                 elif str(theme.get("engine") or "") == "opengl-glsl":
-                    badge_txt = "GLSL · GL"
+                    badge_txt = "Image · GL" if str(theme.get("mediaType") or "") == "image" else "GLSL · GL"
                 elif is_video:
                     badge_txt = "Native Video"
                 else:
-                    badge_txt = "Rust GL" if is_gl else "HTML/Web"
+                    badge_txt = "Rust GL"
                 badge = Gtk.Label(label=badge_txt)
-                badge.get_style_context().add_class("dd-badge-gl" if (is_gl or is_video) else "dd-badge-web")
+                badge.get_style_context().add_class("dd-badge-gl")
                 top.pack_end(badge, False, False, 0)
                 tier = str(theme.get("memoryTier") or "")
                 tier_map = {
@@ -750,9 +733,8 @@ class NativeSettingsWindow:
     def _sync_preview(self) -> None:
         tid = self.host.settings.theme
         theme_meta = self.host.themes.find(tid) or {}
-        page = str(theme_meta.get("page") or "")
         can_gl = NativeGlLibrary.is_available() and (
-            is_custom_gl_theme(theme_meta) or is_native_gl_theme(tid) or is_native_gl_page(page)
+            is_custom_gl_theme(theme_meta) or is_native_gl_theme(tid, theme_meta)
         )
         visible = self.window.get_visible()
 
@@ -776,10 +758,14 @@ class NativeSettingsWindow:
             self._preview_gl.set_paused(True)
             self._preview_gl.widget.hide()
         name = self._i18n.theme_name(tid, tid)
+        is_video = (
+            str(theme_meta.get("engine") or "").lower() == "native-video"
+            or str(theme_meta.get("mediaType") or "").lower() == "video"
+        )
         subtitle = (
-            "Native Hardware Video · Wayland / X11 (0 WebKitGTK)"
-            if str(theme_meta.get("mediaType") or "").lower() == "video"
-            else "HTML / CSS / JS · WebKit / WebEngine"
+            "Native Hardware Video · Wayland / X11"
+            if is_video
+            else "Rust OpenGL 3.3 Core"
         )
         self._preview_fallback_lbl.set_markup(
             f"<b>{self._GLib.markup_escape_text(name)}</b>\n"
@@ -1060,11 +1046,6 @@ class NativeSettingsWindow:
             self._preview_gl.post_json({"t": "settings", "v": dict(self.host.settings.for_theme(tid))})
 
     # ------------------------------------------------------------------ System events
-    def _on_rust_gl_toggled(self, sw: Any, _pspec: Any) -> None:
-        if self._syncing:
-            return
-        self.host.set_rust_opengl(bool(sw.get_active()))
-
     def _on_lang_changed(self, combo: Any) -> None:
         if self._syncing:
             return
@@ -1075,15 +1056,13 @@ class NativeSettingsWindow:
         s = self.host.settings
         self._syncing = True
         try:
-            self._hdr_gl_switch.set_active(bool(s.rust_opengl))
-            self._sys_gl_switch.set_active(bool(s.rust_opengl))
             self._sys_gl_title.set_markup(
-                f"<b>{self._GLib.markup_escape_text(self._i18n.ui('rustOpenGl', 'Rust OpenGL 3.3'))}</b>"
+                f"<b>{self._GLib.markup_escape_text(self._i18n.ui('rustOpenGl', 'Rust OpenGL 3.3 Core'))}</b>"
             )
             self._sys_gl_desc.set_text(
                 self._i18n.ui(
                     "rustOpenGlBannerDesc",
-                    "Runs built-in themes and settings natively on Rust OpenGL 3.3 + GTK3 with zero WebKit/WebEngine processes.",
+                    "Runs all built-in and custom shader themes natively on Rust OpenGL 3.3 Core + GTK3.",
                 )
             )
             self._autostart_sw.set_active(bool(self.host.autostart_enabled()))
@@ -1221,7 +1200,7 @@ class NativeSettingsWindow:
         self._import_btn.set_label("+ " + self._i18n.ui("importTheme", "Import theme"))
         self._export_preset_btn.set_label(self._i18n.ui("exportPreset", "Export preset"))
         self._import_preset_btn.set_label(self._i18n.ui("importPreset", "Import preset"))
-        self._hdr_gl_lbl.set_text(self._i18n.ui("rustOpenGl", "Rust OpenGL"))
+        self._hdr_gl_lbl.set_text(self._i18n.ui("rustOpenGl", "Rust OpenGL 3.3"))
         self._search_entry.set_placeholder_text(self._i18n.ui("themes", "Themes") + "…")
         self._remove_theme_btn.set_label(self._i18n.ui("removeTheme", "Remove theme"))
         self._reset_btn.set_label(self._i18n.ui("reset", "Reset"))
@@ -1278,7 +1257,6 @@ class NativeSettingsWindow:
         elif kind == "lang":
             self._retranslate()
         elif kind in (
-            "rustOpenGl",
             "lowMode",
             "disableAutoPause",
             "displayMode",

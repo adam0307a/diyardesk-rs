@@ -41,16 +41,15 @@ Removing DiyarDesk and deleting its local config folder completely erases all st
 
 ---
 
-## 4. Privacy-Safe Sharing (`share.js`)
+## 4. Privacy-Safe Snapshots
 
-When you explicitly click **Share Snapshot** or **Share Video**, DiyarDesk renders **synthetic placeholder icons and color blocks** instead of your real desktop icons or filenames, so you can share your wallpaper layout publicly without exposing private files.
+When you explicitly capture a snapshot, DiyarDesk renders the OpenGL scene directly from the engine without capturing private desktop windows or filenames.
 
 ---
 
 ## 5. Network Isolation & Optional Local LAN Sync
 
-- **Built-in & Imported Web Themes:** Served only from isolated local origins (`app.local` / `custom.local` on Windows WebView2, `127.0.0.1` loopback on Linux, `WebViewAssetLoader` on Android) with strict `Content-Security-Policy` headers and navigation/resource filters that block external internet requests from wallpaper pages.
-- **Native Rust + OpenGL 3.3 Mode (`native/diyardesk-gl`):** Renders directly through local OpenGL without any embedded browser or networking stack.
+- **Pure Native Rust + OpenGL 3.3 / ES 3.0 Engine (`native/diyardesk-gl`):** Renders directly through local OpenGL without any embedded browser, WebView, or HTTP server.
 - **Optional LAN Sync (Disabled by Default):** If you manually enable LAN Sync to mirror wallpaper state between your desktop and Android tablet, communication occurs directly over your own local Wi-Fi/LAN subnet and never touches an external server.
 - **External Links:** Links such as opening the project repository or support page only launch your default browser when you explicitly click them.
 

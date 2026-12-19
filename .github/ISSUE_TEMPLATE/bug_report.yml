@@ -30,11 +30,10 @@ body:
     attributes:
       label: Renderer / Engine Mode
       options:
-        - Native Rust + OpenGL 3.3
-        - WebView2 (Windows)
-        - WebKitGTK (Linux)
-        - Plasma 6 WebEngine Plugin
-        - Android WebView / WallpaperService
+        - Native Rust + OpenGL 3.3 (Windows / Linux / macOS)
+        - Native Rust + OpenGL ES 3.0 (Android)
+        - KDE Plasma 6 Native GL Plugin
+        - Hardware Video Player (MediaPlayer / libmpv / AVQueuePlayer)
         - Not sure
     validations:
       required: true

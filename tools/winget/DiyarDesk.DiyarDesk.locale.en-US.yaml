@@ -11,12 +11,12 @@ PackageUrl: https://github.com/adam0307a/DiyarDesk
 License: GPL-3.0-only
 LicenseUrl: https://github.com/adam0307a/DiyarDesk/blob/main/LICENSE
 Copyright: Copyright 2026 DiyarDesk & Deskland authors
-ShortDescription: Adaptive native Rust + OpenGL 3.3 & WebGL desktop wallpaper that reshapes around your desktop icons locally.
+ShortDescription: Adaptive native Rust + OpenGL 3.3 desktop wallpaper that reshapes around your desktop icons locally.
 Description: >-
   DiyarDesk renders adaptive desktop landscapes behind your Windows desktop icons
-  using a zero-WebView2 native Rust + OpenGL 3.3 Core engine alongside portable
-  HTML5/Canvas/WebGL scenes — with no cloud accounts or telemetry. Includes 28
-  built-in themes, custom theme import (.zip/.deskland/.html/.glsl/image/video),
+  using a pure native Rust + OpenGL 3.3 Core engine with zero WebView or browser
+  dependencies — no cloud accounts, no telemetry. Includes 40 built-in native
+  themes, custom theme import (.zip/.deskland/.glsl/.frag/image/video/Rust cdylib),
   multi-monitor support, smart Grid/battery/RDP auto-pause, Startup Safe Mode,
   and local LAN sync for Android tablets.
 Tags:

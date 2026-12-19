@@ -22,17 +22,17 @@ class CustomThemeImporterTest {
     val tmp = TemporaryFolder()
 
     @Test
-    fun importsZipPackageWithManifestAndMergesRegistry() {
+    fun importsGlslZipPackageWithManifestAndMergesRegistry() {
         val root = tmp.newFolder("custom")
         val importer = CustomThemeImporter(root)
 
         val zipBytes = ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
                 zos.putNextEntry(ZipEntry("mytheme/manifest.json"))
-                zos.write("""{"name":"Bosphorus Breeze","desc":"Test theme","entry":"main.html","adaptive":true}""".toByteArray())
+                zos.write("""{"name":"Bosphorus Breeze","desc":"Test shader","engine":"opengl-glsl","entry":"main.frag","adaptive":true}""".toByteArray())
                 zos.closeEntry()
-                zos.putNextEntry(ZipEntry("mytheme/main.html"))
-                zos.write("<!doctype html><html><title>Ignored</title><body>hi</body></html>".toByteArray())
+                zos.putNextEntry(ZipEntry("mytheme/main.frag"))
+                zos.write("void main(){ fragColor = vec4(v_uv, 0.5, 1.0); }".toByteArray())
                 zos.closeEntry()
             }
             baos.toByteArray()
@@ -41,8 +41,9 @@ class CustomThemeImporterTest {
         val entry = importer.importStream(ByteArrayInputStream(zipBytes), "breeze.deskland")
         val id = entry.getString("id")
         assertEquals("Bosphorus Breeze", entry.getString("name"))
-        assertEquals("__custom/$id/main.html", entry.getString("page"))
-        assertTrue(File(root, "$id/main.html").isFile)
+        assertEquals("opengl-glsl", entry.getString("engine"))
+        assertEquals("main.frag", entry.getString("entry"))
+        assertTrue(File(root, "$id/main.frag").isFile)
 
         val merged = JSONObject(importer.mergedThemesJson("""{"themes":[{"id":"beach","status":"ready"}]}"""))
         assertEquals(2, merged.getJSONArray("themes").length())
@@ -52,7 +53,7 @@ class CustomThemeImporterTest {
     }
 
     @Test
-    fun rejectsZipSlipTraversal() {
+    fun rejectsZipSlipTraversalAndHtmlInputs() {
         val root = tmp.newFolder("custom_sec")
         val importer = CustomThemeImporter(root)
 
@@ -69,40 +70,61 @@ class CustomThemeImporterTest {
             importer.importStream(ByteArrayInputStream(malicious), "bad.zip")
         }
         assertNull(importer.resolveCustomAsset("../outside.txt"))
-        assertNotNull(importer.resolveCustomAsset("safe-theme/index.html"))
+        assertNotNull(importer.resolveCustomAsset("safe-theme/main.frag"))
+
+        // Standalone HTML is rejected
+        assertThrows(IllegalArgumentException::class.java) {
+            importer.importStream(
+                ByteArrayInputStream("<!doctype html><html><body>hi</body></html>".toByteArray()),
+                "legacy.html"
+            )
+        }
+
+        // HTML-only archive is rejected
+        val htmlZip = ByteArrayOutputStream().use { baos ->
+            ZipOutputStream(baos).use { zos ->
+                zos.putNextEntry(ZipEntry("index.html"))
+                zos.write("<!doctype html><html><body>web</body></html>".toByteArray())
+                zos.closeEntry()
+            }
+            baos.toByteArray()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            importer.importStream(ByteArrayInputStream(htmlZip), "web.zip")
+        }
     }
 
     @Test
-    fun importsSingleHtmlAndImageWallpaper() {
+    fun importsNativeImageWallpaperAsGlslShader() {
         val root = tmp.newFolder("custom_single")
         val importer = CustomThemeImporter(root)
-
-        val htmlEntry = importer.importStream(
-            ByteArrayInputStream("<html><head><title>Galaxy Shader</title></head><body></body></html>".toByteArray()),
-            "shader.html"
-        )
-        assertEquals("Galaxy Shader", htmlEntry.getString("name"))
 
         val pngHeader = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
         val imgEntry = importer.importStream(ByteArrayInputStream(pngHeader), "Nebula View.png")
         val id = imgEntry.getString("id")
         assertEquals("Nebula View", imgEntry.getString("name"))
+        assertEquals("opengl-glsl", imgEntry.getString("engine"))
+        assertEquals("wallpaper.frag", imgEntry.getString("entry"))
+        assertEquals("media.png", imgEntry.getJSONArray("textures").getString(0))
         assertTrue(imgEntry.getBoolean("imported"))
         assertTrue(File(root, "$id/media.png").isFile)
-        assertTrue(File(root, "$id/index.html").readText().contains("desklandSnapshot") || File(root, "$id/index.html").readText().contains("media.png"))
+        val fragText = File(root, "$id/wallpaper.frag").readText(Charsets.UTF_8)
+        assertTrue(fragText.contains("uniform sampler2D u_tex0;"))
+        assertTrue(fragText.contains("uniform vec2 u_tex0_size;"))
     }
 
     @Test
-    fun importsZipWithSettingsObjectSvgPreviewAndExtensionlessZipSniffing() {
+    fun importsZipWithSettingsObjectPreviewAndExtensionlessZipSniffing() {
         val root = tmp.newFolder("custom_settings")
         val importer = CustomThemeImporter(root)
 
         val manifest = """
             {
               "name": "Interactive Solar System & Black Hole",
-              "description": "Adaptive space theme",
-              "entry": "index.html",
-              "preview": "preview.svg",
+              "description": "Adaptive space shader",
+              "engine": "opengl-glsl",
+              "entry": "space.frag",
+              "preview": "preview.png",
               "adaptive": true,
               "settings": {
                 "centerBodyType": {
@@ -132,11 +154,11 @@ class CustomThemeImporterTest {
                 zos.putNextEntry(ZipEntry("manifest.json"))
                 zos.write(manifest.toByteArray())
                 zos.closeEntry()
-                zos.putNextEntry(ZipEntry("index.html"))
-                zos.write("<!doctype html><html><body></body></html>".toByteArray())
+                zos.putNextEntry(ZipEntry("space.frag"))
+                zos.write("void main(){ fragColor = vec4(0.0, 0.0, 0.1, 1.0); }".toByteArray())
                 zos.closeEntry()
-                zos.putNextEntry(ZipEntry("preview.svg"))
-                zos.write("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".toByteArray())
+                zos.putNextEntry(ZipEntry("preview.png"))
+                zos.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
                 zos.closeEntry()
             }
             baos.toByteArray()
@@ -145,8 +167,9 @@ class CustomThemeImporterTest {
         val entry = importer.importStream(ByteArrayInputStream(zipBytes), "document_without_ext")
         val id = entry.getString("id")
         assertTrue(entry.getBoolean("imported"))
-        assertEquals("Adaptive space theme", entry.getString("desc"))
-        assertTrue(entry.getString("thumb").contains("url(__custom/$id/preview.svg)"))
+        assertEquals("opengl-glsl", entry.getString("engine"))
+        assertEquals("Adaptive space shader", entry.getString("desc"))
+        assertTrue(entry.getString("thumb").contains("url(__custom/$id/preview.png)"))
         val groups = entry.getJSONArray("groups")
         assertEquals(2, groups.length())
         val byName = (0 until groups.length())
@@ -167,8 +190,8 @@ class CustomThemeImporterTest {
 
         val badExtZip = ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
-                zos.putNextEntry(ZipEntry("index.html"))
-                zos.write("<!doctype html><html><body>ok</body></html>".toByteArray())
+                zos.putNextEntry(ZipEntry("main.frag"))
+                zos.write("void main(){ fragColor = vec4(1.0); }".toByteArray())
                 zos.closeEntry()
                 zos.putNextEntry(ZipEntry("dropper.exe"))
                 zos.write("MZ".toByteArray())
@@ -183,8 +206,8 @@ class CustomThemeImporterTest {
         // Craft a ZIP containing a Unix symlink entry (S_IFLNK = 0o120000 in upper 16 bits of external attributes)
         val rawZip = ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
-                zos.putNextEntry(ZipEntry("index.html"))
-                zos.write("<!doctype html><html><body>ok</body></html>".toByteArray())
+                zos.putNextEntry(ZipEntry("main.frag"))
+                zos.write("void main(){ fragColor = vec4(1.0); }".toByteArray())
                 zos.closeEntry()
                 zos.putNextEntry(ZipEntry("link.txt"))
                 zos.write("/etc/passwd".toByteArray())
@@ -215,17 +238,17 @@ class CustomThemeImporterTest {
     }
 
     @Test
-    fun importsLivelyInfoAndPropertiesWithColorAndDropdown() {
+    fun importsLivelyInfoAndPropertiesForGlslPackage() {
         val root = tmp.newFolder("custom_lively")
         val importer = CustomThemeImporter(root)
 
         val zipBytes = ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
-                zos.putNextEntry(ZipEntry("scene.html"))
-                zos.write("<!doctype html><html><body>Lively</body></html>".toByteArray())
+                zos.putNextEntry(ZipEntry("scene.frag"))
+                zos.write("void main(){ fragColor = vec4(v_uv, 0.2, 1.0); }".toByteArray())
                 zos.closeEntry()
                 zos.putNextEntry(ZipEntry("LivelyInfo.json"))
-                zos.write("""{"Title":"Lively Aurora","Desc":"Shader demo","FileName":"scene.html"}""".toByteArray())
+                zos.write("""{"Title":"Lively Aurora","Desc":"Shader demo","FileName":"scene.frag"}""".toByteArray())
                 zos.closeEntry()
                 zos.putNextEntry(ZipEntry("LivelyProperties.json"))
                 zos.write(
@@ -245,6 +268,8 @@ class CustomThemeImporterTest {
         val entry = importer.importStream(ByteArrayInputStream(zipBytes), "lively.zip")
         assertEquals("Lively Aurora", entry.getString("name"))
         assertEquals("Shader demo", entry.getString("desc"))
+        assertEquals("opengl-glsl", entry.getString("engine"))
+        assertEquals("scene.frag", entry.getString("entry"))
         val params = entry.getJSONArray("groups").getJSONObject(0).getJSONArray("params")
         assertEquals(2, params.length())
         val byKey = (0 until params.length()).map { params.getJSONObject(it) }.associateBy { it.getString("key") }
@@ -254,16 +279,17 @@ class CustomThemeImporterTest {
     }
 
     @Test
-    fun importsSingleGlslShaderFile() {
+    fun importsSingleGlslShaderFileNatively() {
         val root = tmp.newFolder("custom_glsl")
         val importer = CustomThemeImporter(root)
-        val glsl = "void mainImage(out vec4 c, in vec2 p){ c = vec4(p / u_resolution, 0.5, 1.0); }"
+        val glsl = "void main(){ fragColor = vec4(v_uv, 0.5, 1.0); }"
         val entry = importer.importStream(ByteArrayInputStream(glsl.toByteArray()), "neon_wave.frag")
         assertTrue(entry.getBoolean("imported"))
         assertTrue(entry.getBoolean("adaptive"))
-        val html = File(File(root, entry.getString("id")), "index.html").readText(Charsets.UTF_8)
-        assertTrue(html.contains("uniform vec4 u_icons[32];"))
-        assertTrue(html.contains("desklandSnapshot"))
+        assertEquals("opengl-glsl", entry.getString("engine"))
+        assertEquals("main.frag", entry.getString("entry"))
+        val saved = File(File(root, entry.getString("id")), "main.frag").readText(Charsets.UTF_8)
+        assertEquals(glsl, saved)
     }
 
     @Test
@@ -273,6 +299,7 @@ class CustomThemeImporterTest {
         val mp4Stub = byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32)
         val entry = importer.importStream(ByteArrayInputStream(mp4Stub), "ocean_loop.mp4")
         val id = entry.getString("id")
+        assertEquals("native-video", entry.getString("engine"))
         assertEquals("video", entry.getString("mediaType"))
         assertEquals("media.mp4", entry.getString("mediaFile"))
         assertEquals("light", entry.getString("memoryTier"))

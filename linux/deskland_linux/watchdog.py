@@ -1,8 +1,8 @@
-"""Runaway script resource watchdog (RAM & CPU ceiling) for Linux WebKitWebProcess.
+"""Resource watchdog (RAM & CPU ceiling) for the Linux native renderer host.
 
 Pure Python (reads `/proc` on Linux) so it stays 100% unit-testable without GTK.
-Detects leaking or infinite-loop third-party themes and signals the host to reload
-or pause before the desktop becomes unresponsive.
+Detects leaking custom shaders/plugins or video helpers and signals the host
+before the desktop becomes unresponsive.
 """
 from __future__ import annotations
 
@@ -44,14 +44,20 @@ def parse_proc_stat_ticks(stat_text: str) -> int:
         return 0
 
 
-def find_webkit_child_pids(parent_pid: int | None = None, proc_root: Path = Path("/proc")) -> list[int]:
+def find_monitored_pids(parent_pid: int | None = None, proc_root: Path = Path("/proc")) -> list[int]:
+    """Return PIDs to monitor (the host process itself and any helper children like mpv)."""
     if not proc_root.is_dir():
         return []
     ppid = os.getpid() if parent_pid is None else int(parent_pid)
     pids: list[int] = []
+    if (proc_root / str(ppid) / "status").is_file():
+        pids.append(ppid)
     try:
         for entry in proc_root.iterdir():
             if not entry.name.isdigit():
+                continue
+            pid_val = int(entry.name)
+            if pid_val == ppid:
                 continue
             try:
                 status = (entry / "status").read_text(encoding="utf-8", errors="replace")
@@ -67,10 +73,10 @@ def find_webkit_child_pids(parent_pid: int | None = None, proc_root: Path = Path
                         child_ppid = int(line.split(":", 1)[1].strip())
                     except ValueError:
                         child_ppid = -1
-            if child_ppid == ppid and ("webkit" in name or "webprocess" in name):
-                pids.append(int(entry.name))
+            if child_ppid == ppid and name in ("mpv", "ffplay", "mpg123"):
+                pids.append(pid_val)
     except OSError:
-        return []
+        return pids
     return pids
 
 
@@ -88,7 +94,7 @@ def sample_processes(pids: list[int], proc_root: Path = Path("/proc")) -> list[P
 
 
 class ResourceWatchdog:
-    """Tracks WebKitWebProcess RSS & CPU over consecutive polls to catch runaway scripts."""
+    """Tracks host and media-helper RSS & CPU over consecutive polls to catch runaway leaks."""
 
     def __init__(
         self,

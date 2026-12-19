@@ -2520,7 +2520,6 @@ mod tests {
     use serde_json::Value;
 
     const CASES: &str = include_str!("cases.jsonl");
-    const RECORDED: &str = include_str!("recorded-from.json");
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() <= 1e-4
@@ -2557,16 +2556,6 @@ mod tests {
             adaptive,
             ..WinterParams::default()
         }
-    }
-
-    #[test]
-    fn recorded_fingerprint_matches_source() {
-        let meta: Value = serde_json::from_str(RECORDED).expect("recorded-from.json");
-        assert_eq!(meta["schema"], "rust-anything/recorded-from@1");
-        assert_eq!(meta["unit"], "prototype/winter.html");
-        assert_eq!(meta["cases"].as_u64().unwrap() as usize, CASES.lines().count());
-        let fp = meta["fingerprint"].as_str().unwrap();
-        assert_eq!(fp.len(), 16);
     }
 
     #[test]

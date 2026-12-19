@@ -7,7 +7,7 @@ from pathlib import Path
 
 from deskland_linux.config import Log, SettingsStore
 from deskland_linux.diagnostics import collect_diagnostics, export_diagnostics, sanitize_diagnostic_text
-from deskland_linux.gpu import configure_single_gpu_env, should_disable_dmabuf
+from deskland_linux.gpu import configure_single_gpu_env
 from deskland_linux.power import (
     PowerMonitor,
     PowerState,
@@ -76,26 +76,21 @@ def test_detect_session_locked_and_monitor_cache(tmp_path: Path) -> None:
     assert s1 == s2 == PowerState()
 
 
-def test_should_disable_dmabuf_nvidia_wayland_and_setting(tmp_path: Path) -> None:
+def test_configure_single_gpu_env_locks_egl_vendor(tmp_path: Path) -> None:
+    egl = tmp_path / "egl"
+    egl.mkdir()
+    (egl / "10_nvidia.json").write_text("{}", encoding="utf-8")
+    (egl / "50_mesa.json").write_text("{}", encoding="utf-8")
     drm = tmp_path / "drm"
     (drm / "card0" / "device").mkdir(parents=True)
     (drm / "card0" / "device" / "vendor").write_text("0x10de\n", encoding="utf-8")
     (drm / "card0-DP-1").mkdir(parents=True)
     (drm / "card0-DP-1" / "status").write_text("connected\n", encoding="utf-8")
 
-    # Wayland + NVIDIA -> disables DMABUF automatically
-    assert should_disable_dmabuf({"WAYLAND_DISPLAY": "wayland-0"}, drm_root=drm) is True
-    # Explicit user override respected
-    assert should_disable_dmabuf({"WAYLAND_DISPLAY": "wayland-0", "WEBKIT_DISABLE_DMABUF_RENDERER": "0"}, drm_root=drm) is False
-    assert should_disable_dmabuf({"WAYLAND_DISPLAY": "wayland-0", "DESKLAND_KEEP_DMABUF": "1"}, drm_root=drm) is False
-    # X11 without setting -> stays enabled
-    assert should_disable_dmabuf({"DISPLAY": ":0"}, drm_root=drm) is False
-    # Explicit settings.json flag -> disables DMABUF
-    settings_json = tmp_path / "settings.json"
-    settings_json.write_text(json.dumps({"disableDmabuf": True}), encoding="utf-8")
     env: dict[str, str] = {"DISPLAY": ":0"}
-    configure_single_gpu_env(environ=env, settings_path=settings_json, drm_root=tmp_path / "empty_drm", egl_dir=tmp_path / "empty_egl")
-    assert env.get("WEBKIT_DISABLE_DMABUF_RENDERER") == "1"
+    chosen = configure_single_gpu_env(environ=env, drm_root=drm, egl_dir=egl)
+    assert chosen == str(egl / "10_nvidia.json")
+    assert env.get("__EGL_VENDOR_LIBRARY_FILENAMES") == str(egl / "10_nvidia.json")
 
 
 def test_log_rotation_and_diagnostics_export(tmp_path: Path) -> None:
@@ -112,12 +107,11 @@ def test_log_rotation_and_diagnostics_export(tmp_path: Path) -> None:
     store = SettingsStore(tmp_path)
     store.theme = "aurora"
     store.low_mode = True
-    store.disable_dmabuf = True
     store.save()
 
     reloaded = SettingsStore(tmp_path)
     reloaded.load()
-    assert reloaded.disable_dmabuf is True
+    assert reloaded.low_mode is True
 
     fake_home = tmp_path / "home_alice"
     fake_home.mkdir()

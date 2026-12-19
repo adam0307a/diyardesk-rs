@@ -26,7 +26,7 @@ def test_import_lively_package_with_color_dropdown_and_slider(tmp_path: Path) ->
     lively_info = {
         "Title": "Neon Pulse",
         "Desc": "Imported Lively shader",
-        "FileName": "scene.html",
+        "FileName": "scene.frag",
     }
     lively_props = {
         "accentColor": {"type": "color", "text": "Accent", "value": "#0af"},
@@ -36,14 +36,15 @@ def test_import_lively_package_with_color_dropdown_and_slider(tmp_path: Path) ->
         "resetBtn": {"type": "button", "text": "Reset"},
     }
     with zipfile.ZipFile(pkg, "w") as zf:
-        zf.writestr("scene.html", "<!doctype html><title>Ignored</title><body>ok</body>")
+        zf.writestr("scene.frag", "#version 330 core\nout vec4 c; void main(){c=vec4(1.0);}\n")
         zf.writestr("LivelyInfo.json", json.dumps(lively_info))
         zf.writestr("LivelyProperties.json", json.dumps(lively_props))
 
     entry = import_theme_file(pkg, custom_dir=tmp_path / "custom")
     assert entry["name"] == "Neon Pulse"
     assert entry["desc"] == "Imported Lively shader"
-    assert entry["entry"] == "scene.html"
+    assert entry["engine"] == "opengl-glsl"
+    assert entry["entry"] == "scene.frag"
     params = {p["key"]: p for g in entry["groups"] for p in g["params"]}
     assert "resetBtn" not in params
     assert params["accentColor"]["type"] == "color"

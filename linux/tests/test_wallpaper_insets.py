@@ -1,4 +1,4 @@
-"""Tests for layer-shell safe perimeter inset detection."""
+"""Tests for layer-shell safe perimeter inset detection and pause routing."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from deskland_linux import wallpaper as wallpaper_mod
 from deskland_linux.pause import PauseMonitor
 from deskland_linux.wallpaper import (
     Wallpaper,
-    _build_safe_inset_script,
     _is_x11_display,
     compute_caelestia_insets,
     detect_layer_shell_safe_insets,
@@ -54,13 +53,6 @@ def test_detect_layer_shell_safe_insets_backends_and_layers(monkeypatch) -> None
     assert detect_layer_shell_safe_insets("layer-shell", layers_data=no_caelestia) == (10, 20, 30, 40)
 
 
-def test_safe_inset_script_marks_window_and_skips_opt_out() -> None:
-    script = _build_safe_inset_script((98, 98, 98, 146))
-    assert "window.__desklandSafeInsets" in script
-    assert "desklandSafe" in script
-    assert '"bottom": 98' in script
-
-
 def test_static_and_plasma_stay_paused_while_x11_and_layer_shell_run_live() -> None:
     for backend, expected_pause in (
         ("static", True),
@@ -75,13 +67,15 @@ def test_static_and_plasma_stay_paused_while_x11_and_layer_shell_run_live() -> N
         fake._manual_pause = False
         fake._last_pause = -1
         fake._ready = True
-        fake.bridge = MagicMock()
+        fake._native_gl = MagicMock()
+        fake._native_headless = None
+        fake._native_video = None
         fake.log = MagicMock()
         fake._sync_native_audio = MagicMock()
 
         fake._apply_pause(False)
 
-        fake.bridge.post.assert_called_once_with({"t": "pause", "v": expected_pause})
+        fake._native_gl.set_paused.assert_called_once_with(expected_pause)
         assert fake._last_pause == (1 if expected_pause else 0)
 
 
@@ -145,37 +139,6 @@ def test_pause_monitor_uses_gnome_extension_on_wayland(monkeypatch) -> None:
     assert mon.should_pause() is False
 
 
-def test_wallpaper_url_for_disables_virtual_icons_on_static_backends():
-    class DummyServer:
-        def url(self, path):
-            return f"http://127.0.0.1:9999/{path}"
-
-    class DummyHost:
-        version = "0.1.5"
-
-    win = Wallpaper.__new__(Wallpaper)
-    win.server = DummyServer()
-    win.host = DummyHost()
-    win._page = "meadow.html"
-    win._audio_supported = True
-    win._safe_insets = (36, 0, 0, 0)
-
-    win.backend = "gnome-shell"
-    assert "vicons=0" not in win.url_for()
-    assert "safeTop=36" in win.url_for()
-
-    win.backend = "static"
-    assert "vicons=0" in win.url_for()
-    assert "mute=1" in win.url_for()
-
-    win.backend = "plasma-plugin"
-    assert "vicons=0" in win.url_for()
-    assert "low=1" not in win.url_for()
-
-    win._low_mode = True
-    assert "low=1" in win.url_for()
-
-
 def test_pause_monitor_low_mode_aggressive_coverage():
     log = MagicMock()
     mon = PauseMonitor(0, 0, 1920, 1080, 1, log)
@@ -196,7 +159,9 @@ def test_disable_auto_pause_bypasses_window_pause_but_keeps_manual_pause() -> No
     fake._last_pause = -1
     fake._ready = True
     fake._pause_busy = False
-    fake.bridge = MagicMock()
+    fake._native_gl = MagicMock()
+    fake._native_headless = None
+    fake._native_video = None
     fake.log = MagicMock()
     fake._sync_native_audio = MagicMock()
     fake.pause_monitor = MagicMock()
@@ -204,24 +169,24 @@ def test_disable_auto_pause_bypasses_window_pause_but_keeps_manual_pause() -> No
 
     # Default: auto-pause pauses when fullscreen/maximized window is detected.
     fake._apply_pause(True)
-    fake.bridge.post.assert_called_with({"t": "pause", "v": True})
+    fake._native_gl.set_paused.assert_called_with(True)
 
     # When disable_auto_pause is enabled, auto=True does not pause wallpaper.
-    fake.bridge.reset_mock()
+    fake._native_gl.reset_mock()
     fake._disable_auto_pause = True
     fake._last_pause = -1
     fake._apply_pause(True)
-    fake.bridge.post.assert_called_with({"t": "pause", "v": False})
+    fake._native_gl.set_paused.assert_called_with(False)
 
     # Manual tray pause still pauses even when disable_auto_pause is active.
-    fake.bridge.reset_mock()
+    fake._native_gl.reset_mock()
     fake._manual_pause = True
     fake._last_pause = -1
     fake._apply_pause(True)
-    fake.bridge.post.assert_called_with({"t": "pause", "v": True})
+    fake._native_gl.set_paused.assert_called_with(True)
 
 
-def test_plasma_bridge_honors_disable_auto_pause() -> None:
+def test_plasma_plugin_is_native_gl_and_honors_disable_auto_pause() -> None:
     from pathlib import Path
 
     ui_dir = (
@@ -232,13 +197,11 @@ def test_plasma_bridge_honors_disable_auto_pause() -> None:
         / "ui"
     )
     main_qml = (ui_dir / "main.qml").read_text(encoding="utf-8")
-    web_qml = (ui_dir / "WebEngineLayer.qml").read_text(encoding="utf-8")
     native_qml = (ui_dir / "NativeGlLayer.qml").read_text(encoding="utf-8")
-    inject_js = (ui_dir / "inject.js").read_text(encoding="utf-8")
     assert "property bool disableAutoPause: false" in main_qml
     assert "!disableAutoPause" in main_qml
-    assert "window.__desklandDisableAutoPause" in web_qml
+    assert "NativeGlLayer.qml" in main_qml
+    assert "WebEngineLayer" not in main_qml
+    assert not (ui_dir / "WebEngineLayer.qml").exists()
+    assert not (ui_dir / "inject.js").exists()
     assert "DiyarDeskGlItem" in native_qml
-    assert "window.__desklandDisableAutoPause" in inject_js
-    assert "(hostPaused && !disableAutoPause) || filePaused" in inject_js
-

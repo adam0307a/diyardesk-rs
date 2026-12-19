@@ -24,11 +24,11 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def prototype_dir() -> Path:
-    override = os.environ.get("DESKLAND_PROTOTYPE")
+def resources_dir() -> Path:
+    override = os.environ.get("DESKLAND_RESOURCES")
     if override:
         return Path(override).expanduser().resolve()
-    return repo_root() / "prototype"
+    return repo_root() / "resources"
 
 
 def config_home() -> Path:
@@ -183,7 +183,6 @@ class SettingsStore:
         self.virtual_bar_mode: str = "auto"
         self.low_mode: bool = False
         self.disable_auto_pause: bool = False
-        self.disable_dmabuf: bool = False
         self.display_mode: str = "primary"
         self.solar_sync: bool = False
         self.window_aware: bool = False
@@ -191,8 +190,7 @@ class SettingsStore:
         self.playlist_interval_min: int = 30
         self.playlist_themes: list[str] = []
         self.system_bridge: bool = False
-        self.prefer_mpv: bool = False
-        self.rust_opengl: bool = True
+        self.prefer_mpv: bool = True
         self._lock = threading.Lock()
 
     def load(self) -> None:
@@ -228,9 +226,6 @@ class SettingsStore:
             disable_auto_pause = data.get("disableAutoPause")
             if isinstance(disable_auto_pause, bool):
                 self.disable_auto_pause = disable_auto_pause
-            disable_dmabuf = data.get("disableDmabuf")
-            if isinstance(disable_dmabuf, bool):
-                self.disable_dmabuf = disable_dmabuf
             display_mode = data.get("displayMode")
             if isinstance(display_mode, str) and display_mode in DISPLAY_MODES:
                 self.display_mode = display_mode
@@ -255,9 +250,6 @@ class SettingsStore:
             prefer_mpv = data.get("preferMpv")
             if isinstance(prefer_mpv, bool):
                 self.prefer_mpv = prefer_mpv
-            rust_opengl = data.get("rustOpenGl")
-            if isinstance(rust_opengl, bool):
-                self.rust_opengl = rust_opengl
         except (OSError, ValueError, TypeError):
             self.theme = THEME_DEFAULT
             self.lang = LANG_DEFAULT
@@ -267,7 +259,6 @@ class SettingsStore:
             self.virtual_bar_mode = "auto"
             self.low_mode = False
             self.disable_auto_pause = False
-            self.disable_dmabuf = False
             self.display_mode = "primary"
             self.solar_sync = False
             self.window_aware = False
@@ -275,8 +266,7 @@ class SettingsStore:
             self.playlist_interval_min = 30
             self.playlist_themes = []
             self.system_bridge = False
-            self.prefer_mpv = False
-            self.rust_opengl = True
+            self.prefer_mpv = True
 
     def save(self) -> None:
         with self._lock:
@@ -290,7 +280,6 @@ class SettingsStore:
                 "virtualBarMode": self.virtual_bar_mode,
                 "lowMode": self.low_mode,
                 "disableAutoPause": self.disable_auto_pause,
-                "disableDmabuf": self.disable_dmabuf,
                 "displayMode": self.display_mode,
                 "solarSync": self.solar_sync,
                 "windowAware": self.window_aware,
@@ -299,7 +288,6 @@ class SettingsStore:
                 "playlistThemes": self.playlist_themes,
                 "systemBridge": self.system_bridge,
                 "preferMpv": self.prefer_mpv,
-                "rustOpenGl": self.rust_opengl,
             }
             raw = json.dumps(payload, ensure_ascii=False, indent=1).encode("utf-8")
             try:
@@ -312,8 +300,8 @@ class SettingsStore:
 
 
 class ThemeRegistry:
-    def __init__(self, prototype: Path, log: Log, custom_dir: Path | None = None) -> None:
-        self.path = prototype / "themes.json"
+    def __init__(self, resources: Path, log: Log, custom_dir: Path | None = None) -> None:
+        self.path = resources / "themes.json"
         if custom_dir is not None:
             self.custom_dir: Path | None = custom_dir
         elif os.environ.get("DESKLAND_CUSTOM_THEMES_DIR"):
@@ -391,20 +379,12 @@ class ThemeRegistry:
                 return theme
         return None
 
-    def page_for(self, theme_id: str | None) -> str | None:
-        theme = self.find(theme_id)
-        if not theme or theme.get("status") != "ready":
-            return None
-        page = theme.get("page")
-        return page if isinstance(page, str) and page else None
-
     def allowed(self, theme_id: str | None) -> bool:
         theme = self.find(theme_id)
         return bool(
             theme
             and theme.get("status") == "ready"
             and theme.get("product") == "free"
-            and isinstance(theme.get("page"), str)
         )
 
     def defaults(self, theme_id: str) -> dict[str, Any]:
@@ -424,10 +404,10 @@ class ThemeRegistry:
 
 
 class I18n:
-    """Host-side strings from prototype/i18n/<code>.json -> host."""
+    """Host-side strings from resources/i18n/<code>.json -> host."""
 
-    def __init__(self, prototype: Path, setting: str, log: Log) -> None:
-        self.prototype = prototype
+    def __init__(self, resources: Path, setting: str, log: Log) -> None:
+        self.resources = resources
         self.log = log
         self.setting = setting
         self.system = self.detect_system()
@@ -458,7 +438,7 @@ class I18n:
         table: dict[str, str] = {}
         try:
             data = json.loads(
-                (self.prototype / "i18n" / f"{code}.json").read_text(encoding="utf-8")
+                (self.resources / "i18n" / f"{code}.json").read_text(encoding="utf-8")
             )
             host = data.get("host") if isinstance(data, dict) else None
             if isinstance(host, dict):

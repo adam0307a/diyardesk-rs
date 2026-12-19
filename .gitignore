@@ -3,6 +3,7 @@
 /linux/lib/
 /linux/plasma-gl-plugin/build/
 /native/diyardesk-gl/target/
+/native/diyardesk-win/target/
 /node_modules/
 /dist/
 /.vs/
@@ -17,7 +18,7 @@ __pycache__/
 /android/.gradle/
 /android/build/
 /android/app/build/
-/android/app/src/main/assets/prototype/
+/android/app/src/main/assets/resources/
 /android/app/src/main/jniLibs/
 /android/local.properties
 *.apk
@@ -26,11 +27,4 @@ __pycache__/
 /macos/.build/
 /macos/.swiftpm/
 /out-*/
-
-# Graphify (code knowledge graph) generated output
-/graphify-out/*
-# ...but keep graphify outputs that help AI models understand the repo
-!/graphify-out/graph.html
-!/graphify-out/graph.json
-!/graphify-out/GRAPH_REPORT.md
-!/graphify-out/manifest.json
+/graphify-out/

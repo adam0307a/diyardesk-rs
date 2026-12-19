@@ -12,7 +12,7 @@ import kotlin.math.abs
 
 /**
  * Hardware-accelerated video wallpaper playback directly on [WallpaperService.Engine]'s
- * [Surface] via Android's platform [MediaPlayer] — zero WebView / zero Chromium processes.
+ * [Surface] via Android's platform [MediaPlayer].
  */
 class NativeVideoWallpaperPlayer(
     val file: File,

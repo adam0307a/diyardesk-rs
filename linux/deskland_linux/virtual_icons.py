@@ -3,10 +3,9 @@
 Provides:
 - Pure-Python layout/mutation helpers (`add_virtual_icon`, `shuffle_virtual_icons`,
   `clear_virtual_icons`, `merge_icon_rects`) — 100% unit-testable without GTK.
-- `VirtualIconsOverlay`: zero-WebKit GTK3 + Cairo overlay placed inside a `Gtk.Overlay`
+- `VirtualIconsOverlay`: native GTK3 + Cairo overlay placed inside a `Gtk.Overlay`
   above `NativeGlArea` (`Gtk.GLArea`), offering draggable vector desktop icons and a
-  collapsible floating pill bar (`+ İkon`, `Karıştır`, `Temizle`, `Gizle`) matching
-  `prototype/wall-icons.js`.
+  collapsible floating pill bar (`+ İkon`, `Karıştır`, `Temizle`, `Gizle`).
 """
 
 from __future__ import annotations
@@ -264,7 +263,7 @@ def merge_host_and_virtual_icons(
 
 
 # ---------------------------------------------------------------------------
-# GTK3 + Cairo Desktop Virtual Icons Overlay (Zero WebKit)
+# GTK3 + Cairo Desktop Virtual Icons Overlay
 # ---------------------------------------------------------------------------
 
 _BAR_CSS = b"""

@@ -17,7 +17,7 @@
     <string name="toast_wallpaper_picker_unavailable">Sistem Duvar Kağıdı ayarlarından Canlı Duvar Kağıtları &gt; DiyarDesk yolunu seçin.</string>
     <string name="toast_share_saved">Görsel Pictures/DiyarDesk klasörüne kaydedildi</string>
     <string name="toast_share_failed">Görsel kaydedilemedi</string>
-    <string name="toast_audio_not_supported">Yerleşik tema sesini kullanabilir veya HTML/video paketi içe aktarabilirsiniz.</string>
+    <string name="toast_audio_not_supported">Yerleşik tema sesini kullanabilir veya GLSL shader, görsel ya da video paketi içe aktarabilirsiniz.</string>
     <string name="btn_live_overlay">Ana Ekranda Canlı Ayarla</string>
     <string name="overlay_permission_title">Diğer Uygulamaların Üzerinde Göster İzni</string>
     <string name="overlay_permission_body">DiyarDesk\'in kutuları doğrudan gerçek ana ekranınızdaki ikon ve widget\'ların üzerine yerleştirebilmesi için ekran üstü izin verin.</string>

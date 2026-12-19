@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Cleartext HTTP is permitted only so LanSyncClient can talk to user-entered RFC1918 LAN peers.
-         All WebViews enforce strict local-only origin blocking (403) + CSP. -->
+    <!-- Cleartext HTTP is permitted strictly so LanSyncClient can talk to user-entered RFC1918 LAN peers. -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

@@ -57,9 +57,9 @@ fi
 if [[ "$INSTALL_USER" -eq 1 ]]; then
     mkdir -p "$HOME/.local/lib" "$HOME/.local/share/deskland"
     cp -f "$GL_SO" "$HOME/.local/lib/libdiyardesk_gl.so"
-    ln -sfn "$ROOT/prototype" "$HOME/.local/share/deskland/prototype"
+    ln -sfn "$ROOT/resources" "$HOME/.local/share/deskland/resources"
     echo "==> User library installed: $HOME/.local/lib/libdiyardesk_gl.so"
-    echo "==> User prototype linked:  $HOME/.local/share/deskland/prototype -> $ROOT/prototype"
+    echo "==> User resources linked:  $HOME/.local/share/deskland/resources -> $ROOT/resources"
 
     PLASMA_DEST="$HOME/.local/share/plasma/wallpapers/org.deskland.preview"
     mkdir -p "$PLASMA_DEST/contents/ui/gl"
@@ -68,7 +68,7 @@ if [[ "$INSTALL_USER" -eq 1 ]]; then
         cp -f "$PLASMA_SO" "$PLASMA_DEST/contents/ui/gl/libdiyardesk_plasma_gl.so"
         cp -f "$ROOT/linux/plasma-gl-plugin/qmldir" "$PLASMA_DEST/contents/ui/gl/qmldir"
         cp -f "$GL_SO" "$PLASMA_DEST/contents/ui/gl/libdiyardesk_gl.so"
-        echo "==> User KDE Plasma 6 hybrid plugin installed: $PLASMA_DEST"
+        echo "==> User KDE Plasma 6 native OpenGL plugin installed: $PLASMA_DEST"
     fi
 fi
 

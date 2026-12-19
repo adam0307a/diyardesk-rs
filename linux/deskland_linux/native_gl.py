@@ -6,7 +6,7 @@ Provides:
 - `NativeGlArea`: `Gtk.GLArea`-backed OpenGL 3.3 Core wallpaper surface for X11,
   Wayland wlr-layer-shell (Hyprland/Sway/COSMIC/River/Niri), and GNOME Shell.
 - `NativeGlHeadless`: headless EGL offscreen renderer for `--static` fallback
-  and snapshot capture without spawning any WebKitWebProcess.
+  and snapshot capture.
 """
 
 from __future__ import annotations
@@ -66,24 +66,7 @@ NATIVE_GL_THEMES: frozenset[str] = frozenset(
         "ascii-cat-knight",
         "turkish-flag",
         "lull-focus",
-    }
-)
-
-NATIVE_GL_ONLY_PAGES: frozenset[str] = frozenset(
-    {
-        "material-impulse-gl.html",
-        "ai-mascots.html",
-        "cat-shore.html",
-        "persephone.html",
-        "eye-within-words.html",
-        "cosmic-eye.html",
-        "ascii-clownfish.html",
-        "ascii-jellyfish.html",
-        "ascii-shark.html",
-        "ascii-lotus.html",
-        "ascii-cat-knight.html",
-        "turkish-flag.html",
-        "lull-focus.html",
+        "lily",
     }
 )
 
@@ -142,13 +125,6 @@ def build_custom_gl_message(theme_meta: dict[str, Any] | None) -> dict[str, Any]
     return msg
 
 
-def is_native_gl_page(page: str | None) -> bool:
-    if not page:
-        return False
-    name = page.rsplit("/", 1)[-1].split("?", 1)[0].strip().lower()
-    return name in NATIVE_GL_ONLY_PAGES
-
-
 def is_native_gl_theme(theme_id: str | None, theme_meta: dict[str, Any] | None = None) -> bool:
     if is_custom_gl_theme(theme_meta):
         return True
@@ -158,23 +134,15 @@ def is_native_gl_theme(theme_id: str | None, theme_meta: dict[str, Any] | None =
 
 
 def should_use_native_gl(
-    page: str | None,
     theme_id: str | None,
     *,
-    rust_opengl: bool,
-    available: bool,
+    available: bool = True,
     theme_meta: dict[str, Any] | None = None,
 ) -> bool:
     """Return True when the native Rust OpenGL 3.3 engine should render this theme."""
     if not available:
         return False
-    if is_custom_gl_theme(theme_meta):
-        return True
-    if is_native_gl_page(page):
-        return True
-    if not rust_opengl:
-        return False
-    return is_native_gl_theme(theme_id)
+    return is_native_gl_theme(theme_id, theme_meta)
 
 
 def candidate_library_paths() -> list[Path]:

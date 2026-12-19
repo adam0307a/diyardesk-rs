@@ -2,7 +2,7 @@ import Cocoa
 import AVFoundation
 import DiyarDeskCore
 
-/// Zero-WKWebView hardware-accelerated video wallpaper view powered by AVQueuePlayer + AVPlayerLooper.
+/// Hardware-accelerated video wallpaper view powered by AVQueuePlayer + AVPlayerLooper.
 final class NativeVideoView: NSView {
     private let player: AVQueuePlayer
     private var looper: AVPlayerLooper?

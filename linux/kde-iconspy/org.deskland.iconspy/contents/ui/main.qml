@@ -96,7 +96,7 @@ PlasmoidItem {
                 r: obj.r || [],
                 n: obj.n || []
             });
-            // Keepalive rewrite every 30s (inject.js uses 90s TTL) so we do
+            // Keepalive rewrite every 30s (NativeGlLayer uses 90s TTL) so we do
             // not fork a shell twice a second when desktop icons are idle.
             if (payload === root.lastWrittenPayload && (now - root.lastWriteTs) < 30000) {
                 return;

@@ -57,8 +57,6 @@ def build_command_payload(argv: list[str]) -> tuple[dict[str, Any], bool, Path |
     p_sb.add_argument("state", choices=["on", "off", "toggle"], nargs="?", default="toggle")
     p_mpv = sub.add_parser("mpv", help="Toggle or set hardware-accelerated mpv video backend")
     p_mpv.add_argument("state", choices=["on", "off", "toggle"], nargs="?", default="toggle")
-    p_gl = sub.add_parser("rust-gl", help="Toggle or set native Rust OpenGL 3.3 wallpaper engine")
-    p_gl.add_argument("state", choices=["on", "off", "toggle"], nargs="?", default="toggle")
     p_vi = sub.add_parser(
         "vicons", help="Manage virtual desktop icons (add, shuffle, clear, rename, list, mode)"
     )
@@ -88,7 +86,7 @@ def build_command_payload(argv: list[str]) -> tuple[dict[str, Any], bool, Path |
         payload["value"] = _parse_value(args.value)
         if args.theme:
             payload["theme"] = args.theme
-    elif args.cmd in ("lowmode", "solar", "window-aware", "system-bridge", "mpv", "rust-gl"):
+    elif args.cmd in ("lowmode", "solar", "window-aware", "system-bridge", "mpv"):
         payload["state"] = args.state
     elif args.cmd == "vicons":
         payload["action"] = args.action
@@ -127,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             if "theme" in resp and payload["cmd"] == "status":
                 print(
                     f"theme={resp.get('theme')} paused={resp.get('paused')} "
-                    f"lowMode={resp.get('lowMode')} rustOpenGl={resp.get('rustOpenGl')} "
+                    f"lowMode={resp.get('lowMode')} engine=rust-opengl "
                     f"displayMode={resp.get('displayMode')} "
                     f"solarSync={resp.get('solarSync')} playlist={resp.get('playlistEnabled')}"
                 )

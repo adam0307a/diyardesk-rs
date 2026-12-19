@@ -34,8 +34,8 @@ from deskland_linux.windows import parse_hyprland_layers, parse_workspace_id
 
 
 def test_resource_watchdog_ram_and_cpu_strikes() -> None:
-    assert parse_proc_status_rss_mb("Name:\tWebKitWebProcess\nVmRSS:\t204800 kB\n") == 200.0
-    stat_line = "1234 (WebKitWebProc) R 1 2 3 4 5 6 7 8 9 10 150 50 0 0 20 0 1 0 100"
+    assert parse_proc_status_rss_mb("Name:\tdiyardesk\nVmRSS:\t204800 kB\n") == 200.0
+    stat_line = "1234 (diyardesk) R 1 2 3 4 5 6 7 8 9 10 150 50 0 0 20 0 1 0 100"
     assert parse_proc_stat_ticks(stat_line) == 200
 
     wd = ResourceWatchdog(max_rss_mb=1024.0, max_cpu_pct=90.0, strikes_needed=3, clk_tck=100)
@@ -127,11 +127,13 @@ def test_single_glsl_shader_import(tmp_path: Path) -> None:
     )
     entry = import_theme_file(shader, custom_dir=tmp_path / "custom")
     assert entry["name"] == "plasma wave"
+    assert entry["engine"] == "opengl-glsl"
+    assert entry["entry"] == "main.frag"
     assert entry["adaptive"] is True
     assert entry["groups"][0]["name"] == "Shader"
-    wrapped = (tmp_path / "custom" / entry["id"] / "index.html").read_text(encoding="utf-8")
-    assert "uniform vec4 u_icons[32];" in wrapped
-    assert "desklandSnapshot" in wrapped
+    saved = (tmp_path / "custom" / entry["id"] / "main.frag").read_text(encoding="utf-8")
+    assert "mainImage" in saved
+    assert not (tmp_path / "custom" / entry["id"] / "index.html").exists()
 
 
 def test_lockscreen_and_panel_workspace_parsers(tmp_path: Path) -> None:
@@ -174,7 +176,7 @@ def test_phase5_settings_ctl_and_all_8_i18n_parity(tmp_path: Path) -> None:
     assert p2 == {"cmd": "mpv", "state": "off"}
     assert p3 == {"cmd": "lockscreen-sync"}
 
-    i18n_dir = Path(__file__).resolve().parents[2] / "prototype" / "i18n"
+    i18n_dir = Path(__file__).resolve().parents[2] / "resources" / "i18n"
     en_keys = set(json.loads((i18n_dir / "en.json").read_text(encoding="utf-8"))["ui"])
     for code in ("en", "tr", "zh-CN", "zh-TW", "de", "fr", "ja", "ko"):
         keys = set(json.loads((i18n_dir / f"{code}.json").read_text(encoding="utf-8"))["ui"])

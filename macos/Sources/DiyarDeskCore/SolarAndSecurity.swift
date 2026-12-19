@@ -1,29 +1,14 @@
 import Foundation
 
 public enum DiyarSecurity {
-    public static let scheme = "diyardesk"
-    public static let appHost = "app"
-    public static let customHost = "custom"
-
-    public static let cspHeader: String =
-        "default-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "script-src 'self' diyardesk://app diyardesk://custom 'unsafe-inline' 'unsafe-eval' data: blob:; " +
-        "style-src 'self' diyardesk://app diyardesk://custom 'unsafe-inline' data: blob:; " +
-        "img-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "media-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "font-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "connect-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "frame-src 'self' diyardesk://app diyardesk://custom data: blob:; " +
-        "object-src 'none'; base-uri 'self'; form-action 'none';"
-
     public static let archiveAllowedExts: Set<String> = [
-        "html", "htm", "css", "js", "mjs", "json",
-        "glsl", "vert", "frag", "wgsl", "wasm",
-        "txt", "md", "xml", "csv", "map",
-        "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp", "ico",
-        "mp4", "webm", "mkv", "mov", "ogv",
+        "json",
+        "glsl", "vert", "frag",
+        "txt", "md", "csv",
+        "png", "jpg", "jpeg", "webp", "gif", "bmp", "ico",
+        "mp4", "mov", "m4v",
         "mp3", "wav", "ogg", "opus", "m4a", "aac", "flac",
-        "woff", "woff2", "ttf", "otf", "eot",
+        "ttf", "otf",
         "obj", "mtl", "gltf", "glb", "bin", "hdr", "exr", "ktx", "ktx2", "dds", "ply", "stl", "fbx"
     ]
 
@@ -31,24 +16,13 @@ public enum DiyarSecurity {
         "license", "notice", "readme", "copying", "authors", "changelog"
     ]
 
-    public static let imageExts: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp"]
-    public static let videoExts: Set<String> = ["mp4", "webm", "mkv", "mov"]
+    public static let imageExts: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "bmp"]
+    public static let videoExts: Set<String> = ["mp4", "mov", "m4v"]
     public static let shaderExts: Set<String> = ["glsl", "frag"]
-    public static let htmlExts: Set<String> = ["html", "htm"]
     public static let archiveExts: Set<String> = ["zip", "deskland"]
 
     public static let maxArchiveBytes: Int64 = 150 * 1024 * 1024
     public static let maxArchiveFiles: Int = 2000
-
-    public static func isAllowedLocalURL(_ url: URL?) -> Bool {
-        guard let url = url, let s = url.scheme?.lowercased() else { return false }
-        if s == "about" || s == "data" || s == "blob" { return true }
-        if s == scheme {
-            let h = (url.host ?? "").lowercased()
-            return h == appHost || h == customHost
-        }
-        return false
-    }
 
     public static func isAllowedArchiveMember(_ fileName: String) -> Bool {
         let base = (fileName as NSString).lastPathComponent
@@ -83,36 +57,6 @@ public enum DiyarSecurity {
             return "#\(chars[1])\(chars[1])\(chars[2])\(chars[2])\(chars[3])\(chars[3])"
         }
         return "#4a90e2"
-    }
-
-    public static func mimeType(forPath path: String) -> String {
-        switch (path as NSString).pathExtension.lowercased() {
-        case "html", "htm": return "text/html; charset=utf-8"
-        case "js", "mjs": return "application/javascript; charset=utf-8"
-        case "css": return "text/css; charset=utf-8"
-        case "json": return "application/json; charset=utf-8"
-        case "svg": return "image/svg+xml"
-        case "png": return "image/png"
-        case "jpg", "jpeg": return "image/jpeg"
-        case "webp": return "image/webp"
-        case "gif": return "image/gif"
-        case "avif": return "image/avif"
-        case "bmp": return "image/bmp"
-        case "ico": return "image/x-icon"
-        case "mp3": return "audio/mpeg"
-        case "ogg": return "audio/ogg"
-        case "wav": return "audio/wav"
-        case "mp4": return "video/mp4"
-        case "webm": return "video/webm"
-        case "mov": return "video/quicktime"
-        case "mkv": return "video/x-matroska"
-        case "woff2": return "font/woff2"
-        case "woff": return "font/woff"
-        case "ttf": return "font/ttf"
-        case "wasm": return "application/wasm"
-        case "glsl", "frag", "vert": return "text/plain; charset=utf-8"
-        default: return "application/octet-stream"
-        }
     }
 }
 

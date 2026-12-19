@@ -2,7 +2,9 @@ package com.diyardesk.tablet
 
 import android.util.Log
 import android.view.MotionEvent
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /**
  * JNI bridge to the native Rust + OpenGL ES 3.0 wallpaper engine (`libdiyardesk_gl.so`).
@@ -54,23 +56,7 @@ object NativeGlBridge {
         "ascii-cat-knight",
         "turkish-flag",
         "lull-focus",
-    )
-
-    /** Built-in themes that exist only in the native Rust + OpenGL engine (no full HTML/Canvas runtime). */
-    val GL_ONLY_THEMES: Set<String> = setOf(
-        "material-impulse-gl",
-        "ai-mascots",
-        "cat-shore",
-        "persephone",
-        "eye-within-words",
-        "cosmic-eye",
-        "ascii-clownfish",
-        "ascii-jellyfish",
-        "ascii-shark",
-        "ascii-lotus",
-        "ascii-cat-knight",
-        "turkish-flag",
-        "lull-focus",
+        "lily",
     )
 
     @Volatile
@@ -90,7 +76,7 @@ object NativeGlBridge {
             isLibraryLoaded = false
             loadError = t.message ?: "libdiyardesk_gl.so not bundled"
             try {
-                Log.w(TAG, "Native OpenGL ES 3.0 library unavailable; using WebView fallback: ${loadError}")
+                Log.w(TAG, "Native OpenGL ES 3.0 library unavailable: ${loadError}")
             } catch (_: Throwable) {
                 // Safe under JVM unit tests where android.util.Log is stubbed.
             }
@@ -115,12 +101,6 @@ object NativeGlBridge {
     fun isAvailableForTheme(themeId: String): Boolean {
         if (!isLibraryLoaded) return false
         return isNativeTheme(themeId)
-    }
-
-    /** Returns true if [themeId] is a GL-only native theme with no HTML/WebView wallpaper fallback. */
-    fun isGlOnlyTheme(themeId: String): Boolean {
-        val clean = themeId.trim().lowercase()
-        return clean.isNotEmpty() && clean in GL_ONLY_THEMES
     }
 
     /** Returns the list of native themes reported by Rust (or fallback list if running on JVM). */
@@ -233,27 +213,69 @@ object NativeGlProtocol {
         return previousParamKeys.any { it !in currentParamKeys }
     }
 
-    /**
-     * Decides whether the wallpaper surface should run the native Rust + OpenGL ES 3.0 backend
-     * (zero WebView) instead of WebView Presentation.
-     */
-    fun shouldUseNativeWallpaper(
-        themeId: String,
-        rustOpenGl: Boolean,
-        libLoaded: Boolean,
-        failedTheme: String?
-    ): Boolean {
-        if (!libLoaded) return false
-        if (failedTheme != null && failedTheme == themeId) return false
-        if (!NativeGlBridge.isNativeTheme(themeId)) return false
-        return rustOpenGl || NativeGlBridge.isGlOnlyTheme(themeId)
+    /** Returns true if [themeMeta] describes an imported native OpenGL GLSL or Rust theme. */
+    fun isCustomGlTheme(themeMeta: JSONObject?): Boolean {
+        if (themeMeta == null) return false
+        val engine = themeMeta.optString("engine", "").trim().lowercase()
+        val entry = themeMeta.optString("entry", "").trim()
+        return (engine == "opengl-glsl" || engine == "opengl-rust") && entry.isNotEmpty()
+    }
+
+    /** Builds the `customGl` JSON message consumed by `native/diyardesk-gl`. */
+    fun buildCustomGlMessage(themeMeta: JSONObject, themeDir: File): JSONObject? {
+        if (!isCustomGlTheme(themeMeta)) return null
+        val engine = themeMeta.optString("engine", "").trim().lowercase()
+        val entry = themeMeta.optString("entry", "").trim()
+        val vert = themeMeta.optString("vert", "").trim()
+        val textures = JSONArray()
+        val rawTex = themeMeta.optJSONArray("textures")
+        if (rawTex != null) {
+            for (i in 0 until minOf(4, rawTex.length())) {
+                val t = rawTex.optString(i, "").trim()
+                if (t.isNotEmpty()) textures.put(t)
+            }
+        }
+        val paramOrder = JSONArray()
+        val colorOrder = JSONArray()
+        val groups = themeMeta.optJSONArray("groups")
+        if (groups != null) {
+            for (gi in 0 until groups.length()) {
+                val params = groups.optJSONObject(gi)?.optJSONArray("params") ?: continue
+                for (pi in 0 until params.length()) {
+                    val p = params.optJSONObject(pi) ?: continue
+                    val key = p.optString("key", "").trim()
+                    if (key.isEmpty()) continue
+                    if (p.optString("type", "").equals("color", ignoreCase = true)) {
+                        if (colorOrder.length() < 8) colorOrder.put(key)
+                    } else if (paramOrder.length() < 16) {
+                        paramOrder.put(key)
+                    }
+                }
+            }
+        }
+        return JSONObject().apply {
+            put("t", "customGl")
+            put("engine", engine)
+            put("dir", themeDir.absolutePath)
+            put("entry", entry)
+            if (vert.isNotEmpty()) put("vert", vert)
+            if (textures.length() > 0) put("textures", textures)
+            if (paramOrder.length() > 0) put("paramOrder", paramOrder)
+            if (colorOrder.length() > 0) put("colorOrder", colorOrder)
+        }
     }
 
     /**
-     * Decides whether [SettingsActivity] should mount the pure native Android UI (zero WebView,
-     * static preview image) instead of loading `settings.html` in a WebView.
+     * Decides whether the wallpaper surface should run the native Rust + OpenGL ES 3.0 backend.
      */
-    fun shouldUseNativeSettings(rustOpenGl: Boolean, libLoaded: Boolean): Boolean {
-        return rustOpenGl && libLoaded
+    fun shouldUseNativeWallpaper(
+        themeId: String,
+        libLoaded: Boolean,
+        failedTheme: String?,
+        themeMeta: JSONObject? = null
+    ): Boolean {
+        if (!libLoaded) return false
+        if (failedTheme != null && failedTheme == themeId) return false
+        return NativeGlBridge.isNativeTheme(themeId) || isCustomGlTheme(themeMeta)
     }
 }

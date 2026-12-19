@@ -23,11 +23,12 @@ jobs:
           DDGL_NO_GPU: "1"
         run: |
           cargo test --lib --manifest-path native\diyardesk-gl\Cargo.toml
+          cargo test --lib --manifest-path native\diyardesk-win\Cargo.toml
 
-      - name: Build Rust OpenGL engine (diyardesk_gl.dll)
+      - name: Build pure Rust Windows host (DiyarDesk.exe)
         shell: pwsh
         run: |
-          cargo build --release --manifest-path native\diyardesk-gl\Cargo.toml
+          cargo build --release --manifest-path native\diyardesk-win\Cargo.toml
 
       - name: Build host and NSIS installer
         shell: pwsh

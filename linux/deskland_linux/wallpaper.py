@@ -1,4 +1,4 @@
-"""Wallpaper surface: WebKit page + X11/layer-shell/static attachment."""
+"""Wallpaper surface: Native Rust OpenGL 3.3 / hardware video + X11/layer-shell/static attachment."""
 
 from __future__ import annotations
 
@@ -20,8 +20,7 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .audio import NativeAudioPlayer, resolve_theme_audio_path  # noqa: E402
-from .bridge import BridgeWebView  # noqa: E402
-from .config import config_dir  # noqa: E402
+from .config import config_dir, resources_dir  # noqa: E402
 from .desktop_env import (  # noqa: E402
     COSMIC_PANEL_INSETS,
     is_cosmic_desktop,
@@ -43,7 +42,7 @@ from .scheduler import compute_solar_phase, detect_os_dark_mode  # noqa: E402
 from .static_wallpaper import StaticWallpaper  # noqa: E402
 from .sysbridge import LocalAudioMeter, SystemStatsSampler  # noqa: E402
 from .virtual_icons import VirtualIconsOverlay, merge_host_and_virtual_icons  # noqa: E402
-from .watchdog import ResourceWatchdog, find_webkit_child_pids, sample_processes  # noqa: E402
+from .watchdog import ResourceWatchdog, find_monitored_pids, sample_processes  # noqa: E402
 from .windows import (  # noqa: E402
     detect_active_windows,
     detect_workspace_state,
@@ -80,32 +79,6 @@ def _is_x11_display() -> bool:
         if "wayland" in name:
             return False
     return bool(os.environ.get("DISPLAY")) and not os.environ.get("WAYLAND_DISPLAY")
-
-
-def _has_gst_autoaudiosink() -> bool:
-    """Return False when GStreamer lacks autoaudiosink (prevents WebKitGTK hang)."""
-    try:
-        gi.require_version("Gst", "1.0")
-        from gi.repository import Gst
-
-        Gst.init(None)
-        return Gst.ElementFactory.find("autoaudiosink") is not None
-    except Exception:
-        pass
-    gst_inspect = shutil.which("gst-inspect-1.0")
-    if not gst_inspect:
-        return True
-    try:
-        proc = subprocess.run(
-            [gst_inspect, "autoaudiosink"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=2,
-            check=False,
-        )
-        return proc.returncode == 0
-    except Exception:
-        return True
 
 
 def _has_plasma_wallpaper_plugin(plugin_id: str = "org.deskland.preview") -> bool:
@@ -255,66 +228,6 @@ def detect_layer_shell_safe_insets(
     return compute_caelestia_insets(caelestia_cfg)
 
 
-def _build_safe_inset_script(insets: tuple[int, int, int, int]) -> str:
-    """Build a UserScript that keeps small fixed corner UI controls inside clickable bounds."""
-    top, right, bottom, left = insets
-    payload = json.dumps({"top": top, "right": right, "bottom": bottom, "left": left})
-    return f"""(function () {{
-  var SAFE = {payload};
-  window.__desklandSafeInsets = SAFE;
-  var INTERACTIVE = 'button,select,input,a,[role="button"]';
-  function adjustElement(el) {{
-    if (!el || el.nodeType !== 1 || el.dataset.desklandSafe === '1') return;
-    var cs = getComputedStyle(el);
-    if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') return;
-    var r = el.getBoundingClientRect();
-    if (r.width <= 12 || r.height <= 12) return;
-    if (r.width >= window.innerWidth * 0.75 || r.height >= window.innerHeight * 0.45) return;
-    if (!el.matches(INTERACTIVE) && !el.querySelector(INTERACTIVE)) return;
-
-    if (SAFE.top > 0 && r.top < SAFE.top && (r.bottom + (SAFE.top - r.top)) <= (window.innerHeight - SAFE.bottom)) {{
-      el.style.top = SAFE.top + 'px';
-      el.style.bottom = 'auto';
-    }} else if (SAFE.bottom > 0 && (window.innerHeight - r.bottom) < SAFE.bottom) {{
-      el.style.bottom = SAFE.bottom + 'px';
-      el.style.top = 'auto';
-    }}
-    if (SAFE.left > 0 && r.left < SAFE.left && (r.right + (SAFE.left - r.left)) <= (window.innerWidth - SAFE.right)) {{
-      el.style.left = SAFE.left + 'px';
-      el.style.right = 'auto';
-    }} else if (SAFE.right > 0 && (window.innerWidth - r.right) < SAFE.right) {{
-      el.style.right = SAFE.right + 'px';
-      el.style.left = 'auto';
-    }}
-  }}
-  function applyAll() {{
-    var nodes = document.body ? document.body.querySelectorAll('*') : [];
-    for (var i = 0; i < nodes.length; i++) adjustElement(nodes[i]);
-  }}
-  var timer = 0;
-  function schedule() {{
-    if (timer) return;
-    timer = setTimeout(function () {{ timer = 0; applyAll(); }}, 40);
-  }}
-  if (document.readyState === 'loading') {{
-    document.addEventListener('DOMContentLoaded', function () {{
-      applyAll();
-      setTimeout(applyAll, 200);
-      setTimeout(applyAll, 700);
-    }});
-  }} else {{
-    applyAll();
-    setTimeout(applyAll, 200);
-    setTimeout(applyAll, 700);
-  }}
-  try {{
-    var obs = new MutationObserver(schedule);
-    obs.observe(document.documentElement, {{ subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] }});
-    setTimeout(function () {{ obs.disconnect(); }}, 8000);
-  }} catch (_) {{}}
-}})();"""
-
-
 def primary_geometry() -> tuple[Any, int]:
     display = Gdk.Display.get_default()
     if display is None:
@@ -326,15 +239,13 @@ def primary_geometry() -> tuple[Any, int]:
 
 
 class Wallpaper:
-    """Owns the wallpaper view and all host <-> page messages."""
+    """Owns the native OpenGL / video wallpaper surface and all host <-> renderer messages."""
 
     def __init__(
         self,
         host: Any,
-        server: Any,
         log: Any,
         backend: str = "auto",
-        page: str = "flat.html",
         adapter: str | None = None,
         monitor_info: MonitorInfo | None = None,
         gdk_monitor: Any = None,
@@ -342,13 +253,11 @@ class Wallpaper:
         theme_id: str | None = None,
     ) -> None:
         self.host = host
-        self.server = server
         self.log = log
-        self._page = page
         self._theme_id = str(
             theme_id
             or getattr(getattr(self.host, "settings", None), "theme", "")
-            or ""
+            or "papercut"
         )
         self._native_gl: NativeGlArea | None = None
         self._native_headless: NativeGlHeadless | None = None
@@ -363,17 +272,8 @@ class Wallpaper:
         self._ready = False
         self._icon_busy = False
         self._pause_busy = False
-        self._snapshot_done: Callable[[str | None, str | None, str | None], None] | None = None
-        self._snapshot_timeout = 0
-        self._pending_snapshot = False
-        self._pending_snapshot_opts: dict[str, Any] | None = None
-        self._record_done: Callable[[str | None, str | None, str | None, str | None], None] | None = None
-        self._record_timeout = 0
-        self._pending_record = False
-        self._pending_record_opts: dict[str, Any] | None = None
         self._static_timeout = 0
         self._static_file: Path | None = None
-        self._static_snapshot_pending = False
         self._icon_timeout = 0
         self._pause_timeout = 0
         self._window_timeout = 0
@@ -428,9 +328,6 @@ class Wallpaper:
         )
         self.pause_monitor.low_mode = self._low_mode
         self.power_monitor = PowerMonitor()
-        self._last_power_perf: tuple[bool, bool] | None = None
-        self._crash_times: list[float] = []
-        self._watchdog_timeout = 0
         self.resource_watchdog = ResourceWatchdog()
         self._last_watchdog_check = 0.0
         self.mpv_backend = MpvVideoBackend(log)
@@ -442,20 +339,6 @@ class Wallpaper:
         self._safe_insets = detect_layer_shell_safe_insets(self.backend)
         self.static_wallpaper = StaticWallpaper(log)
         self._native_audio = NativeAudioPlayer(log)
-        self._audio_supported = _has_gst_autoaudiosink()
-        if not self._audio_supported:
-            self.log.write(
-                "GStreamer autoaudiosink bulunamadı; duvar kağıdı sesi yerel oynatıcıya yönlendirildi"
-            )
-
-        self.bridge: BridgeWebView | None = None
-        self.web = None
-        if (
-            self.backend != "plasma-plugin"
-            and not self._should_use_native_gl(self._page, self._theme_id)
-            and self._should_use_native_video(self._page, self._theme_id) is None
-        ):
-            self._init_bridge()
         self.window: Gtk.Window | None = None
         self._ui_rect: tuple[int, int, int, int] | None = None
         self._create_surface()
@@ -502,33 +385,6 @@ class Wallpaper:
         if self.backend == "x11":
             pointer_interval = 80 if low else 40
             self._pointer_timeout = GLib.timeout_add(pointer_interval, self._poll_x11_pointer)
-
-    def _init_bridge(self) -> None:
-        if self.bridge is not None:
-            return
-        self.bridge = BridgeWebView(self._on_message)
-        server_port = getattr(getattr(self, "server", None), "port", None)
-        if hasattr(self.bridge, "install_navigation_guard"):
-            self.bridge.install_navigation_guard(allowed_port=server_port or None)
-        if hasattr(self.bridge, "set_process_terminated_handler"):
-            self.bridge.set_process_terminated_handler(self._on_web_process_terminated)
-        low_js_path = getattr(getattr(self, "server", None), "prototype", None)
-        if low_js_path is not None:
-            candidate = Path(low_js_path) / "low-mode.js"
-            if candidate.is_file():
-                try:
-                    self.bridge.add_user_script(candidate.read_text(encoding="utf-8"), at_end=False)
-                except OSError:
-                    pass
-        if any(self._safe_insets):
-            self.bridge.add_user_script(_build_safe_inset_script(self._safe_insets), at_end=True)
-            self.log.write(f"Katman güvenli kenar boşluğu: {self._safe_insets}")
-        self.web = self.bridge.webview
-        if not self._audio_supported and hasattr(self.web, "set_is_muted"):
-            try:
-                self.web.set_is_muted(True)
-            except Exception:
-                pass
 
     def _write_plasma_pause(self, paused: bool) -> None:
         path = plasma_pause_path()
@@ -604,111 +460,16 @@ class Wallpaper:
         if self.monitor is not None:
             layer_shell.set_monitor(window, self.monitor)
 
-    def _create_hidden_render_surface(self, log_line: str) -> None:
-        # OffscreenWindow has no GdkWindow, so WebKitGTK cannot create a GL
-        # context. On Wayland, attach as a background layer-shell surface so KWin
-        # never gives it an xdg_toplevel titlebar, taskbar icon, or click area.
-        surface = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
-        surface.set_title("DiyarDeskRender")
-        surface.set_decorated(False)
-        surface.set_resizable(False)
-        surface.set_skip_taskbar_hint(True)
-        surface.set_skip_pager_hint(True)
-        surface.set_accept_focus(False)
-        surface.set_focus_on_map(False)
-        surface.set_can_focus(False)
-        surface.set_opacity(0.0)
-        layer_shell = (
-            load_layer_shell() if os.environ.get("WAYLAND_DISPLAY") else None
-        )
-        offscreen_xy: tuple[int, int] | None = None
-        if layer_shell is not None:
-            self._attach_layer_shell(surface, layer_shell, "deskland-render")
-        else:
-            surface.set_size_request(self.geo.width, self.geo.height)
-            surface.resize(self.geo.width, self.geo.height)
-            if _is_x11_display():
-                # Keep X11 static/Plasma render surfaces off-screen and unmanaged:
-                # set_opacity(0.0) has no effect without a compositor, so mapping
-                # a DESKTOP window at (0,0) would cover xfdesktop icons visually
-                # while passing clicks through underneath.
-                off_x = min(0, self.geo.x) - max(1, self.geo.width) - 4096
-                off_y = min(0, self.geo.y) - max(1, self.geo.height) - 4096
-                offscreen_xy = (off_x, off_y)
-                surface.connect("realize", self._on_x11_offscreen_realize, off_x, off_y)
-                surface.move(off_x, off_y)
-            else:
-                surface.set_keep_below(True)
-        if hasattr(self.web, "set_is_muted"):
-            try:
-                self.web.set_is_muted(True)
-            except Exception:
-                pass
-        surface.connect("realize", self._on_realize)
-        surface.add(self.web)
-        surface.show_all()
-        if offscreen_xy is not None:
-            surface.move(*offscreen_xy)
-        elif layer_shell is None:
-            # Wayland compositors without layer-shell (GNOME Mutter) ignore
-            # window.move(), so iconify keeps the 0%-opacity render helper out
-            # of the user's workspace while preserving WebGL snapshot capture.
-            surface.iconify()
-        self.window = surface
-        self.log.write(log_line)
-
-    def _ensure_share_renderer(self) -> None:
-        if self._closed or self.backend != "plasma-plugin" or self.bridge is not None:
-            return
-        self._init_bridge()
-        self._create_hidden_render_surface(
-            "KDE Plasma paylaşım oluşturucusu geçici olarak başlatıldı"
-        )
-        if self.bridge is not None:
-            self._ready = False
-            self.bridge.load_uri(self.url_for(self._page))
-
-    def _release_share_renderer(self) -> bool:
-        if (
-            self.backend != "plasma-plugin"
-            or self._snapshot_done is not None
-            or self._record_done is not None
-        ):
-            return False
-        self._ready = False
-        self._pending_snapshot = False
-        self._pending_record = False
-        if self.bridge is not None:
-            try:
-                self.bridge.load_uri("about:blank")
-            except Exception:
-                pass
-        if self.window is not None:
-            try:
-                self.window.destroy()
-            except Exception:
-                pass
-            self.window = None
-        self.bridge = None
-        self.web = None
-        return False
-
     def _create_surface(self) -> None:
         if self.backend == "plasma-plugin":
-            # org.deskland.preview renders live inside plasmashell and reads
-            # settings.json + icons.json directly. Avoid keeping a second idle
-            # WebKitWebProcess alive; spawn the hidden renderer lazily only
-            # when share snapshot/recording is explicitly requested.
+            # org.deskland.preview renders live inside plasmashell via libdiyardesk_plasma_gl.so
+            # and reads settings.json + icons.json directly.
             self._ensure_plasma_plugin()
             self._write_plasma_pause(self._manual_pause)
-            self.log.write("KDE Plasma duvar kağıdı eklentisi aktif: org.deskland.preview")
+            self.log.write("KDE Plasma yerel OpenGL duvar kağıdı eklentisi aktif: org.deskland.preview")
             return
         if self.backend == "static":
-            if self._should_use_native_gl(self._page, self._theme_id):
-                return
-            self._create_hidden_render_surface(
-                "Statik fallback: GNOME/KWin Wayland veya --static"
-            )
+            self.log.write("Statik headless Rust OpenGL modu aktif (--static / fallback)")
             return
 
         window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
@@ -741,8 +502,6 @@ class Wallpaper:
             window.move(self.geo.x, self.geo.y)
             window.resize(self.geo.width, self.geo.height)
 
-        if self.web is not None:
-            window.add(self.web)
         window.show_all()
         self.window = window
         if self.backend == "gnome-shell":
@@ -792,10 +551,15 @@ class Wallpaper:
             ]
             v_overlay = getattr(self, "_virtual_overlay", None)
             native_gl = getattr(self, "_native_gl", None)
+            native_vid = getattr(self, "_native_video", None)
             active_widget = (
                 v_overlay.widget
                 if v_overlay is not None
-                else (native_gl.widget if native_gl is not None else self.web)
+                else (
+                    native_gl.widget
+                    if native_gl is not None
+                    else (native_vid.widget if native_vid is not None else None)
+                )
             )
             if active_widget is not None:
                 targets.append((active_widget, active_widget.get_window()))
@@ -880,17 +644,13 @@ class Wallpaper:
             or native_gl is not None
         )
 
-    def _should_use_native_gl(self, page: str, theme_id: str) -> bool:
+    def _should_use_native_gl(self, theme_id: str) -> bool:
         if self.backend == "plasma-plugin":
             return False
-        settings = getattr(self.host, "settings", None)
-        rust_opengl = bool(getattr(settings, "rust_opengl", False))
         themes = getattr(self.host, "themes", None)
         theme_meta = themes.find(theme_id) if themes is not None else None
         return should_use_native_gl(
-            page,
             theme_id,
-            rust_opengl=rust_opengl,
             available=NativeGlLibrary.is_available(),
             theme_meta=theme_meta,
         )
@@ -911,15 +671,13 @@ class Wallpaper:
                     if kind == "pause":
                         native_vid.set_paused(bool(data.get("v")))
                     elif kind == "settings":
-                        params = data.get("params") or {}
+                        params = data.get("v") or data.get("params") or {}
                         native_vid.update_params(
                             float(params.get("speed", 1.0)),
                             float(params.get("brightness", 1.0)),
                         )
             except Exception:
                 pass
-        elif self.bridge is not None:
-            self.bridge.post(payload)
 
     def _attach_window_child(self, widget: Any) -> None:
         if self.window is None or widget is None:
@@ -934,32 +692,6 @@ class Wallpaper:
             self.window.add(widget)
         self.window.show_all()
         self._apply_input_region()
-
-    def _release_webview(self) -> None:
-        if self.bridge is not None:
-            try:
-                self.bridge.load_uri("about:blank")
-            except Exception:
-                pass
-        if self.web is not None:
-            try:
-                parent = self.web.get_parent()
-                if parent is not None:
-                    parent.remove(self.web)
-            except Exception:
-                pass
-            try:
-                self.web.destroy()
-            except Exception:
-                pass
-        self.bridge = None
-        self.web = None
-        if self.backend == "static" and self.window is not None:
-            try:
-                self.window.destroy()
-            except Exception:
-                pass
-            self.window = None
 
     def _stop_native_gl(self) -> None:
         v_overlay = getattr(self, "_virtual_overlay", None)
@@ -1081,10 +813,9 @@ class Wallpaper:
                         self.screen_w, self.screen_h, self.scale, log=self.log
                     )
                 except Exception as exc:
-                    self.log.exception("Headless Rust OpenGL başlatılamadı; WebKitGTK kullanılacak", exc)
+                    self.log.exception("Headless Rust OpenGL başlatılamadı", exc)
                     self._native_headless = None
                     return False
-            self._release_webview()
             self._ready = True
             self._sync_native_gl_state(theme_id)
             self._sync_native_audio()
@@ -1106,7 +837,7 @@ class Wallpaper:
                     log=self.log,
                 )
             except Exception as exc:
-                self.log.exception("Gtk.GLArea Rust OpenGL başlatılamadı; WebKitGTK kullanılacak", exc)
+                self.log.exception("Gtk.GLArea Rust OpenGL başlatılamadı", exc)
                 self._native_gl = None
                 return False
             try:
@@ -1125,7 +856,6 @@ class Wallpaper:
                 self.log.exception("Sanal ikon katmanı başlatılamadı; doğrudan GL kullanılacak", exc)
                 self._virtual_overlay = None
                 self._attach_window_child(self._native_gl.widget)
-        self._release_webview()
         self._ready = True
         self._sync_native_gl_state(theme_id)
         self._sync_native_audio()
@@ -1134,40 +864,29 @@ class Wallpaper:
         self._kick_polls()
         return True
 
-    # ---------------------------------------------------------------- pages
+    # ---------------------------------------------------------------- themes
     @property
-    def page(self) -> str:
-        return self._page
+    def theme_id(self) -> str:
+        return self._theme_id
 
-    def url_for(self, page: str | None = None) -> str:
-        page = page or self._page
-        mute = (
-            "&mute=1"
-            if self.backend in ("plasma-plugin", "static") or not self._audio_supported
-            else ""
-        )
-        vicons = "&vicons=0" if self.backend in ("plasma-plugin", "static") else ""
-        safe = ""
-        top, right, bottom, left = self._safe_insets
-        if top or right or bottom or left:
-            safe = f"&safeTop={top}&safeRight={right}&safeBottom={bottom}&safeLeft={left}"
-        low = "&low=1" if self._is_low_mode() else ""
-        return self.server.url(f"{page}?wallpaper=1{mute}{vicons}{safe}{low}&v={self.host.version}")
-
-    def _should_use_native_video(self, page: str, theme_id: str) -> Path | None:
+    def _should_use_native_video(self, theme_id: str) -> Path | None:
         if self.backend in ("plasma-plugin", "static"):
             return None
-        settings = getattr(self.host, "settings", None)
-        if settings is None or not (
-            bool(getattr(settings, "rust_opengl", False))
-            or bool(getattr(settings, "prefer_mpv", False))
-        ):
-            return None
+        themes = getattr(self.host, "themes", None)
+        meta = themes.find(theme_id) if themes is not None else None
+        if isinstance(meta, dict):
+            eng = str(meta.get("engine") or "").strip().lower()
+            mtype = str(meta.get("mediaType") or "").strip().lower()
+            tdir = str(meta.get("themeDir") or "").strip()
+            entry = str(meta.get("entry") or "").strip()
+            if (eng == "native-video" or mtype == "video") and tdir and entry:
+                cand = Path(tdir) / entry
+                if cand.is_file():
+                    return cand
         custom_dir = getattr(self.host, "custom_themes_dir", None)
-        if custom_dir is None or not str(page or "").startswith("__custom/"):
-            return None
-        tid = theme_id or str(page).split("/", 2)[1]
-        return find_theme_video_file(Path(custom_dir) / tid)
+        if custom_dir is not None and theme_id:
+            return find_theme_video_file(Path(custom_dir) / theme_id)
+        return None
 
     def _stop_native_video(self) -> None:
         nv = getattr(self, "_native_video", None)
@@ -1196,6 +915,14 @@ class Wallpaper:
             vpath, self.backend, speed=spd, brightness=bright, log=self.log
         )
         if nv is None:
+            if self.backend == "x11":
+                gdk_win = self.window.get_window()
+                wid = gdk_win.get_xid() if gdk_win is not None and hasattr(gdk_win, "get_xid") else None
+                if self.mpv_backend.start(vpath, wid=wid, speed=spd, brightness=bright):
+                    self._stop_native_gl()
+                    self._stop_native_video()
+                    self._ready = True
+                    return True
             return False
         self._stop_native_gl()
         self._stop_native_video()
@@ -1204,29 +931,28 @@ class Wallpaper:
             mpv.stop()
         self._native_video = nv
         self._attach_window_child(nv.widget)
-        self._release_webview()
         self._ready = True
         self._last_pause = -1
         self._kick_polls()
-        self.log.write(
-            f"Yerel donanim video motoru baslatildi ({nv.backend_name}, 0 WebKitGTK): {vpath.name}"
-        )
+        self.log.write(f"Yerel donanım video motoru başlatıldı ({nv.backend_name}): {vpath.name}")
         return True
 
-    def load_page(self, page: str, theme_id: str | None = None) -> None:
+    def load_theme(self, theme_id: str) -> None:
         self._native_audio.stop()
         self._ui_rect = None
         self._apply_input_region()
-        self._page = page
         self._theme_id = str(
             theme_id
             or getattr(getattr(self.host, "settings", None), "theme", "")
-            or getattr(self, "_theme_id", "")
+            or getattr(self, "_theme_id", "papercut")
         )
         self._ready = False
         self._last_pause = -1
 
-        if self._should_use_native_gl(page, self._theme_id):
+        if self.backend == "plasma-plugin":
+            return
+
+        if self._should_use_native_gl(self._theme_id):
             self._stop_native_video()
             mpv = getattr(self, "mpv_backend", None)
             if mpv is not None:
@@ -1235,63 +961,29 @@ class Wallpaper:
                 self.log.write(f"Yerel Rust OpenGL teması yüklendi: {self._theme_id}")
                 return
 
-        vpath = self._should_use_native_video(page, self._theme_id)
+        vpath = self._should_use_native_video(self._theme_id)
         if vpath is not None and self._start_native_video(self._theme_id, vpath):
             return
 
         self._stop_native_gl()
         self._stop_native_video()
-        if self.backend == "plasma-plugin":
-            return
-        if self.bridge is None:
-            self._init_bridge()
-            if self.backend == "static":
-                if self.window is None:
-                    self._create_hidden_render_surface(
-                        "Statik fallback: GNOME/KWin Wayland veya --static"
-                    )
-            elif self.window is not None and self.web is not None:
-                self._attach_window_child(self.web)
-        if self.bridge is None:
-            return
-        self._last_icons = None
-        self.bridge.load_uri(self.url_for(page))
-        self.log.write(f"Tema sayfası yüklendi: {page}")
+        self.log.write(f"Tema için yerel motor başlatılamadı: {self._theme_id}")
 
     def reload(self) -> None:
         if self.backend == "plasma-plugin":
-            # Re-trigger settings/pause check inside plasmashell; lazy share
-            # renderer reloads only if currently active.
             self._write_plasma_pause(self._manual_pause)
-            if self.bridge is None:
-                return
+            return
         if getattr(self, "_native_gl", None) is not None or getattr(self, "_native_headless", None) is not None:
             self._sync_native_gl_state(getattr(self, "_theme_id", ""))
             if self.backend == "static":
                 self._schedule_static_render(120)
             return
-        self._ready = False
-        self._last_icons = None
-        self._last_pause = -1
-        if self.bridge is not None:
-            self.bridge.reload()
+        self.load_theme(self._theme_id)
 
     # ---------------------------------------------------------------- messages
     def _on_message(self, text: str) -> None:
         if text == "ready":
-            self._on_ready()
-            return
-        if text.startswith("snapshot|"):
-            self._on_snapshot(text)
-            return
-        if text.startswith("recprogress|"):
-            try:
-                self.host.on_record_progress(float(text.split("|", 1)[1]))
-            except ValueError:
-                pass
-            return
-        if text.startswith("record|"):
-            self._on_record(text)
+            self._ready = True
             return
         try:
             message = json.loads(text)
@@ -1301,7 +993,7 @@ class Wallpaper:
             return
         kind = message.get("t")
         if kind == "ready":
-            self._on_ready()
+            self._ready = True
         elif kind == "uiRect":
             self._on_ui_rect(message.get("r"))
         elif kind == "setAudioPlay":
@@ -1501,66 +1193,13 @@ class Wallpaper:
             )
         if getattr(self, "_native_gl", None) is not None or getattr(self, "_native_headless", None) is not None:
             self.push_merged_native_icons()
-        if not self._ready or self.bridge is None:
-            return
-        self.bridge.post(
-            {
-                "t": "virtualState",
-                "icons": settings.virtual_icons,
-                "collapsed": settings.virtual_bar_collapsed,
-                "mode": settings.virtual_bar_mode,
-            }
-        )
-
-    def _on_ready(self) -> None:
-        self._ready = True
-        self.send_virtual_state()
-        if self.bridge is not None:
-            self.bridge.post({"t": "lowMode", "v": self._is_low_mode()})
-            pm = getattr(self, "power_monitor", None)
-            if pm is not None:
-                st = pm.state
-                self.bridge.post(
-                    {
-                        "t": "perf",
-                        "adaptiveFps": True,
-                        "onBattery": st.on_battery,
-                        "reducedMotion": st.reduced_motion,
-                    }
-                )
-            self.bridge.post(self.host.wallpaper_settings_message())
-            if self._last_icons is not None:
-                self.bridge.post(self._last_icons)
-        self._sync_native_audio()
-        self.sync_mpv_video()
-        if self.backend == "plasma-plugin":
-            if self._pending_snapshot and self.bridge is not None:
-                self._pending_snapshot = False
-                snap_msg: dict[str, Any] = {"t": "snapshot"}
-                if self._pending_snapshot_opts is not None:
-                    snap_msg["opts"] = self._pending_snapshot_opts
-                self._pending_snapshot_opts = None
-                self.bridge.post({"t": "pause", "v": False})
-                self.bridge.post(snap_msg)
-            if self._pending_record and self.bridge is not None:
-                self._pending_record = False
-                rec_msg: dict[str, Any] = {"t": "record"}
-                if self._pending_record_opts is not None:
-                    rec_msg["opts"] = self._pending_record_opts
-                self._pending_record_opts = None
-                self.bridge.post({"t": "pause", "v": False})
-                self.bridge.post(rec_msg)
-            return
-        self._last_icons = None
-        self._last_pause = -1
-        self._kick_polls()
 
     def _kick_polls(self) -> None:
         GLib.idle_add(self._poll_icons_once)
         GLib.idle_add(self._poll_pause_once)
 
     def _sync_native_audio(self) -> None:
-        if self._closed or self._audio_supported or self.backend not in (
+        if self._closed or self.backend not in (
             "layer-shell",
             "gnome-shell",
             "x11",
@@ -1576,7 +1215,7 @@ class Wallpaper:
             theme_meta,
             params,
             getattr(self.host, "audio_dir", None),
-            self.server.prototype,
+            resources_dir(),
         )
         self._native_audio.sync(play=play, paused=paused, path=path)
 
@@ -1767,45 +1406,11 @@ class Wallpaper:
         if self._ready:
             if getattr(self, "_native_gl", None) is not None or getattr(self, "_native_headless", None) is not None:
                 self.push_merged_native_icons()
-            elif self.bridge is not None:
-                self.bridge.post(encoded)
-                self.host.on_icons_message(message)
         else:
             self.host.on_icons_message(message)
         if self.backend == "static":
-            # Static themes snap morph transitions immediately while paused, so a
-            # short debounce avoids extra redraw bursts without keeping WebGL active.
-            delay = (
-                220
-                if getattr(self, "_native_headless", None) is not None
-                else (900 if self._static_file is None else 500)
-            )
-            self._schedule_static_render(delay)
+            self._schedule_static_render(220)
         self.log.write(f"Simge değişimi: {len(message['r'])} adet")
-        return False
-
-    def _on_web_process_terminated(self, reason: str) -> None:
-        if self._closed:
-            return
-        now = time.monotonic()
-        recent = [ts for ts in getattr(self, "_crash_times", []) if now - ts < 60.0]
-        recent.append(now)
-        self._crash_times = recent
-        self.log.write(f"WebKitWebProcess sonlandı (neden={reason}, son 60 sn={len(recent)})")
-        if len(recent) > 3:
-            self.log.write("WebKitWebProcess art arda çöktü; sonsuz yeniden yükleme durduruldu")
-            return
-        delay_ms = 1000 * (2 ** (len(recent) - 1))
-        if getattr(self, "_watchdog_timeout", 0):
-            GLib.source_remove(self._watchdog_timeout)
-        self._watchdog_timeout = GLib.timeout_add(delay_ms, self._watchdog_reload)
-
-    def _watchdog_reload(self) -> bool:
-        self._watchdog_timeout = 0
-        if self._closed or self.bridge is None:
-            return False
-        self.log.write("Watchdog: duvar kağıdı WebView yeniden yükleniyor")
-        self.load_page(self._page)
         return False
 
     # ---------------------------------------------------------------- pause
@@ -1856,8 +1461,7 @@ class Wallpaper:
         if host is None or self._closed or not self._ready:
             return
         if (
-            self.bridge is None
-            and getattr(self, "_native_gl", None) is None
+            getattr(self, "_native_gl", None) is None
             and getattr(self, "_native_headless", None) is None
         ):
             return
@@ -1880,9 +1484,7 @@ class Wallpaper:
         if mpv is None or host is None:
             return
         settings = getattr(self.host, "settings", None)
-        custom_dir = getattr(host, "custom_themes_dir", None)
-        page = str(getattr(self, "_page", "") or "")
-        tid = str(getattr(self, "_theme_id", "") or (page.split("/", 2)[1] if page.startswith("__custom/") else ""))
+        tid = str(getattr(self, "_theme_id", "") or "")
 
         nv = getattr(self, "_native_video", None)
         if nv is not None:
@@ -1893,19 +1495,9 @@ class Wallpaper:
             )
             return
 
-        vpath = self._should_use_native_video(page, tid)
+        vpath = self._should_use_native_video(tid)
         if vpath is not None and self._start_native_video(tid, vpath):
             return
-
-        prefer_mpv = bool(getattr(settings, "prefer_mpv", False))
-        if prefer_mpv and self.backend == "x11" and page.startswith("__custom/") and custom_dir is not None:
-            vid_file = find_theme_video_file(Path(custom_dir) / tid)
-            if vid_file is not None and self.window is not None:
-                gdk_win = self.window.get_window()
-                wid = gdk_win.get_xid() if gdk_win is not None and hasattr(gdk_win, "get_xid") else None
-                params = settings.for_theme(tid) if settings is not None else {}
-                if mpv.start(vid_file, wid=wid, speed=float(params.get("speed", 1.0)), brightness=float(params.get("brightness", 1.0))):
-                    return
         mpv.stop()
 
     def _tick_system_bridge_and_watchdog(self) -> None:
@@ -1913,17 +1505,17 @@ class Wallpaper:
         if self._closed or host is None:
             return
         now = time.monotonic()
-        # 1. Runaway script CPU/RAM watchdog every 10s
+        # 1. Host & helper RAM/CPU watchdog every 10s
         rw = getattr(self, "resource_watchdog", None)
         if rw is not None and (now - float(getattr(self, "_last_watchdog_check", 0.0))) >= 10.0:
             self._last_watchdog_check = now
-            pids = find_webkit_child_pids()
+            pids = find_monitored_pids()
             if pids:
                 reason = rw.evaluate(sample_processes(pids), now)
                 if reason is not None:
-                    self.log.write(f"Kaçak betik sınır aşımı algılandı ({reason}); duvar kağıdı sıfırlanıyor")
+                    self.log.write(f"Kaynak sınır aşımı algılandı ({reason}); duvar kağıdı yenileniyor")
                     rw.reset()
-                    self._on_web_process_terminated(reason)
+                    self.reload()
         # 2. Opt-in local System Stats & Audio Reactive bridge
         settings = getattr(host, "settings", None)
         bridge_on = bool(getattr(settings, "system_bridge", False))
@@ -1932,15 +1524,15 @@ class Wallpaper:
             if am is not None:
                 am.stop()
             return
-        if self._last_pause == 1 or not self._ready or self.bridge is None:
+        if self._last_pause == 1 or not self._ready:
             return
         if am is not None:
             am.start()
-            self.bridge.post(am.latest_payload())
+            self._post_active(am.latest_payload())
         sampler = getattr(self, "stats_sampler", None)
         if sampler is not None and (now - float(getattr(self, "_last_stats_ts", 0.0))) >= 2.0:
             self._last_stats_ts = now
-            self.bridge.post(sampler.sample())
+            self._post_active(sampler.sample())
 
     def _apply_pause(self, auto: bool, power_state: PowerState | None = None) -> bool:
         self._pause_busy = False
@@ -1948,18 +1540,6 @@ class Wallpaper:
             return False
         self.push_environment(force=False)
         self._tick_system_bridge_and_watchdog()
-        if power_state is not None and self._ready and self.bridge is not None:
-            perf_sig = (power_state.on_battery, power_state.reduced_motion)
-            if perf_sig != getattr(self, "_last_power_perf", None):
-                self._last_power_perf = perf_sig
-                self.bridge.post(
-                    {
-                        "t": "perf",
-                        "adaptiveFps": True,
-                        "onBattery": power_state.on_battery,
-                        "reducedMotion": power_state.reduced_motion,
-                    }
-                )
         locked = bool(power_state and power_state.locked)
         effective_auto = True if locked else (False if getattr(self, "_disable_auto_pause", False) else bool(auto))
         pause = (
@@ -1980,16 +1560,12 @@ class Wallpaper:
             self._last_pointer = None
             if native_gl is not None:
                 native_gl.dispatch_mouse(3, -1.0, -1.0)
-            elif self._ready and self.bridge is not None:
-                self.bridge.post({"t": "pointer", "kind": "leave"})
         if native_gl is not None:
             native_gl.set_paused(pause)
         if native_hl is not None:
             native_hl.set_paused(pause)
         if native_vid is not None:
             native_vid.set_paused(pause)
-        if self._ready and self.bridge is not None:
-            self.bridge.post({"t": "pause", "v": pause})
         self.log.write("Duraklatıldı" if pause else "Devam ediyor")
         return False
 
@@ -2030,7 +1606,7 @@ class Wallpaper:
         if not self._ready or self._last_pause != 0:
             return True
         native_gl = getattr(self, "_native_gl", None)
-        if self.bridge is None and native_gl is None:
+        if native_gl is None:
             return True
         try:
             display = Gdk.Display.get_default()
@@ -2051,17 +1627,11 @@ class Wallpaper:
                 if not self._pointer_active or last is None or abs(lx - last[0]) + abs(ly - last[1]) >= 2:
                     self._pointer_active = True
                     self._last_pointer = (lx, ly)
-                    if native_gl is not None:
-                        native_gl.dispatch_mouse(0, float(lx), float(ly))
-                    elif self.bridge is not None:
-                        self.bridge.post({"t": "pointer", "kind": "hover", "x": lx, "y": ly})
+                    native_gl.dispatch_mouse(0, float(lx), float(ly))
             elif self._pointer_active:
                 self._pointer_active = False
                 self._last_pointer = None
-                if native_gl is not None:
-                    native_gl.dispatch_mouse(3, -1.0, -1.0)
-                elif self.bridge is not None:
-                    self.bridge.post({"t": "pointer", "kind": "leave"})
+                native_gl.dispatch_mouse(3, -1.0, -1.0)
         except Exception:
             pass
         return True
@@ -2072,9 +1642,6 @@ class Wallpaper:
         done: Callable[[str | None, str | None, str | None], None],
         opts: dict[str, Any] | None = None,
     ) -> None:
-        if self._snapshot_done is not None:
-            done(None, None, self.host.i18n.t("errBusyImage"))
-            return
         native_gl = getattr(self, "_native_gl", None)
         if native_gl is not None:
             native_gl.request_snapshot(done)
@@ -2084,138 +1651,29 @@ class Wallpaper:
             thumb, full, err = native_hl.render_snapshot_data_urls(dt=0.033)
             done(thumb, full, err)
             return
-        if self.backend == "plasma-plugin":
+        if self.backend == "plasma-plugin" and NativeGlLibrary.is_available():
             settings = getattr(self.host, "settings", None)
             theme_id = str(getattr(settings, "theme", "") or getattr(self, "_theme_id", ""))
-            if should_use_native_gl(
-                self._page,
-                theme_id,
-                rust_opengl=bool(getattr(settings, "rust_opengl", False)),
-                available=NativeGlLibrary.is_available(),
-            ):
-                try:
-                    headless = NativeGlHeadless(self.screen_w, self.screen_h, self.scale, log=self.log)
-                    headless.post_json({"t": "theme", "id": theme_id})
-                    headless.post_json(self.host.wallpaper_settings_message())
-                    if self._last_icons is not None:
-                        headless.post_json(self._last_icons)
-                    thumb, full, err = headless.render_snapshot_data_urls(dt=0.033)
-                    headless.destroy()
-                    if not err and full:
-                        done(thumb, full, None)
-                        return
-                except Exception as exc:
-                    self.log.exception("Plasma headless OpenGL snapshot hatası; WebKit fallback", exc)
-            self._snapshot_done = done
-            self._snapshot_timeout = GLib.timeout_add_seconds(
-                20, self._snapshot_timed_out
-            )
-            if self.bridge is None:
-                self._pending_snapshot = True
-                self._pending_snapshot_opts = opts
-                self._ensure_share_renderer()
-            elif not self._ready:
-                self._pending_snapshot = True
-                self._pending_snapshot_opts = opts
-            else:
-                self.bridge.post({"t": "pause", "v": False})
-                self.bridge.post({"t": "snapshot", "opts": opts} if opts is not None else {"t": "snapshot"})
-            return
-        if not self._ready or self.bridge is None:
-            done(None, None, self.host.i18n.t("errNotReady"))
-            return
-        self._snapshot_done = done
-        self._snapshot_timeout = GLib.timeout_add_seconds(
-            20, self._snapshot_timed_out
-        )
-        self.bridge.post({"t": "snapshot", "opts": opts} if opts is not None else {"t": "snapshot"})
-
-    def _snapshot_timed_out(self) -> bool:
-        self._finish_snapshot(None, None, self.host.i18n.t("errImageTimeout"))
-        self._snapshot_timeout = 0
-        return False
-
-    def _on_snapshot(self, text: str) -> None:
-        parts = text.split("|", 2)
-        if len(parts) < 3:
-            self._finish_snapshot(None, None, self.host.i18n.t("errBadData"))
-        elif parts[1] == "error":
-            self._finish_snapshot(None, None, parts[2])
-        else:
-            self._finish_snapshot(parts[1], parts[2], None)
-
-    def _finish_snapshot(
-        self, thumb: str | None, png: str | None, error: str | None
-    ) -> None:
-        if self._snapshot_timeout:
-            GLib.source_remove(self._snapshot_timeout)
-            self._snapshot_timeout = 0
-        done = self._snapshot_done
-        self._snapshot_done = None
-        if self.backend == "plasma-plugin":
-            GLib.idle_add(self._release_share_renderer)
-        if done is not None:
-            done(thumb, png, error)
-
-    def request_record(
-        self,
-        done: Callable[[str | None, str | None, str | None, str | None], None],
-        opts: dict[str, Any] | None = None,
-    ) -> None:
-        if self._record_done is not None:
-            done(None, None, None, self.host.i18n.t("errBusyVideo"))
-            return
-        if self.backend == "plasma-plugin":
-            self._record_done = done
-            self._record_timeout = GLib.timeout_add_seconds(45, self._record_timed_out)
-            if self.bridge is None:
-                self._pending_record = True
-                self._pending_record_opts = opts
-                self._ensure_share_renderer()
-            elif not self._ready:
-                self._pending_record = True
-                self._pending_record_opts = opts
-            else:
-                self.bridge.post({"t": "pause", "v": False})
-                self.bridge.post({"t": "record", "opts": opts} if opts is not None else {"t": "record"})
-            return
-        if not self._ready or self.bridge is None:
-            done(None, None, None, self.host.i18n.t("errNotReady"))
-            return
-        self._record_done = done
-        self._record_timeout = GLib.timeout_add_seconds(45, self._record_timed_out)
-        self.bridge.post({"t": "record", "opts": opts} if opts is not None else {"t": "record"})
-
-    def _record_timed_out(self) -> bool:
-        self._finish_record(None, None, None, self.host.i18n.t("errVideoTimeout"))
-        self._record_timeout = 0
-        return False
-
-    def _on_record(self, text: str) -> None:
-        parts = text.split("|", 3)
-        if len(parts) >= 3 and parts[1] == "error":
-            self._finish_record(None, None, None, parts[2])
-        elif len(parts) < 4:
-            self._finish_record(None, None, None, self.host.i18n.t("errBadData"))
-        else:
-            self._finish_record(parts[1], parts[2], parts[3], None)
-
-    def _finish_record(
-        self,
-        mime: str | None,
-        poster: str | None,
-        video: str | None,
-        error: str | None,
-    ) -> None:
-        if self._record_timeout:
-            GLib.source_remove(self._record_timeout)
-            self._record_timeout = 0
-        done = self._record_done
-        self._record_done = None
-        if self.backend == "plasma-plugin":
-            GLib.idle_add(self._release_share_renderer)
-        if done is not None:
-            done(mime, poster, video, error)
+            themes = getattr(self.host, "themes", None)
+            theme_meta = themes.find(theme_id) if themes is not None else None
+            try:
+                headless = NativeGlHeadless(self.screen_w, self.screen_h, self.scale, log=self.log)
+                headless.post_json({"t": "theme", "id": theme_id})
+                custom_msg = build_custom_gl_message(theme_meta)
+                if custom_msg is not None:
+                    headless.post_json(custom_msg)
+                headless.post_json(self.host.wallpaper_settings_message())
+                if self._last_icons is not None:
+                    headless.post_json(self._last_icons)
+                thumb, full, err = headless.render_snapshot_data_urls(dt=0.033)
+                headless.destroy()
+                done(thumb, full, err)
+                return
+            except Exception as exc:
+                self.log.exception("Plasma headless OpenGL snapshot hatası", exc)
+                done(None, None, str(exc))
+                return
+        done(None, None, self.host.i18n.t("errNotReady"))
 
     # ---------------------------------------------------------------- static
     def _schedule_static_render(self, delay_ms: int = 2000) -> None:
@@ -2248,68 +1706,7 @@ class Wallpaper:
                             pass
             except Exception as exc:
                 self.log.exception("Headless Rust OpenGL statik kare oluşturulamadı", exc)
-            return False
-        if self.web is None or self.bridge is None:
-            return False
-        if self._last_pause == 1 and self._ready and not self._static_snapshot_pending:
-            # WebKitGTK only composites WebGL canvas updates inside a
-            # requestAnimationFrame tick; briefly unpause so one frame paints.
-            self._static_snapshot_pending = True
-            self.bridge.post({"t": "pause", "v": False})
-            self._static_timeout = GLib.timeout_add(160, self._static_render)
-            return False
-        self._static_snapshot_pending = False
-        try:
-            self.web.get_snapshot(
-                self.web.get_snapshot_region() if hasattr(self.web, "get_snapshot_region") else 0,
-                0,
-                None,
-                self._snapshot_finished,
-                None,
-            )
-        except (TypeError, AttributeError):
-            # Older/newer Web signatures vary; retry with explicit enums.
-            try:
-                from gi.repository import WebKit2
-
-                self.web.get_snapshot(
-                    WebKit2.SnapshotRegion.VISIBLE,
-                    WebKit2.SnapshotOptions.NONE,
-                    None,
-                    self._snapshot_finished,
-                    None,
-                )
-            except Exception as exc:
-                self.log.exception("Statik kare alınamadı", exc)
         return False
-
-    def _snapshot_finished(self, webview, result, _user_data) -> None:
-        if self._last_pause == 1 and self._ready and not self._closed:
-            self.bridge.post({"t": "pause", "v": True})
-        try:
-            surface = webview.get_snapshot_finish(result)
-        except Exception as exc:
-            self.log.exception("Snapshot tamamlanamadı", exc)
-            return
-        if surface is None:
-            return
-        # A new filename each time: Plasma (and some other desktops) cache the
-        # wallpaper texture by URI, so rewriting render.png would keep showing
-        # the previous frame after a theme or icon change.
-        target = config_dir() / f"render-{int(time.time() * 1000)}.png"
-        try:
-            surface.write_to_png(str(target))
-        except Exception as exc:
-            self.log.exception("render.png yazılamadı", exc)
-            return
-        if self.static_wallpaper.apply(target):
-            previous = self._static_file
-            self._static_file = target
-            if previous is not None and previous != target:
-                try:
-                    previous.unlink()
-                except OSError:
-                    pass
 
     # ---------------------------------------------------------------- lifecycle
     def shutdown(self) -> None:
@@ -2325,10 +1722,6 @@ class Wallpaper:
             am.stop()
         if self.backend == "plasma-plugin":
             self._write_plasma_pause(False)
-        if self._snapshot_timeout:
-            GLib.source_remove(self._snapshot_timeout)
-        if self._record_timeout:
-            GLib.source_remove(self._record_timeout)
         if self._static_timeout:
             GLib.source_remove(self._static_timeout)
         if getattr(self, "_icon_timeout", 0):
@@ -2343,9 +1736,6 @@ class Wallpaper:
         if getattr(self, "_pointer_timeout", 0):
             GLib.source_remove(self._pointer_timeout)
             self._pointer_timeout = 0
-        if getattr(self, "_watchdog_timeout", 0):
-            GLib.source_remove(self._watchdog_timeout)
-            self._watchdog_timeout = 0
         self.static_wallpaper.restore()
         self._stop_native_gl()
         self._stop_native_video()

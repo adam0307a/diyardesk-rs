@@ -1,35 +1,29 @@
 import Cocoa
-import WebKit
 import DiyarDeskCore
 
-final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+final class WallpaperWindow: NSWindow {
     let targetScreen: NSScreen
     private let store: ThemeStore
-    private let schemeHandler: LocalSchemeHandler
-    private var webView: WKWebView?
     private var nativeGlView: NativeGlView?
     private var nativeVideoView: NativeVideoView?
     private var currentThemeId: String = ""
-    private var currentPage: String = ""
     private var ready = false
-    private var pendingSnapshot: ((String?, String?, String?) -> Void)?
 
     var onReady: (() -> Void)?
 
     var activeBackend: String {
         if nativeGlView != nil { return "rust-gl" }
         if nativeVideoView != nil { return "native-video" }
-        return "webview"
+        return "none"
     }
 
     var isNativeActive: Bool {
         return nativeGlView != nil || nativeVideoView != nil
     }
 
-    init(screen: NSScreen, store: ThemeStore, schemeHandler: LocalSchemeHandler) {
+    init(screen: NSScreen, store: ThemeStore) {
         self.targetScreen = screen
         self.store = store
-        self.schemeHandler = schemeHandler
 
         super.init(
             contentRect: screen.frame,
@@ -47,38 +41,6 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
         self.setFrame(screen.frame, display: true)
     }
 
-    private func ensureWebView() -> WKWebView {
-        if let existing = webView { return existing }
-        let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(schemeHandler, forURLScheme: DiyarSecurity.scheme)
-        let ucc = WKUserContentController()
-        ucc.addUserScript(WKUserScript(source: LocalSchemeHandler.bridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let lowJsURL = store.prototypeDir.appendingPathComponent("low-mode.js")
-        if let lowJs = try? String(contentsOf: lowJsURL, encoding: .utf8) {
-            ucc.addUserScript(WKUserScript(source: lowJs, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
-        config.userContentController = ucc
-        config.mediaTypesRequiringUserActionForPlayback = []
-
-        let wv = WKWebView(frame: NSRect(origin: .zero, size: targetScreen.frame.size), configuration: config)
-        ucc.add(self, name: "diyardesk")
-        wv.navigationDelegate = self
-        wv.uiDelegate = self
-        wv.setValue(false, forKey: "drawsBackground")
-        self.webView = wv
-        return wv
-    }
-
-    private func releaseWebView() {
-        guard let wv = webView else { return }
-        webView = nil
-        wv.navigationDelegate = nil
-        wv.uiDelegate = nil
-        wv.configuration.userContentController.removeScriptMessageHandler(forName: "diyardesk")
-        wv.loadHTMLString("", baseURL: nil)
-        wv.removeFromSuperview()
-    }
-
     private func releaseNativeGl() {
         guard let gl = nativeGlView else { return }
         nativeGlView = nil
@@ -91,10 +53,9 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
         vid.teardown()
     }
 
-    private func startNativeGl(themeId: String) -> Bool {
+    private func startNativeGl(themeId: String, meta: [String: Any]?) -> Bool {
         guard let lib = NativeGlLibrary.shared else { return false }
         releaseNativeVideo()
-        releaseWebView()
 
         let glView: NativeGlView
         if let existing = nativeGlView {
@@ -110,6 +71,9 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
         glView.setLowMode(store.settings.lowMode)
         glView.postJSON(["t": "lowMode", "v": store.settings.lowMode])
         glView.postJSON(["t": "theme", "id": themeId])
+        if let customMsg = NativeGlSupport.buildCustomGlMessage(meta) {
+            glView.postJSON(customMsg)
+        }
         glView.postJSON(["t": "settings", "v": store.paramsFor(themeId)])
         ready = true
         onReady?()
@@ -118,7 +82,6 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
 
     private func startNativeVideo(themeId: String, videoURL: URL) -> Bool {
         releaseNativeGl()
-        releaseWebView()
 
         let p = store.paramsFor(themeId)
         let spd = (p["speed"] as? NSNumber)?.doubleValue ?? 1.0
@@ -139,9 +102,7 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
             brightness: bright
         )
         vidView.onFailure = { [weak self] _ in
-            guard let self = self else { return }
-            self.releaseNativeVideo()
-            self.loadWebViewPage(self.currentPage)
+            self?.releaseNativeVideo()
         }
         nativeVideoView = vidView
         self.contentView = vidView
@@ -150,54 +111,33 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
         return true
     }
 
-    private func loadWebViewPage(_ pageRel: String) {
-        releaseNativeGl()
-        releaseNativeVideo()
-        ready = false
-        let wv = ensureWebView()
-        if self.contentView !== wv {
-            self.contentView = wv
-        }
-        let urlStr: String
-        if pageRel.hasPrefix("__custom/") {
-            let sub = String(pageRel.dropFirst("__custom/".count))
-            urlStr = "\(DiyarSecurity.scheme)://\(DiyarSecurity.customHost)/\(sub)?wallpaper=1"
-        } else {
-            urlStr = "\(DiyarSecurity.scheme)://\(DiyarSecurity.appHost)/\(pageRel)?wallpaper=1"
-        }
-        if let url = URL(string: urlStr) {
-            wv.load(URLRequest(url: url))
-        }
-    }
-
-    func loadPage(_ pageRel: String, themeId: String? = nil) {
-        let tid = (themeId?.isEmpty == false) ? themeId! : store.settings.theme
-        currentPage = pageRel
+    func loadTheme(_ themeId: String) {
+        let tid = themeId.isEmpty ? store.settings.theme : themeId
         currentThemeId = tid
+        let meta = store.findTheme(id: tid)
 
         if NativeGlSupport.shouldUseNativeGl(
-            page: pageRel,
             themeId: tid,
-            rustOpenGl: store.settings.rustOpenGl,
-            glAvailable: NativeGlLibrary.isAvailable
+            glAvailable: NativeGlLibrary.isAvailable,
+            themeMeta: meta
         ) {
-            if startNativeGl(themeId: tid) {
+            if startNativeGl(themeId: tid, meta: meta) {
                 return
             }
         }
 
-        if (store.settings.nativeVideo || store.settings.rustOpenGl),
-           let videoURL = store.resolveAVPlayerVideoURL(themeId: tid),
+        if let videoURL = store.resolveAVPlayerVideoURL(themeId: tid),
            startNativeVideo(themeId: tid, videoURL: videoURL) {
             return
         }
 
-        loadWebViewPage(pageRel)
+        releaseNativeGl()
+        releaseNativeVideo()
+        ready = false
     }
 
-    func reloadPage() {
-        let tid = store.settings.theme
-        loadPage(store.pageFor(themeId: tid), themeId: tid)
+    func reloadTheme() {
+        loadTheme(store.settings.theme)
     }
 
     func postJSON(_ obj: [String: Any]) {
@@ -225,70 +165,16 @@ final class WallpaperWindow: NSWindow, WKScriptMessageHandler, WKNavigationDeleg
                 let bright = (saved["brightness"] as? NSNumber)?.doubleValue ?? 1.0
                 vid.updateParams(speed: spd, brightness: bright)
             }
-            return
-        }
-
-        guard let data = try? JSONSerialization.data(withJSONObject: obj),
-              let str = String(data: data, encoding: .utf8) else { return }
-        postRaw(str)
-    }
-
-    func postRaw(_ jsonStr: String) {
-        if let gl = nativeGlView {
-            gl.postRaw(jsonStr)
-            return
-        }
-        guard nativeVideoView == nil, let wv = webView else { return }
-        guard let wrapped = try? JSONSerialization.data(withJSONObject: [jsonStr]),
-              let lit = String(data: wrapped, encoding: .utf8) else { return }
-        let js = "window.__diyarDispatch && window.__diyarDispatch((\(lit))[0]);"
-        DispatchQueue.main.async { [weak wv] in
-            wv?.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
-    func requestSnapshot(completion: @escaping (String?, String?, String?) -> Void) {
-        if isNativeActive {
-            completion(nil, nil, "Snapshot is only available on WebKit themes.")
-            return
-        }
-        pendingSnapshot = completion
-        postJSON(["t": "snapshot"])
+    func captureSnapshotPNG(to url: URL) -> Bool {
+        return nativeGlView?.renderSnapshotPNG(to: url) ?? false
     }
 
     func teardown() {
         releaseNativeGl()
         releaseNativeVideo()
-        releaseWebView()
         orderOut(nil)
-    }
-
-    // MARK: - WKScriptMessageHandler
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let text = message.body as? String else { return }
-        if text == "ready" {
-            ready = true
-            onReady?()
-            return
-        }
-        if text.hasPrefix("snapshot|") {
-            let parts = text.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            let cb = pendingSnapshot
-            pendingSnapshot = nil
-            if parts.count >= 3 && parts[1] != "error" {
-                cb?(parts[1], parts[2], nil)
-            } else {
-                cb?(nil, nil, parts.count >= 3 ? parts[2] : "Snapshot failed")
-            }
-        }
-    }
-
-    // MARK: - WKNavigationDelegate (strict local-only sandbox)
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(DiyarSecurity.isAllowedLocalURL(navigationAction.request.url) ? .allow : .cancel)
-    }
-
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        return nil
     }
 }

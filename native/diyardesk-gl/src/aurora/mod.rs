@@ -1125,21 +1125,6 @@ mod tests {
     use serde_json::Value;
     use std::path::Path;
 
-    fn fnv1a_fingerprint(rel_path: &str, bytes: &[u8]) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut eat = |buf: &[u8]| {
-            for &b in buf {
-                hash ^= b as u64;
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
-        };
-        eat(rel_path.replace('\\', "/").as_bytes());
-        eat(&[0]);
-        eat(bytes);
-        eat(&[0]);
-        format!("{hash:016x}")
-    }
-
     fn assert_near(got: f64, exp: f64, eps: f64, label: &str) {
         assert!(
             (got - exp).abs() <= eps,
@@ -1151,22 +1136,6 @@ mod tests {
     #[test]
     fn verify_rust_anything_recorded_aurora_cases() {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let repo_root = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .expect("repo root");
-        let rec: Value = serde_json::from_str(
-            &std::fs::read_to_string(manifest_dir.join("src/aurora/recorded-from.json"))
-                .expect("read recorded-from"),
-        )
-        .expect("parse recorded-from");
-        for src in rec["sources"].as_array().unwrap() {
-            let rel = src["path"].as_str().unwrap();
-            let exp = src["fnv1a"].as_str().unwrap();
-            let bytes = std::fs::read(repo_root.join(rel)).expect("read source");
-            assert_eq!(fnv1a_fingerprint(rel, &bytes), exp, "Drift in {rel}");
-        }
-
         let raw = std::fs::read_to_string(manifest_dir.join("src/aurora/cases.jsonl")).unwrap();
         let mut checked = 0usize;
         let mut cached_icons: Vec<Rect> = Vec::new();

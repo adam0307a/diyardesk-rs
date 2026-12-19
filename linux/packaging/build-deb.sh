@@ -24,7 +24,7 @@ trap 'rm -rf "$STAGE"' EXIT
 
 install -d "$STAGE/DEBIAN"
 install -d "$STAGE/usr/lib/deskland/linux/deskland_linux"
-install -d "$STAGE/usr/lib/deskland/prototype"
+install -d "$STAGE/usr/lib/deskland/resources"
 install -d "$STAGE/usr/bin"
 install -d "$STAGE/usr/share/applications"
 install -d "$STAGE/usr/share/icons/hicolor/scalable/apps"
@@ -34,7 +34,7 @@ install -d "$STAGE/usr/share/gnome-shell/extensions"
 install -d "$STAGE/usr/share/doc/$PKG"
 
 cp -a "$LINUX/deskland_linux/." "$STAGE/usr/lib/deskland/linux/deskland_linux/"
-cp -a "$ROOT/prototype/." "$STAGE/usr/lib/deskland/prototype/"
+cp -a "$ROOT/resources/." "$STAGE/usr/lib/deskland/resources/"
 if [ -n "$NATIVE_GL_SO" ]; then
   install -m 755 "$NATIVE_GL_SO" "$STAGE/usr/lib/deskland/libdiyardesk_gl.so"
 fi
@@ -55,7 +55,7 @@ install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/$PKG/copyright"
 cat > "$STAGE/usr/bin/deskland-linux" <<'EOF'
 #!/bin/sh
 export PYTHONPATH="/usr/lib/deskland/linux${PYTHONPATH:+:$PYTHONPATH}"
-export DESKLAND_PROTOTYPE="${DESKLAND_PROTOTYPE:-/usr/lib/deskland/prototype}"
+export DESKLAND_RESOURCES="${DESKLAND_RESOURCES:-/usr/lib/deskland/resources}"
 exec python3 -m deskland_linux "$@"
 EOF
 chmod 755 "$STAGE/usr/bin/deskland-linux"
@@ -71,13 +71,13 @@ Architecture: $ARCH
 Replaces: deskland-preview
 Conflicts: deskland-preview
 Maintainer: DiyarDesk contributors
-Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-webkit2-4.0 | gir1.2-webkit2-4.1, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, libayatana-appindicator3-1 | libappindicator3-1, xdg-utils
-Recommends: gir1.2-gtklayershell-0.1, xdotool, gstreamer1.0-plugins-good
-Description: Adaptive wallpaper that follows desktop icons
- DiyarDesk (based on Deskland Preview) renders a WebGL/Canvas scene behind the
- desktop and reshapes it around the real positions of desktop icons. Includes
- adaptive themes, custom theme import, tray controls, session autostart, KDE
- Plasma 6 integration and privacy-safe sharing.
+Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, libayatana-appindicator3-1 | libappindicator3-1, xdg-utils, libgl1
+Recommends: gir1.2-gtklayershell-0.1, xdotool, gstreamer1.0-plugins-good, libmpv2 | libmpv1
+Description: Native Rust + OpenGL 3.3 adaptive wallpaper that follows desktop icons
+ DiyarDesk renders a pure native Rust + OpenGL 3.3 Core scene behind the
+ desktop and reshapes it around the real positions of desktop icons — with zero
+ WebView or browser processes. Includes 40 adaptive themes, native GLSL/Rust/video
+ theme import, tray controls, session autostart, and KDE Plasma 6 integration.
 EOF
 
 install -d "$ROOT/dist"

@@ -6,100 +6,43 @@ from pathlib import Path
 
 import pytest
 
-from deskland_linux.config import SettingsStore
-from deskland_linux.ctl import build_command_payload
 from deskland_linux.native_gl import (
     NATIVE_GL_THEMES,
     NativeGlHeadless,
     NativeGlLibrary,
     find_native_gl_library,
-    is_native_gl_page,
     is_native_gl_theme,
     should_use_native_gl,
 )
 from deskland_linux.native_settings import SettingsI18n, format_param_value, is_toggle_param
 
 
-def test_should_use_native_gl_routing_preserves_html_css_js_support():
-    # Native themes activate when rust_opengl=True and library is available
-    for tid in ("papercut", "meadow", "beach", "istanbul", "studio-glass", "liquidglass", "ai-mascots", "eye-within-words", "cosmic-eye", "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag", "lull-focus"):
+def test_should_use_native_gl_routing():
+    for tid in ("papercut", "meadow", "beach", "istanbul", "studio-glass", "liquidglass", "ai-mascots", "eye-within-words", "cosmic-eye", "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag", "lull-focus", "lily"):
         assert is_native_gl_theme(tid)
-        assert should_use_native_gl(f"{tid}.html", tid, rust_opengl=True, available=True)
+        assert should_use_native_gl(tid, available=True)
 
-    # Turning rust_opengl off returns standard themes to HTML/CSS/JS WebKitGTK
-    assert not should_use_native_gl("papercut.html", "papercut", rust_opengl=False, available=True)
-    assert not should_use_native_gl("meadow.html", "meadow", rust_opengl=False, available=True)
-
-    # GL-only pages always prefer native GL when available
-    assert is_native_gl_page("material-impulse-gl.html")
-    assert is_native_gl_page("ai-mascots.html")
-    assert is_native_gl_page("eye-within-words.html")
-    assert is_native_gl_page("cosmic-eye.html")
-    assert is_native_gl_page("ascii-clownfish.html")
-    assert is_native_gl_page("ascii-jellyfish.html")
-    assert is_native_gl_page("ascii-shark.html")
-    assert is_native_gl_page("ascii-lotus.html")
-    assert is_native_gl_page("ascii-cat-knight.html")
-    assert is_native_gl_page("turkish-flag.html")
-    assert is_native_gl_page("lull-focus.html")
-    assert should_use_native_gl("material-impulse-gl.html", "material-impulse-gl", rust_opengl=False, available=True)
-    assert should_use_native_gl("ai-mascots.html", "ai-mascots", rust_opengl=False, available=True)
-    assert should_use_native_gl("eye-within-words.html", "eye-within-words", rust_opengl=False, available=True)
-    assert should_use_native_gl("cosmic-eye.html", "cosmic-eye", rust_opengl=False, available=True)
     assert is_toggle_param({"key": "autoBlink", "min": 0, "max": 1, "step": 1})
     assert is_toggle_param({"key": "showCodePanel", "type": "toggle"})
 
-    # Custom HTML/CSS/JS, image, and video themes NEVER hijack into native GL
-    assert not should_use_native_gl("__custom/my-html-theme/index.html", "my-html-theme", rust_opengl=True, available=True)
-    assert not should_use_native_gl("__custom/video-bg/index.html", "video-bg", rust_opengl=True, available=True)
-    assert not is_native_gl_theme("custom-html")
+    # Custom video themes are routed to native video, not Rust GL
+    assert not should_use_native_gl("custom-video-bg", available=True, theme_meta={"engine": "native-video"})
+    assert not is_native_gl_theme("custom-video-bg", {"engine": "native-video"})
 
-    # Missing library always falls back cleanly to WebKitGTK
-    assert not should_use_native_gl("papercut.html", "papercut", rust_opengl=True, available=False)
-    assert not should_use_native_gl("ai-mascots.html", "ai-mascots", rust_opengl=True, available=False)
+    # Custom GLSL / Rust plugin themes route to native GL
+    assert should_use_native_gl("custom-shader", available=True, theme_meta={"engine": "opengl-glsl"})
+    assert should_use_native_gl("custom-plugin", available=True, theme_meta={"engine": "opengl-rust"})
 
-
-def test_settings_store_persists_rust_opengl(tmp_path: Path):
-    store = SettingsStore(directory=tmp_path)
-    assert store.rust_opengl is True
-    store.rust_opengl = False
-    store.save()
-
-    reloaded = SettingsStore(directory=tmp_path)
-    reloaded.load()
-    assert reloaded.rust_opengl is False
-
-    reloaded.rust_opengl = True
-    reloaded.save()
-
-    reloaded2 = SettingsStore(directory=tmp_path)
-    reloaded2.load()
-    assert reloaded2.rust_opengl is True
+    # Missing library returns False
+    assert not should_use_native_gl("papercut", available=False)
+    assert not should_use_native_gl("ai-mascots", available=False)
 
 
-def test_ctl_parses_rust_gl_subcommand():
-    payload, as_json, _ = build_command_payload(["rust-gl", "on"])
-    assert payload == {"cmd": "rust-gl", "state": "on"}
-    assert not as_json
-
-    payload2, as_json2, _ = build_command_payload(["--json", "rust-gl", "off"])
-    assert payload2 == {"cmd": "rust-gl", "state": "off"}
-    assert as_json2
-
-    payload3, _, _ = build_command_payload(["rust-gl"])
-    assert payload3 == {"cmd": "rust-gl", "state": "toggle"}
-
-
-def test_is_native_gl_theme_excludes_custom_html_themes():
+def test_is_native_gl_theme_for_builtins_and_custom_gl():
     assert is_native_gl_theme("software-world")
     assert is_native_gl_theme("papercut")
-    assert not is_native_gl_theme("custom-diyardesk-software-world")
-    assert not should_use_native_gl(
-        "__custom/custom-diyardesk-software-world/index.html",
-        "custom-diyardesk-software-world",
-        rust_opengl=True,
-        available=True,
-    )
+    assert not is_native_gl_theme("custom-unknown-theme")
+    assert is_native_gl_theme("custom-shader", {"engine": "opengl-glsl"})
 
 
 def test_native_settings_i18n_and_param_formatting():
@@ -204,7 +147,7 @@ def test_custom_glsl_and_rust_plugin_live_headless_render(tmp_path: Path):
     glsl_meta = import_theme_file(glsl_zip, custom_dir=custom_dir)
     assert is_custom_gl_theme(glsl_meta) is True
     assert should_use_native_gl(
-        glsl_meta["page"], glsl_meta["id"], rust_opengl=False, available=True, theme_meta=glsl_meta
+        glsl_meta["id"], available=True, theme_meta=glsl_meta
     ) is True
     glsl_msg = build_custom_gl_message(glsl_meta)
     assert glsl_msg is not None and glsl_msg["engine"] == "opengl-glsl"

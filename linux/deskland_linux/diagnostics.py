@@ -54,7 +54,7 @@ def collect_diagnostics(
         f"Wallpaper:       backend={backend}, screen={screen if screen else '(unknown)'}",
         f"GPU Vendors:     {', '.join(drm_vendors) if drm_vendors else '(none detected)'}",
         f"EGL Vendor Env:  {env.get('__EGL_VENDOR_LIBRARY_FILENAMES') or '(default)'}",
-        f"DMABUF Disabled: {env.get('WEBKIT_DISABLE_DMABUF_RENDERER') or '0'}",
+        "Renderer:        Rust OpenGL 3.3 Core (native)",
     ]
     if settings is not None:
         lines.extend(
@@ -63,7 +63,6 @@ def collect_diagnostics(
                 f"Language:        {getattr(settings, 'lang', '(unknown)')}",
                 f"Low Mode:        {bool(getattr(settings, 'low_mode', False))}",
                 f"Auto-Pause Off:  {bool(getattr(settings, 'disable_auto_pause', False))}",
-                f"Disable DMABUF:  {bool(getattr(settings, 'disable_dmabuf', False))}",
             ]
         )
     if power_state is not None:
