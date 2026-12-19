@@ -324,7 +324,20 @@
     "dropPresetApplied": "已应用预设：{name}",
     "dropThemeImported": "已导入主题：{name}",
     "lanPushBtn": "发送到桌面端",
-    "lanPushDone": "已将主题与 Impulse 状态发送至桌面端。"
+    "lanPushDone": "已将主题与 Impulse 状态发送至桌面端。",
+    "systemTab": "系统与同步",
+    "generalSettings": "常规与显示",
+    "behaviorPerformance": "性能与自动化",
+    "desktopShellsTitle": "桌面外壳",
+    "iconLayoutTitle": "桌面图标布局",
+    "diagnosticsTitle": "诊断与快捷键",
+    "resetDone": "已恢复默认设置",
+    "copyPairUri": "复制配对链接",
+    "copied": "已复制到剪贴板",
+    "shortcutPrevNext": "上一个 / 下一个主题",
+    "shortcutMenu": "托盘菜单",
+    "themeRemoved": "主题已移除",
+    "trustAndImport": "信任并导入"
   },
   "host": {
     "traySettings": "设置…",

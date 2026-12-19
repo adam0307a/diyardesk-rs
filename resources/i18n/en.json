@@ -324,7 +324,20 @@
     "dropPresetApplied": "Preset applied: {name}",
     "dropThemeImported": "Theme imported: {name}",
     "lanPushBtn": "Send to desktop",
-    "lanPushDone": "Sent theme & Impulse state to desktop."
+    "lanPushDone": "Sent theme & Impulse state to desktop.",
+    "systemTab": "System & Sync",
+    "generalSettings": "General & Display",
+    "behaviorPerformance": "Performance & Automation",
+    "desktopShellsTitle": "Desktop Shells",
+    "iconLayoutTitle": "Desktop Icon Layout",
+    "diagnosticsTitle": "Diagnostics & Shortcuts",
+    "resetDone": "Reset to defaults",
+    "copyPairUri": "Copy pairing link",
+    "copied": "Copied to clipboard",
+    "shortcutPrevNext": "Previous / next theme",
+    "shortcutMenu": "Tray menu",
+    "themeRemoved": "Theme removed",
+    "trustAndImport": "Trust & import"
   },
   "host": {
     "traySettings": "Settings…",

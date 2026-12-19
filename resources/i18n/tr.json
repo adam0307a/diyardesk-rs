@@ -324,7 +324,20 @@
     "dropPresetApplied": "Reçete uygulandı: {name}",
     "dropThemeImported": "Tema içe aktarıldı: {name}",
     "lanPushBtn": "Masaüstüne gönder",
-    "lanPushDone": "Tema ve Impulse verileri masaüstüne gönderildi."
+    "lanPushDone": "Tema ve Impulse verileri masaüstüne gönderildi.",
+    "systemTab": "Sistem ve Eşitleme",
+    "generalSettings": "Genel ve Ekran",
+    "behaviorPerformance": "Performans ve Otomasyon",
+    "desktopShellsTitle": "Masaüstü Kabukları",
+    "iconLayoutTitle": "Masaüstü Simge Düzeni",
+    "diagnosticsTitle": "Tanılama ve Kısayollar",
+    "resetDone": "Varsayılanlara sıfırlandı",
+    "copyPairUri": "Eşleştirme bağlantısını kopyala",
+    "copied": "Panoya kopyalandı",
+    "shortcutPrevNext": "Önceki / sonraki tema",
+    "shortcutMenu": "Tepsi menüsü",
+    "themeRemoved": "Tema kaldırıldı",
+    "trustAndImport": "Güven ve içe aktar"
   },
   "host": {
     "traySettings": "Ayarlar…",

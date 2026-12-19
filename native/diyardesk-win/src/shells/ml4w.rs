@@ -11,8 +11,8 @@ use crate::settings::Settings;
 use crate::shells::palettes::{with_alpha, Ml4wPalette, ML4W_SCHEMES};
 use crate::shells::sys::{
     focus_window, foreground_window_title, list_running_windows, primary_monitor, run_power_action,
-    AppIndexer, BlueLightOverlay, HyprGapsManager, RunningWindow, ShellAudioController,
-    ShellTaskbarController,
+    AppBarEdge, AppIndexer, BlueLightOverlay, HyprGapsManager, RunningWindow, ShellAudioController,
+    ShellDock, ShellTaskbarController,
 };
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
@@ -60,6 +60,8 @@ struct Ml4wShellApp {
 
     audio: ShellAudioController,
     taskbar: ShellTaskbarController,
+    /// Reserves the bar's strip of the desktop work area (Win32 AppBar).
+    dock: ShellDock,
     blue_light: BlueLightOverlay,
     hypr_gaps: HyprGapsManager,
     sys_bridge: SystemBridge,
@@ -122,6 +124,7 @@ impl Ml4wShellApp {
             thumbs: HashMap::new(),
             audio: ShellAudioController::new(),
             taskbar,
+            dock: ShellDock::new(),
             blue_light,
             hypr_gaps: HyprGapsManager::new(),
             sys_bridge: SystemBridge::new(),
@@ -202,6 +205,7 @@ impl eframe::App for Ml4wShellApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.dock.tick(true, AppBarEdge::Top, 44.0);
         self.poll_telemetry();
         if self.last_gaps.elapsed() >= Duration::from_millis(600) {
             self.last_gaps = Instant::now();

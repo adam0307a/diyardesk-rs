@@ -32,13 +32,22 @@ jobs:
             throw "Tag version ($tagVer) does not match tools/version.json ($jsonVer)"
           }
 
-      - name: Run Rust unit tests (headless CI)
+      - name: Rust gates (fmt, clippy, tests; headless CI)
         shell: pwsh
         env:
           DDGL_NO_GPU: "1"
         run: |
+          $ErrorActionPreference = 'Stop'
+          rustup component add rustfmt clippy
+          cargo fmt --check --manifest-path native\diyardesk-win\Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'cargo fmt --check failed' }
+          cargo clippy --all-targets --manifest-path native\diyardesk-win\Cargo.toml -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'cargo clippy failed' }
           cargo test --lib --manifest-path native\diyardesk-gl\Cargo.toml
-          cargo test --lib --manifest-path native\diyardesk-win\Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'diyardesk-gl tests failed' }
+          # Unit + integration tests (i18n key parity across all 8 languages, ...).
+          cargo test --manifest-path native\diyardesk-win\Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'diyardesk-win tests failed' }
 
       - name: Build pure Rust Windows host (DiyarDesk.exe)
         shell: pwsh
@@ -63,6 +72,10 @@ jobs:
           } else {
             powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
           }
+
+      - name: Installer smoke test (silent install / uninstall)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File tools\test-installer.ps1
 
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v7

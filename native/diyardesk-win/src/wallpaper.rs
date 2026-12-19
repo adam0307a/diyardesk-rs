@@ -22,7 +22,8 @@ const MONITORINFOF_PRIMARY: u32 = 1;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::HiDpi::{
-    GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    GetDpiForMonitor, GetDpiForWindow, SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowExW,
@@ -93,13 +94,23 @@ pub fn enumerate_monitors() -> Vec<MonitorRect> {
             ..Default::default()
         };
         if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            // Effective (user-chosen) scale, e.g. 1.25 at 125% — shells size their windows in
+            // logical points from this, so it must not stay at 1.0 on HiDPI displays.
+            let (mut dx, mut dy) = (96u32, 96u32);
+            let dpi_scale = if GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok()
+                && dx >= 48
+            {
+                dx as f32 / 96.0
+            } else {
+                1.0
+            };
             out.push(MonitorRect {
                 left: mi.rcMonitor.left,
                 top: mi.rcMonitor.top,
                 right: mi.rcMonitor.right,
                 bottom: mi.rcMonitor.bottom,
                 is_primary: (mi.dwFlags & MONITORINFOF_PRIMARY) != 0,
-                dpi_scale: 1.0,
+                dpi_scale,
             });
         }
         BOOL(1)

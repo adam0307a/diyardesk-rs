@@ -266,42 +266,44 @@ impl TrayHost {
                 let _ = AppendMenuW(menu, flags, id as usize, PCWSTR(w.as_ptr()));
             };
 
-            add_item(CMD_OPEN_SETTINGS, &i18n.ui_or("settings", "Settings"), None);
+            add_item(
+                CMD_OPEN_SETTINGS,
+                &i18n.ui_or("traySettings", "Settings…"),
+                None,
+            );
             add_item(
                 CMD_OPEN_SWITCHER,
-                &format!(
-                    "{} (Ctrl+Alt+T)",
-                    i18n.ui_or("quickSwitcher", "Theme Switcher")
-                ),
+                &i18n.ui_or("trayThemeSwitcher", "Theme switcher (Ctrl+Alt+T)"),
                 None,
             );
             add_item(
                 CMD_NEXT_THEME,
-                &format!("{} (Ctrl+Alt+→)", i18n.ui_or("nextTheme", "Next Theme")),
+                &format!("{} (Ctrl+Alt+→)", i18n.ui_or("trayNextTheme", "Next theme")),
                 None,
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             add_item(
                 CMD_TOGGLE_PAUSE,
-                &i18n.ui_or(
-                    if paused { "resume" } else { "pause" },
-                    if paused { "Resume" } else { "Pause" },
-                ),
+                &i18n.ui_or("trayPause", "Pause animation"),
                 Some(paused),
             );
             add_item(
                 CMD_TOGGLE_LOW_MODE,
-                &i18n.ui_or("lowMode", "Eco / Low Mode"),
+                &i18n.ui_or("trayLowMode", "Low mode (Eco)"),
                 Some(low_mode),
             );
             add_item(
                 CMD_TOGGLE_AUTOSTART,
-                &i18n.ui_or("autoStart", "Start with Windows"),
+                &i18n.ui_or("trayAutostart", "Start with Windows"),
                 Some(autostart),
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            add_item(CMD_RELOAD, &i18n.ui_or("reload", "Reload Wallpaper"), None);
-            add_item(CMD_EXIT, &i18n.ui_or("exit", "Exit"), None);
+            add_item(CMD_RELOAD, &i18n.ui_or("trayReload", "Reload"), None);
+            add_item(
+                CMD_EXIT,
+                &i18n.ui_or("trayExit", "Exit (restore wallpaper)"),
+                None,
+            );
 
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);

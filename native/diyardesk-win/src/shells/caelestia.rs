@@ -9,8 +9,8 @@ use crate::profile::InstallProfile;
 use crate::settings::Settings;
 use crate::shells::palettes::{CaelestiaPalette, CAELESTIA_SCHEMES};
 use crate::shells::sys::{
-    primary_monitor, run_power_action, system_drive_usage_pct, AppIndexer, HyprGapsManager,
-    ShellAudioController, ShellTaskbarController,
+    primary_monitor, run_power_action, system_drive_usage_pct, AppBarEdge, AppIndexer,
+    HyprGapsManager, ShellAudioController, ShellDock, ShellTaskbarController,
 };
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
@@ -213,6 +213,8 @@ struct CaelestiaShellApp {
 
     audio: ShellAudioController,
     taskbar: ShellTaskbarController,
+    /// Reserves the bar's strip of the desktop work area (Win32 AppBar).
+    dock: ShellDock,
     hypr_gaps: HyprGapsManager,
     sys_bridge: SystemBridge,
     media_bridge: MediaBridge,
@@ -271,6 +273,7 @@ impl CaelestiaShellApp {
             bongo: BongoCatState::new(),
             audio: ShellAudioController::new(),
             taskbar,
+            dock: ShellDock::new(),
             hypr_gaps: HyprGapsManager::new(),
             sys_bridge: SystemBridge::new(),
             media_bridge: MediaBridge::new(),
@@ -360,6 +363,7 @@ impl eframe::App for CaelestiaShellApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.dock.tick(true, AppBarEdge::Left, 54.0);
         self.poll_telemetry();
         if self.last_gaps.elapsed() >= Duration::from_millis(650) {
             self.last_gaps = Instant::now();

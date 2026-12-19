@@ -150,7 +150,7 @@ impl eframe::App for SwitcherApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(self.i18n.ui_or("quickSwitcher", "Quick Theme Switcher"))
+                        RichText::new(self.i18n.ui_or("switcherTitle", "Theme Switcher"))
                             .size(16.0)
                             .strong()
                             .color(Color32::WHITE),
@@ -283,6 +283,7 @@ pub fn run_switcher_window(resources_dir: PathBuf) -> Result<(), String> {
     let opts = eframe::NativeOptions {
         viewport,
         renderer: eframe::Renderer::Glow,
+        centered: true,
         ..Default::default()
     };
     eframe::run_native(

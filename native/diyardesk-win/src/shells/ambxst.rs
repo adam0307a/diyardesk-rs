@@ -10,8 +10,8 @@ use crate::settings::Settings;
 use crate::shells::palettes::{with_alpha, AmbxstPalette, AMBXST_PRESETS};
 use crate::shells::sys::{
     focus_window, list_running_windows, primary_monitor, run_power_action, system_drive_usage_pct,
-    AppIndexer, BlueLightOverlay, HyprGapsManager, RunningWindow, ShellAudioController,
-    ShellTaskbarController,
+    AppBarEdge, AppIndexer, BlueLightOverlay, HyprGapsManager, RunningWindow, ShellAudioController,
+    ShellDock, ShellTaskbarController,
 };
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
@@ -64,6 +64,8 @@ struct AmbxstShellApp {
     // Live hardware/OS controllers
     audio: ShellAudioController,
     taskbar: ShellTaskbarController,
+    /// Reserves the bar's strip of the desktop work area (Win32 AppBar).
+    dock: ShellDock,
     blue_light: BlueLightOverlay,
     hypr_gaps: HyprGapsManager,
     sys_bridge: SystemBridge,
@@ -146,6 +148,7 @@ impl AmbxstShellApp {
             thumbs: HashMap::new(),
             audio: ShellAudioController::new(),
             taskbar,
+            dock: ShellDock::new(),
             blue_light,
             hypr_gaps: HyprGapsManager::new(),
             sys_bridge: SystemBridge::new(),
@@ -255,6 +258,7 @@ impl eframe::App for AmbxstShellApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.dock.tick(true, AppBarEdge::Top, 44.0);
         self.poll_telemetry();
         self.tick_pomodoro();
         if self.last_gaps.elapsed() >= Duration::from_millis(650) {

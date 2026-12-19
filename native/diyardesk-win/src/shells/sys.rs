@@ -30,15 +30,19 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows::Win32::UI::Shell::{
+    SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE,
+    ABM_SETPOS, APPBARDATA,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowW, GetClassNameW,
     GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
-    RegisterClassExW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos, ShowWindow,
-    GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-    SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE,
-    WM_PAINT, WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
+    PostMessageW, RegisterClassExW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos,
+    ShowWindow, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_RESTORE,
+    SW_SHOW, SW_SHOWNOACTIVATE, WM_CLOSE, WM_PAINT, WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
 
 fn to_wide(s: &str) -> Vec<u16> {
@@ -345,6 +349,293 @@ pub fn focus_window(hwnd_raw: isize) {
             }
             let _ = SetForegroundWindow(hwnd);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Desktop work-area reservation (Win32 AppBar)
+// ---------------------------------------------------------------------------
+
+/// Screen edge a shell bar docks to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppBarEdge {
+    Left,
+    Top,
+    Right,
+    Bottom,
+}
+
+impl AppBarEdge {
+    fn abe(self) -> u32 {
+        match self {
+            AppBarEdge::Left => ABE_LEFT,
+            AppBarEdge::Top => ABE_TOP,
+            AppBarEdge::Right => ABE_RIGHT,
+            AppBarEdge::Bottom => ABE_BOTTOM,
+        }
+    }
+}
+
+/// Docked rectangle of `thickness` pixels along `edge` of `mon` (physical pixels).
+pub fn appbar_rect(mon: &MonitorRect, edge: AppBarEdge, thickness: i32) -> RECT {
+    let t = thickness.max(1);
+    let mut rc = RECT {
+        left: mon.left,
+        top: mon.top,
+        right: mon.right,
+        bottom: mon.bottom,
+    };
+    match edge {
+        AppBarEdge::Top => rc.bottom = rc.top + t,
+        AppBarEdge::Bottom => rc.top = rc.bottom - t,
+        AppBarEdge::Left => rc.right = rc.left + t,
+        AppBarEdge::Right => rc.left = rc.right - t,
+    }
+    rc
+}
+
+/// Registers a shell bar window as a Windows AppBar so maximized windows and desktop icons
+/// stay clear of it (like the taskbar). The reservation is released on `release()` / drop,
+/// and Explorer also drops it automatically once the window is destroyed.
+pub struct AppBarReservation {
+    hwnd: isize,
+    applied: Option<(AppBarEdge, i32, RECT)>,
+}
+
+const WM_SHELL_APPBAR: u32 = 0x8000 + 0x51; // WM_APP + 0x51 (notifications are ignored)
+
+impl AppBarReservation {
+    pub fn new() -> Self {
+        Self {
+            hwnd: 0,
+            applied: None,
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.hwnd != 0
+    }
+
+    /// Reserves `thickness_px` along `edge` of the primary monitor for `hwnd`. Idempotent:
+    /// only talks to the shell when the window, edge, size or monitor geometry changes.
+    /// Returns the docked rectangle actually granted (physical pixels).
+    pub fn ensure(&mut self, hwnd: isize, edge: AppBarEdge, thickness_px: i32) -> Option<RECT> {
+        if hwnd == 0 {
+            return None;
+        }
+        let mon = primary_monitor();
+        let wanted = appbar_rect(&mon, edge, thickness_px);
+        if self.hwnd == hwnd {
+            if let Some((e, t, rc)) = self.applied {
+                if e == edge && t == thickness_px && rc == wanted {
+                    return Some(rc);
+                }
+            }
+        } else {
+            self.release();
+        }
+        let mut abd = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            hWnd: HWND(hwnd as *mut _),
+            uCallbackMessage: WM_SHELL_APPBAR,
+            uEdge: edge.abe(),
+            rc: wanted,
+            ..Default::default()
+        };
+        unsafe {
+            if self.hwnd == 0 {
+                if SHAppBarMessage(ABM_NEW, &mut abd) == 0 {
+                    return None;
+                }
+                self.hwnd = hwnd;
+            }
+            // Let the shell move us clear of other bars (e.g. a top taskbar), then keep the
+            // requested thickness from the granted edge.
+            let _ = SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+            match edge {
+                AppBarEdge::Top => abd.rc.bottom = abd.rc.top + thickness_px,
+                AppBarEdge::Bottom => abd.rc.top = abd.rc.bottom - thickness_px,
+                AppBarEdge::Left => abd.rc.right = abd.rc.left + thickness_px,
+                AppBarEdge::Right => abd.rc.left = abd.rc.right - thickness_px,
+            }
+            let _ = SHAppBarMessage(ABM_SETPOS, &mut abd);
+        }
+        self.applied = Some((edge, thickness_px, wanted));
+        Some(abd.rc)
+    }
+
+    pub fn release(&mut self) {
+        if self.hwnd == 0 {
+            return;
+        }
+        let mut abd = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            hWnd: HWND(self.hwnd as *mut _),
+            ..Default::default()
+        };
+        unsafe {
+            let _ = SHAppBarMessage(ABM_REMOVE, &mut abd);
+        }
+        self.hwnd = 0;
+        self.applied = None;
+    }
+}
+
+impl Default for AppBarReservation {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for AppBarReservation {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Keeps a shell bar's own window docked: finds this process's window lazily and refreshes the
+/// AppBar reservation at most once per second (monitor/DPI changes are picked up there).
+pub struct ShellDock {
+    appbar: AppBarReservation,
+    hwnd: Option<isize>,
+    last_check: Option<std::time::Instant>,
+    granted: Option<RECT>,
+}
+
+impl ShellDock {
+    pub fn new() -> Self {
+        Self {
+            appbar: AppBarReservation::new(),
+            hwnd: None,
+            last_check: None,
+            granted: None,
+        }
+    }
+
+    /// `thickness_pt` is in logical points; `enabled = false` releases the reservation.
+    pub fn tick(&mut self, enabled: bool, edge: AppBarEdge, thickness_pt: f32) {
+        if !enabled {
+            self.appbar.release();
+            self.granted = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        let due = self
+            .last_check
+            .map(|t| now.duration_since(t).as_millis() >= 1000)
+            .unwrap_or(true);
+        if due {
+            self.last_check = Some(now);
+            if self.hwnd.is_none() {
+                self.hwnd = find_main_window_of_pid(std::process::id());
+            }
+            if let Some(h) = self.hwnd {
+                let k = primary_monitor().dpi_scale.max(0.5);
+                self.granted = self
+                    .appbar
+                    .ensure(h, edge, (thickness_pt * k).round() as i32);
+            }
+        }
+        // Windows pushes windows out of a freshly reserved strip (work-area change), which
+        // would move the bar itself below its own reservation: pin it back to the granted
+        // origin. Only the origin is enforced, so an expanded notch/panel keeps its size.
+        if let (Some(h), Some(rc)) = (self.hwnd, self.granted) {
+            let hwnd = HWND(h as *mut _);
+            let mut cur = RECT::default();
+            unsafe {
+                if GetWindowRect(hwnd, &mut cur).is_ok()
+                    && (cur.left != rc.left || cur.top != rc.top)
+                {
+                    let _ = SetWindowPos(
+                        hwnd,
+                        HWND_TOPMOST,
+                        rc.left,
+                        rc.top,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Default for ShellDock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Asks the main window of `pid` to close (WM_CLOSE) so the process can run its cleanup
+/// (restore the taskbar, release the AppBar, remove gaps). Returns `false` if no window.
+pub fn request_close_process_window(pid: u32) -> bool {
+    let Some(raw) = find_main_window_of_pid(pid) else {
+        return false;
+    };
+    unsafe { PostMessageW(HWND(raw as *mut _), WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok() }
+}
+
+/// Finds the first visible, titled, top-level (unowned) window owned by `pid`.
+pub fn find_main_window_of_pid(pid: u32) -> Option<isize> {
+    struct Ctx {
+        pid: u32,
+        found: Option<isize>,
+    }
+    let mut ctx = Ctx { pid, found: None };
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        let mut wpid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut wpid));
+        if wpid != ctx.pid || !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        if GetWindow(hwnd, GW_OWNER)
+            .map(|o| !o.0.is_null())
+            .unwrap_or(false)
+        {
+            return BOOL(1);
+        }
+        if window_title(hwnd).is_empty() {
+            return BOOL(1);
+        }
+        ctx.found = Some(hwnd.0 as isize);
+        BOOL(0)
+    }
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.found
+}
+
+/// Restores (if minimized) and activates the main window of `pid`. Returns `true` when a
+/// window was found. Activation succeeds when the caller holds foreground rights (e.g. it
+/// just handled a tray click or hotkey, or the launcher called `allow_any_foreground`).
+pub fn bring_process_to_front(pid: u32) -> bool {
+    let Some(raw) = find_main_window_of_pid(pid) else {
+        return false;
+    };
+    let hwnd = HWND(raw as *mut _);
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        } else {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
+        let _ = SetForegroundWindow(hwnd);
+    }
+    true
+}
+
+/// Lets any process (e.g. the background daemon) take the foreground once. Call this from a
+/// short-lived, user-launched process before it signals the daemon to show a window.
+pub fn allow_any_foreground() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(dwprocessid: u32) -> i32;
+    }
+    unsafe {
+        let _ = AllowSetForegroundWindow(u32::MAX); // ASFW_ANY
     }
 }
 
@@ -686,13 +977,18 @@ impl HyprGapsManager {
             .retain(|&h, _| unsafe { IsWindow(HWND(h as *mut _)).as_bool() });
 
         let mon = primary_monitor();
+        // Gap/inset arguments are logical points (shell bar = 44 pt, taskbar = 48 pt); convert
+        // to physical pixels so windows clear the bars at 125% / 150% scaling too.
+        let k = mon.dpi_scale.max(0.5);
+        let px = |v: i32| ((v as f32) * k).round() as i32;
+        let inner_gap_px = px(inner_gap_px);
         let work = Self::compute_work_area(
             &mon,
-            outer_gap_px,
-            top_inset_px,
-            bottom_inset_px,
-            left_inset_px,
-            right_inset_px,
+            px(outer_gap_px),
+            px(top_inset_px),
+            px(bottom_inset_px),
+            px(left_inset_px),
+            px(right_inset_px),
         );
         if work.width() < 320 || work.height() < 240 {
             return;
@@ -1031,6 +1327,34 @@ fn is_shell_class(cls: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appbar_rect_docks_to_each_edge_of_offset_monitor() {
+        let mon = MonitorRect {
+            left: -1920,
+            top: 100,
+            right: 0,
+            bottom: 1180,
+            is_primary: false,
+            dpi_scale: 1.25,
+        };
+        let top = appbar_rect(&mon, AppBarEdge::Top, 55);
+        assert_eq!(
+            (top.left, top.top, top.right, top.bottom),
+            (-1920, 100, 0, 155)
+        );
+        let bottom = appbar_rect(&mon, AppBarEdge::Bottom, 60);
+        assert_eq!((bottom.top, bottom.bottom), (1120, 1180));
+        let left = appbar_rect(&mon, AppBarEdge::Left, 68);
+        assert_eq!(
+            (left.left, left.right, left.top, left.bottom),
+            (-1920, -1852, 100, 1180)
+        );
+        let right = appbar_rect(&mon, AppBarEdge::Right, 68);
+        assert_eq!((right.left, right.right), (-68, 0));
+        // Degenerate thickness still yields a 1px strip.
+        assert_eq!(appbar_rect(&mon, AppBarEdge::Top, 0).bottom, 101);
+    }
 
     #[test]
     fn hypr_gaps_master_stack_geometry_is_exact() {
