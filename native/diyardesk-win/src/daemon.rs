@@ -9,6 +9,7 @@ use crate::icons::win_icons::{
 };
 use crate::ipc::IpcServer;
 use crate::lan_sync::{LanHandoffPayload, LanSyncServer};
+use crate::memory::trim_working_set;
 use crate::profile::{autostart, log_write, InstallProfile, StartupCrashSentinel};
 use crate::settings::Settings;
 use crate::shells::ShellKind;
@@ -85,6 +86,12 @@ pub struct DaemonOptions {
     pub screensaver: bool,
     pub preset_to_apply: Option<PathBuf>,
 }
+
+/// Delays before trimming the working set: long enough for the theme's shaders, textures
+/// and first frames to settle, so the trim drops load-time pages rather than live ones.
+const TRIM_AFTER_START: Duration = Duration::from_secs(12);
+const TRIM_AFTER_THEME: Duration = Duration::from_secs(6);
+const TRIM_AFTER_PAUSE: Duration = Duration::from_secs(2);
 
 pub fn run_screensaver(resources_dir: PathBuf) -> i32 {
     enable_per_monitor_dpi();
@@ -272,6 +279,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     let mut rule_pause = false;
     let mut auto_paused = false;
     let mut last_effective_paused = false;
+    // Working-set trim once start-up / a theme switch has settled, and soon after pausing.
+    let mut trim_due: Option<Instant> = Some(Instant::now() + TRIM_AFTER_START);
+    let mut trim_theme = settings.theme.clone();
 
     let mut last_icons_json = String::new();
     let mut last_preview_icons_json = String::new();
@@ -688,6 +698,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
             for w in &mut wallpapers {
                 w.set_paused(effective_paused);
             }
+            if effective_paused {
+                trim_due = Some(Instant::now() + TRIM_AFTER_PAUSE);
+            }
             unsafe {
                 let prio = if settings.low_mode && effective_paused {
                     IDLE_PRIORITY_CLASS
@@ -696,6 +709,15 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                 };
                 let _ = SetPriorityClass(GetCurrentProcess(), prio);
             }
+        }
+
+        if !trim_theme.eq_ignore_ascii_case(&settings.theme) {
+            trim_theme = settings.theme.clone();
+            trim_due = Some(Instant::now() + TRIM_AFTER_THEME);
+        }
+        if trim_due.is_some_and(|t| Instant::now() >= t) {
+            trim_due = None;
+            trim_working_set();
         }
 
         // 12. Window-Aware, Environment/Solar, Audio & System Bridge, Playlist, Video Loop
@@ -983,6 +1005,13 @@ fn handle_tray_event(
         }
         TrayEvent::TogglePause => {
             *manual_pause = !*manual_pause;
+            // Ctrl+Alt+P has no window of its own: confirm the new state on screen.
+            let (key, fb) = if *manual_pause {
+                ("wallpaperPausedOsd", "Wallpaper paused")
+            } else {
+                ("wallpaperResumedOsd", "Wallpaper resumed")
+            };
+            crate::osd::show_osd(&i18n.ui_or(key, fb), "Ctrl+Alt+P");
         }
         TrayEvent::ToggleLowMode => {
             settings.low_mode = !settings.low_mode;
@@ -1038,6 +1067,7 @@ fn handle_ipc_request(
 
     match cmd {
         "status" => json!({
+            "shell": running_shell_name(active_shell),
             "ok": true,
             "app": "DiyarDesk",
             "version": crate::APP_VERSION,
@@ -1410,7 +1440,16 @@ fn handle_ipc_request(
                 "toggle" => Some(!currently_running),
                 _ => None,
             };
-            if let Some(enable) = want_on {
+            if action == "restart" {
+                // Shells read their options once at start-up: persist pending changes first,
+                // then relaunch the running shell so new settings take effect.
+                if currently_running {
+                    let _ = settings.save_to(&profile.settings_file());
+                    *save_due = None;
+                    stop_active_shell(active_shell);
+                    launch_shell(active_shell, kind, resources_dir, job);
+                }
+            } else if let Some(enable) = want_on {
                 for k in [ShellKind::Ambxst, ShellKind::Ml4w, ShellKind::Caelestia] {
                     settings.extra.insert(
                         k.settings_enabled_key().to_string(),
@@ -1460,6 +1499,17 @@ fn spawn_ui_child(
         }
         *slot = Some(child);
     }
+}
+
+/// Name of the desktop shell child that is currently alive (`None` if none / it exited).
+fn running_shell_name(slot: &mut Option<(ShellKind, Child)>) -> Option<&'static str> {
+    if let Some((k, ref mut child)) = slot {
+        if let Ok(None) = child.try_wait() {
+            return Some(k.as_str());
+        }
+        *slot = None;
+    }
+    None
 }
 
 fn is_shell_running(slot: &mut Option<(ShellKind, Child)>, kind: ShellKind) -> bool {

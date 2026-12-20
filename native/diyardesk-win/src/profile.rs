@@ -151,7 +151,48 @@ pub fn resolve_resources_dir(cli_override: Option<&Path>) -> PathBuf {
         set_resources_env(&resolved);
         return resolved;
     }
-    PathBuf::from("resources")
+    // A lone DiyarDesk.exe (copied to the desktop, no `resources/` beside it): unpack the
+    // copy built into the executable into the profile folder and use that.
+    let unpacked = InstallProfile::current().data_dir.join("resources");
+    match unpack_embedded_resources(&unpacked) {
+        Ok(()) => {
+            set_resources_env(&unpacked);
+            unpacked
+        }
+        Err(e) => {
+            log_write(&format!("embedded resources unpack failed: {e}"));
+            PathBuf::from("resources")
+        }
+    }
+}
+
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/embedded_resources.rs"));
+}
+
+const EMBED_STAMP_FILE: &str = ".embedded-stamp";
+
+/// Writes the resources built into the executable to `dir`. Skipped when `dir` already holds
+/// this build's copy (same content stamp); rewritten after an update changed them.
+pub fn unpack_embedded_resources(dir: &Path) -> std::io::Result<()> {
+    let stamp_path = dir.join(EMBED_STAMP_FILE);
+    let current = fs::read_to_string(&stamp_path).unwrap_or_default();
+    if current.trim() == embedded::STAMP && dir.join("themes.json").exists() {
+        return Ok(());
+    }
+    if embedded::FILES.is_empty() {
+        return Err(std::io::Error::other("no resources embedded in this build"));
+    }
+    for (rel, bytes) in embedded::FILES {
+        let target = dir.join(rel);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&target, bytes)?;
+    }
+    // Written last: an interrupted unpack is redone on the next start.
+    fs::write(&stamp_path, embedded::STAMP)?;
+    Ok(())
 }
 
 fn set_resources_env(path: &Path) {
@@ -589,6 +630,26 @@ pub mod autostart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lone exe must still find every built-in theme: the embedded copy unpacks a complete
+    /// `themes.json`, i18n and thumbs, and a second start reuses it.
+    #[test]
+    fn embedded_resources_unpack_with_builtin_themes() {
+        let dir = std::env::temp_dir().join(format!("diyardesk-embed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        unpack_embedded_resources(&dir).expect("unpack");
+        let themes = crate::themes::load_builtin_themes(&dir);
+        assert!(themes.len() >= 40, "built-in themes unpacked: {}", themes.len());
+        assert!(dir.join("i18n").join("tr.json").exists());
+        assert!(dir.join("thumbs").is_dir());
+        let stamp = fs::read_to_string(dir.join(EMBED_STAMP_FILE)).unwrap();
+        assert_eq!(stamp, embedded::STAMP);
+        // Already current: left untouched.
+        fs::remove_file(dir.join("tokens.json")).unwrap();
+        unpack_embedded_resources(&dir).unwrap();
+        assert!(!dir.join("tokens.json").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn isolated_profile_generates_deterministic_suffix() {

@@ -19,6 +19,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod shell_cards;
+use shell_cards::SHELLS;
+
 /// Initial offscreen preview size; the FBO is resized to the on-screen physical size later.
 const PREVIEW_W: i32 = 640;
 const PREVIEW_H: i32 = 360;
@@ -27,6 +30,14 @@ const PREVIEW_MAX_W: i32 = 1600;
 /// Debounce for writing `settings.json` while a slider is dragged.
 const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(450);
 const STATUS_POLL_INTERVAL: Duration = Duration::from_millis(1500);
+
+/// One card in the Themes catalog grid: a theme (index into `catalog`) or a desktop shell
+/// (index into `SHELLS`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CardRef {
+    Theme(usize),
+    Shell(usize),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsTab {
@@ -284,13 +295,16 @@ struct DaemonStatus {
     paused: bool,
     lan: Option<Value>,
     monitor: Option<PreviewMonitor>,
+    /// Desktop shell the daemon is running right now ("ambxst" / "ml4w" / "caelestia").
+    shell: Option<String>,
 }
 
 /// Single background worker that serializes fire-and-forget IPC writes (slider drags never
 /// stall a frame) and polls `status` / `lan-status` / `get-icons` every 1.5 s.
 struct IpcWorker {
-    tx: mpsc::Sender<Value>,
+    tx: Option<mpsc::Sender<Value>>,
     status: Arc<Mutex<DaemonStatus>>,
+    done: mpsc::Receiver<()>,
 }
 
 impl IpcWorker {
@@ -298,6 +312,7 @@ impl IpcWorker {
         let (tx, rx) = mpsc::channel::<Value>();
         let status = Arc::new(Mutex::new(DaemonStatus::default()));
         let shared = status.clone();
+        let (done_tx, done) = mpsc::channel::<()>();
         let _ = std::thread::Builder::new()
             .name("settings-ipc".into())
             .spawn(move || {
@@ -333,6 +348,7 @@ impl IpcWorker {
                         if let Some(ref v) = st {
                             s.ram_mb = v.get("ramMb").and_then(|x| x.as_f64()).unwrap_or(0.0);
                             s.paused = v.get("paused").and_then(|x| x.as_bool()).unwrap_or(false);
+                            s.shell = v.get("shell").and_then(|x| x.as_str()).map(String::from);
                         }
                         s.lan = lan;
                         if mon.is_some() {
@@ -341,12 +357,26 @@ impl IpcWorker {
                     }
                     ctx.request_repaint();
                 }
+                let _ = done_tx.send(());
             });
-        Self { tx, status }
+        Self {
+            tx: Some(tx),
+            status,
+            done,
+        }
     }
 
     fn fire(&self, req: Value) {
-        let _ = self.tx.send(req);
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(req);
+        }
+    }
+
+    /// Delivers every request still queued (a change made just before the window closed),
+    /// then stops the worker. Bounded so a hung daemon cannot block shutdown.
+    fn finish(&mut self, timeout: Duration) {
+        drop(self.tx.take());
+        let _ = self.done.recv_timeout(timeout);
     }
 }
 
@@ -379,6 +409,8 @@ struct SettingsApp {
     status_rev: u64,
     daemon_connected: bool,
     daemon_ram_mb: f64,
+    /// Wallpaper animation paused by hand (tray, Ctrl+Alt+P, this window), per `status.paused`.
+    daemon_paused: bool,
     autostart_on: bool,
     lan_status: Value,
     status_toast: Option<(String, Instant)>,
@@ -387,6 +419,12 @@ struct SettingsApp {
     fonts_lang: String,
     fonts_all_cjk: bool,
     pending_native_confirm: Option<(PathBuf, String, String)>,
+    /// Shell reported running by the daemon (`status.shell`).
+    active_shell: Option<String>,
+    /// Shell card selected in the Themes catalog (shows its panel instead of a theme).
+    selected_shell: Option<&'static str>,
+    /// Debounced relaunch of the running shell after its options changed.
+    shell_restart_due: Option<(&'static str, Instant)>,
 }
 
 impl SettingsApp {
@@ -424,6 +462,7 @@ impl SettingsApp {
             status_rev: 0,
             daemon_connected: false,
             daemon_ram_mb: 0.0,
+            daemon_paused: false,
             autostart_on: crate::profile::autostart::is_enabled(),
             lan_status: json!({ "active": false }),
             status_toast: None,
@@ -432,6 +471,9 @@ impl SettingsApp {
             fonts_lang,
             fonts_all_cjk: false,
             pending_native_confirm: None,
+            active_shell: None,
+            selected_shell: None,
+            shell_restart_due: None,
         };
         app.rebuild_catalog();
         app.queue_preview_sync();
@@ -479,8 +521,12 @@ impl SettingsApp {
         self.save_due = Some(Instant::now() + SETTINGS_SAVE_DEBOUNCE);
     }
 
+    /// While the daemon runs it is the only writer of `settings.json`: every change made here
+    /// is also sent to it over IPC and persisted there. Writing this window's copy, loaded
+    /// when it opened, would undo whatever the daemon changed meanwhile (a shell switched on
+    /// from the tray, a theme picked with the hotkey). Only write it when the daemon is gone.
     fn flush_settings(&mut self) {
-        if self.save_due.take().is_some() {
+        if self.save_due.take().is_some() && !self.daemon_connected {
             let _ = self.settings.save_to(&self.profile.settings_file());
         }
     }
@@ -495,8 +541,12 @@ impl SettingsApp {
         self.status_rev = st.rev;
         self.daemon_connected = st.connected;
         self.daemon_ram_mb = if st.connected { st.ram_mb } else { 0.0 };
+        self.daemon_paused = st.connected && st.paused;
         if let Some(ref lan) = st.lan {
             self.lan_status = lan.clone();
+        }
+        if st.connected {
+            self.active_shell = st.shell.clone();
         }
         let mon = st.monitor.clone();
         drop(st);
@@ -623,7 +673,10 @@ impl SettingsApp {
                 .apply_preset_file(path, |id| themes::theme_allowed(&res_dir, &th_dir, id))
             {
                 Ok((tid, name)) => {
-                    let _ = self.settings.save_to(&self.profile.settings_file());
+                    // The daemon applies and saves the same preset file itself.
+                    if !self.daemon_connected {
+                        let _ = self.settings.save_to(&self.profile.settings_file());
+                    }
                     self.ipc.fire(json!({
                         "cmd": "apply-preset",
                         "path": path.to_string_lossy(),
@@ -743,6 +796,7 @@ impl eframe::App for SettingsApp {
         if self.save_due.map(|t| Instant::now() >= t).unwrap_or(false) {
             self.flush_settings();
         }
+        self.tick_shell_restart(ctx);
 
         // Handle drag-and-drop files onto Settings window
         let dropped: Vec<PathBuf> = ctx.input(|i| {
@@ -760,7 +814,11 @@ impl eframe::App for SettingsApp {
         // 30 fps only while the live OpenGL preview is actually visible; otherwise idle
         // (egui still repaints immediately on input, and the IPC worker wakes us on new status).
         let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        if self.active_tab == SettingsTab::Themes && self.live_preview && !minimized {
+        if self.active_tab == SettingsTab::Themes
+            && self.selected_shell.is_none()
+            && self.live_preview
+            && !minimized
+        {
             ctx.request_repaint_after(Duration::from_millis(33));
         } else if let Some(due) = self.save_due {
             ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
@@ -847,7 +905,7 @@ impl eframe::App for SettingsApp {
     }
 
     fn on_exit(&mut self, gl: Option<&glow::Context>) {
-        self.save_due = Some(Instant::now());
+        self.ipc.finish(Duration::from_secs(3));
         self.flush_settings();
         if let Some(gl) = gl {
             if let Ok(mut st) = self.preview_gl.lock() {
@@ -858,6 +916,55 @@ impl eframe::App for SettingsApp {
 }
 
 impl SettingsApp {
+    /// Pause / resume the running wallpaper. Shows the daemon's state, so a pause made from
+    /// the tray or with Ctrl+Alt+P is reflected here within one status poll.
+    fn render_pause_button(&mut self, ui: &mut egui::Ui) {
+        let paused = self.daemon_paused;
+        let (label, fill, fg) = if paused {
+            (
+                format!("▶ {}", self.i18n.ui_or("wallpaperResume", "Resume")),
+                Color32::from_rgb(234, 88, 12),
+                Color32::WHITE,
+            )
+        } else {
+            (
+                format!("⏸ {}", self.i18n.ui_or("wallpaperPause", "Pause")),
+                self.accent().gamma_multiply(0.14),
+                self.accent(),
+            )
+        };
+        let clicked = ui
+            .add(
+                egui::Button::new(RichText::new(label).size(11.5).color(fg))
+                    .fill(fill)
+                    .corner_radius(CornerRadius::same(12)),
+            )
+            .on_hover_text(self.i18n.ui_or(
+                "wallpaperPauseTitle",
+                "Pause or resume the wallpaper animation (Ctrl+Alt+P)",
+            ))
+            .clicked();
+        if !clicked {
+            return;
+        }
+        let cmd = if paused { "resume" } else { "pause" };
+        match self.ipc_call(json!({ "cmd": cmd })) {
+            Some(resp) => {
+                self.daemon_paused = resp
+                    .get("paused")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(!paused);
+                let (key, fb) = if self.daemon_paused {
+                    ("wallpaperPausedOsd", "Wallpaper paused")
+                } else {
+                    ("wallpaperResumedOsd", "Wallpaper resumed")
+                };
+                self.show_toast(self.i18n.ui_or(key, fb));
+            }
+            None => self.show_toast(self.i18n.ui_or("daemonOffline", "DiyarDesk is not running")),
+        }
+    }
+
     fn render_header(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("header_bar")
             .frame(
@@ -904,6 +1011,11 @@ impl SettingsApp {
                         })
                         .response
                         .on_hover_text(self.i18n.ui_or("rustOpenGlTitle", "Rust OpenGL"));
+
+                    if self.daemon_connected {
+                        ui.add_space(6.0);
+                        self.render_pause_button(ui);
+                    }
 
                     ui.add_space(16.0);
                     let tabs = [
@@ -1028,6 +1140,7 @@ impl SettingsApp {
                 ui.horizontal_wrapped(|ui| {
                     let cats = [
                         ("all", "catAll", "All"),
+                        ("shells", "desktopShellsTitle", "Desktop Shells"),
                         ("widgets", "catWidgets", "Widgets"),
                         ("design3d", "catDesign3d", "3D & Design"),
                         ("nature", "catNature", "Nature"),
@@ -1050,18 +1163,28 @@ impl SettingsApp {
 
                 let q = self.search_query.trim().to_lowercase();
                 let cat = self.active_category.as_str();
-                let filtered: Vec<usize> = self
-                    .catalog
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| match cat {
-                        "all" => true,
-                        "custom" => t.is_custom,
-                        c => t.category == c,
-                    })
-                    .filter(|(_, t)| q.is_empty() || t.search.contains(&q))
-                    .map(|(i, _)| i)
-                    .collect();
+                // Desktop shells lead "All" and have their own chip; they are not themes.
+                let mut filtered: Vec<CardRef> = Vec::new();
+                if matches!(cat, "all" | "shells") {
+                    for (si, spec) in SHELLS.iter().enumerate() {
+                        if q.is_empty() || self.shell_search_text(spec).contains(&q) {
+                            filtered.push(CardRef::Shell(si));
+                        }
+                    }
+                }
+                filtered.extend(
+                    self.catalog
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| match cat {
+                            "all" => true,
+                            "shells" => false,
+                            "custom" => t.is_custom,
+                            c => t.category == c,
+                        })
+                        .filter(|(_, t)| q.is_empty() || t.search.contains(&q))
+                        .map(|(i, _)| CardRef::Theme(i)),
+                );
 
                 if filtered.is_empty() {
                     ui.add_space(24.0);
@@ -1080,6 +1203,7 @@ impl SettingsApp {
                 }
 
                 let mut clicked_id: Option<String> = None;
+                let mut clicked_shell: Option<&'static str> = None;
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -1093,7 +1217,7 @@ impl SettingsApp {
                         ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
                         for row in filtered.chunks(cols as usize) {
                             ui.horizontal(|ui| {
-                                for &idx in row {
+                                for &card in row {
                                     let (rect, resp) = ui.allocate_exact_size(
                                         Vec2::new(card_w, card_h),
                                         Sense::click(),
@@ -1101,11 +1225,34 @@ impl SettingsApp {
                                     if !ui.is_rect_visible(rect) {
                                         continue;
                                     }
+                                    let idx = match card {
+                                        CardRef::Theme(i) => i,
+                                        CardRef::Shell(si) => {
+                                            let spec = &SHELLS[si];
+                                            let selected = self.selected_shell == Some(spec.id);
+                                            self.paint_shell_card(
+                                                ui,
+                                                rect,
+                                                img_h,
+                                                spec,
+                                                selected,
+                                                resp.hovered(),
+                                            );
+                                            if resp
+                                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                .clicked()
+                                            {
+                                                clicked_shell = Some(spec.id);
+                                            }
+                                            continue;
+                                        }
+                                    };
                                     let (id, title) = {
                                         let e = &self.catalog[idx];
                                         (e.id.clone(), e.title.clone())
                                     };
-                                    let selected = id.eq_ignore_ascii_case(&self.selected_theme);
+                                    let selected = self.selected_shell.is_none()
+                                        && id.eq_ignore_ascii_case(&self.selected_theme);
                                     let thumb = self.get_or_load_thumb(ctx, &id);
                                     self.paint_theme_card(
                                         ui,
@@ -1129,12 +1276,22 @@ impl SettingsApp {
                     });
 
                 if let Some(new_id) = clicked_id {
+                    self.selected_shell = None;
                     self.select_theme(&new_id);
+                }
+                if let Some(sid) = clicked_shell {
+                    self.selected_shell = Some(sid);
                 }
             });
 
         // Right Central Panel: Live Embedded OpenGL 3.3 Preview + Presets + Dynamic Params
         egui::CentralPanel::default().show(ctx, |ui| {
+            if let Some(sid) = self.selected_shell {
+                if let Some(spec) = SHELLS.iter().find(|s| s.id == sid) {
+                    self.render_shell_panel(ui, spec);
+                    return;
+                }
+            }
             let selected_obj = self.find_selected_theme();
             let tid = self.selected_theme.clone();
             let raw_name = selected_obj
@@ -2023,53 +2180,68 @@ impl SettingsApp {
             self.i18n
                 .ui_or("desktopShellsTitle", "Desktop Shells (Pure Rust)"),
         );
-        ui.horizontal_wrapped(|ui| {
-            for (id, glyph, key, fb, tip) in [
-                (
-                    "ambxst",
-                    "✦",
-                    "ambxstShell",
-                    "Ambxst Shell",
-                    "ambxstShellTitle",
-                ),
-                ("ml4w", "◈", "ml4wShell", "ML4W Shell", "ml4wShellTitle"),
-                (
-                    "caelestia",
-                    "✿",
-                    "caelestiaShell",
-                    "Caelestia Shell",
-                    "caelestiaShellTitle",
-                ),
-            ] {
-                let label = format!("{} {}", glyph, self.i18n.ui_or(key, fb));
-                let key_on = format!("{}Enabled", id);
-                let active = self
-                    .settings
-                    .extra
-                    .get(&key_on)
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                if ui
-                    .selectable_label(active, &label)
-                    .on_hover_text(self.i18n.ui_or(tip, ""))
-                    .clicked()
-                {
-                    let action = if active { "off" } else { "on" };
-                    if let Some(resp) = self.ipc_call(json!({ "cmd": id, "action": action })) {
-                        let now_on = resp
-                            .get("active")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(!active);
-                        for other in ["ambxst", "ml4w", "caelestia"] {
-                            self.settings
-                                .extra
-                                .insert(format!("{}Enabled", other), json!(now_on && other == id));
-                        }
-                        self.show_toast(format!("{} {}", label, if now_on { "✓" } else { "✕" }));
+        // One row per shell: name, live state, on/off switch and a shortcut to its settings
+        // card in the Themes tab.
+        let mut toggle: Option<(usize, bool)> = None;
+        let mut configure: Option<&'static str> = None;
+        egui::Grid::new("shell_rows")
+            .num_columns(3)
+            .spacing(Vec2::new(10.0, 6.0))
+            .show(ui, |ui| {
+                for (si, spec) in SHELLS.iter().enumerate() {
+                    let active = self.shell_is_active(spec.id);
+                    let name = format!(
+                        "{} {}",
+                        spec.glyph,
+                        self.i18n.ui_or(spec.name.0, spec.name.1)
+                    );
+                    ui.label(RichText::new(name).strong())
+                        .on_hover_text(self.i18n.ui_or(spec.tip, ""));
+                    let (lbl, fill, fg) = if active {
+                        (
+                            format!("● {}", self.i18n.ui_or("shellActiveBadge", "On")),
+                            Color32::from_rgb(22, 163, 74),
+                            Color32::WHITE,
+                        )
+                    } else {
+                        (
+                            self.i18n.ui_or("shellEnable", "Turn on"),
+                            Color32::from_rgb(51, 65, 85),
+                            Color32::from_rgb(226, 232, 240),
+                        )
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(lbl).color(fg))
+                                .fill(fill)
+                                .min_size(Vec2::new(78.0, 0.0)),
+                        )
+                        .on_hover_text(if active {
+                            self.i18n.ui_or("shellDisable", "Turn off")
+                        } else {
+                            self.i18n.ui_or(spec.tip, "")
+                        })
+                        .clicked()
+                    {
+                        toggle = Some((si, !active));
                     }
+                    if ui
+                        .button("⚙")
+                        .on_hover_text(self.i18n.ui_or("shellAppearance", "Appearance"))
+                        .clicked()
+                    {
+                        configure = Some(spec.id);
+                    }
+                    ui.end_row();
                 }
-            }
-        });
+            });
+        if let Some((si, on)) = toggle {
+            self.set_shell_enabled(&SHELLS[si], on);
+        }
+        if let Some(id) = configure {
+            self.selected_shell = Some(id);
+            self.active_tab = SettingsTab::Themes;
+        }
 
         ui.add_space(10.0);
         ui.separator();
@@ -2198,6 +2370,8 @@ impl SettingsApp {
             .spacing([14.0, 4.0])
             .show(ui, |ui| {
                 for (keys, key, fb) in [
+                    ("Alt / Alt+Space / Ctrl+Alt+Space", "shellLauncherKey", "Launcher shortcut"),
+                    ("Ctrl+Alt+P", "wallpaperPauseHotkey", "Pause / resume wallpaper"),
                     ("Ctrl+Alt+T", "switcherTitle", "Theme Switcher"),
                     (
                         "Ctrl+Alt+← / →",
@@ -2625,6 +2799,40 @@ fn format_numeric(val: f64, fmt: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Closing the window right after a change must still deliver it: the daemon is the one
+    /// that persists it now, so a request dropped on exit would be a lost setting.
+    #[test]
+    fn ipc_worker_delivers_queued_requests_before_finishing() {
+        let pipe = format!(r"\\.\pipe\DiyarDesk_Test_Drain_{}", std::process::id());
+        let (server, rx) = crate::ipc::IpcServer::start(&pipe).expect("start ipc server");
+        let handler = std::thread::spawn(move || {
+            let mut keys = Vec::new();
+            while let Ok(inc) = rx.recv_timeout(Duration::from_secs(3)) {
+                if inc.request["cmd"] == "set-setting" {
+                    keys.push(inc.request["key"].as_str().unwrap_or("").to_string());
+                }
+                let _ = inc.reply_tx.send(json!({ "ok": true }));
+                if keys.len() == 12 {
+                    break;
+                }
+            }
+            keys
+        });
+        let mut worker = IpcWorker::spawn(pipe, egui::Context::default());
+        for i in 0..12 {
+            worker.fire(json!({ "cmd": "set-setting", "key": format!("k{i}"), "value": i }));
+        }
+        worker.finish(Duration::from_secs(10));
+        worker.fire(json!({ "cmd": "set-setting", "key": "late", "value": 0 }));
+        let keys = handler.join().unwrap();
+        server.stop();
+        let want: Vec<String> = (0..12).map(|i| format!("k{i}")).collect();
+        assert_eq!(
+            keys, want,
+            "queued requests are delivered in order before shutdown"
+        );
+    }
 
     fn mon(w: f32, h: f32, dpi: f32) -> PreviewMonitor {
         PreviewMonitor {

@@ -18,7 +18,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, VK_H, VK_LEFT,
-    VK_RIGHT, VK_T,
+    VK_P, VK_RIGHT, VK_T,
 };
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
@@ -40,6 +40,7 @@ pub const HOTKEY_MENU: i32 = 1;
 pub const HOTKEY_SWITCHER: i32 = 2;
 pub const HOTKEY_NEXT_THEME: i32 = 3;
 pub const HOTKEY_PREV_THEME: i32 = 4;
+pub const HOTKEY_TOGGLE_PAUSE: i32 = 5;
 
 const CMD_OPEN_SETTINGS: u32 = 1001;
 const CMD_OPEN_SWITCHER: u32 = 1002;
@@ -220,6 +221,7 @@ impl TrayHost {
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_SWITCHER, mods, VK_T.0 as u32) };
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_NEXT_THEME, mods, VK_RIGHT.0 as u32) };
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_PREV_THEME, mods, VK_LEFT.0 as u32) };
+        let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_TOGGLE_PAUSE, mods, VK_P.0 as u32) };
 
         log_write(&format!("TrayHost ready (Ctrl+Alt+H={})", h1));
         Ok((
@@ -342,6 +344,7 @@ impl TrayHost {
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_SWITCHER);
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_NEXT_THEME);
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_PREV_THEME);
+                let _ = UnregisterHotKey(self.hwnd, HOTKEY_TOGGLE_PAUSE);
                 let _ = WTSUnRegisterSessionNotification(self.hwnd);
                 let nid = NOTIFYICONDATAW {
                     cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
@@ -440,6 +443,7 @@ unsafe extern "system" fn tray_wnd_proc(
                 HOTKEY_SWITCHER => emit_tray(TrayEvent::OpenSwitcher),
                 HOTKEY_NEXT_THEME => emit_tray(TrayEvent::NextTheme),
                 HOTKEY_PREV_THEME => emit_tray(TrayEvent::PrevTheme),
+                HOTKEY_TOGGLE_PAUSE => emit_tray(TrayEvent::TogglePause),
                 _ => {}
             }
             LRESULT(0)

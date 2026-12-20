@@ -7,6 +7,7 @@ pub mod i18n;
 pub mod icons;
 pub mod ipc;
 pub mod lan_sync;
+pub mod memory;
 pub mod osd;
 pub mod profile;
 pub mod settings;

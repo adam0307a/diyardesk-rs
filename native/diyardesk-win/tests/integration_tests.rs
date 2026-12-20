@@ -366,7 +366,7 @@ fn indexed_group_option_and_preset_translations_resolve() {
 fn every_windows_ui_key_exists_in_all_eight_languages() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![];
-    for dir in [src.clone(), src.join("shells")] {
+    for dir in [src.clone(), src.join("shells"), src.join("ui_settings")] {
         for e in fs::read_dir(dir).unwrap().flatten() {
             if e.path().extension().and_then(|x| x.to_str()) == Some("rs") {
                 files.push(e.path());
