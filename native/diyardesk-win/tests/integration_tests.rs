@@ -341,3 +341,70 @@ fn all_three_pure_rust_shells_parse_and_preserve_settings_keys() {
     assert!(Ml4wPalette::get_by_id("light", seed).is_light);
     assert!(CaelestiaPalette::get_by_id("light", seed).is_light);
 }
+
+#[test]
+fn indexed_group_option_and_preset_translations_resolve() {
+    let res = repo_resources();
+    let tr = I18n::load(&res, "tr");
+    // Groups and option labels are stored as arrays in theme order.
+    assert_eq!(tr.group_name("meadow", 0, "图标周围"), "Simgelerin çevresi");
+    assert_eq!(tr.group_name("meadow", 2, "角色"), "Karakterler");
+    assert_eq!(
+        tr.param_option("meadow", "showBoy", 1, "1", "显示"),
+        "Göster"
+    );
+    // Out-of-range index falls back to the raw label.
+    assert_eq!(tr.group_name("meadow", 99, "raw"), "raw");
+    // Presets are keyed by preset id.
+    assert_eq!(
+        tr.preset_name("turkish-flag", "starry-night", "Starry Night"),
+        "Yıldızlı Gece"
+    );
+}
+
+#[test]
+fn every_windows_ui_key_exists_in_all_eight_languages() {
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![];
+    for dir in [src.clone(), src.join("shells"), src.join("ui_settings")] {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            if e.path().extension().and_then(|x| x.to_str()) == Some("rs") {
+                files.push(e.path());
+            }
+        }
+    }
+    let mut keys = std::collections::BTreeSet::new();
+    for f in files {
+        let text = fs::read_to_string(f).unwrap();
+        let mut rest = text.as_str();
+        while let Some(pos) = rest.find("ui_or(") {
+            rest = &rest[pos + 6..];
+            let trimmed = rest.trim_start();
+            if let Some(stripped) = trimmed.strip_prefix('"') {
+                if let Some(end) = stripped.find('"') {
+                    keys.insert(stripped[..end].to_string());
+                }
+            }
+        }
+    }
+    assert!(
+        keys.len() > 50,
+        "expected many ui_or keys, got {}",
+        keys.len()
+    );
+    for &(code, _) in SUPPORTED_LANGS {
+        if code == "auto" {
+            continue;
+        }
+        let raw =
+            fs::read_to_string(repo_resources().join("i18n").join(format!("{code}.json"))).unwrap();
+        let doc: Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).unwrap();
+        let missing: Vec<&String> = keys
+            .iter()
+            .filter(|k| {
+                doc["ui"].get(k.as_str()).is_none() && doc["host"].get(k.as_str()).is_none()
+            })
+            .collect();
+        assert!(missing.is_empty(), "{code} is missing UI keys: {missing:?}");
+    }
+}

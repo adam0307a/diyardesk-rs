@@ -2,17 +2,26 @@ use chrono::{Local, Timelike};
 use serde_json::json;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
-use windows::core::PCWSTR;
+use windows::core::{Interface, PCWSTR};
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
-use windows::Win32::Foundation::{CloseHandle, FILETIME};
+use windows::Storage::Streams::DataReader;
+use windows::Win32::Foundation::{CloseHandle, BOOL, FILETIME, HWND, LPARAM, S_OK};
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
-use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2,
+    IMMDeviceEnumerator, MMDeviceEnumerator,
+};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+    COINIT_MULTITHREADED,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -26,6 +35,9 @@ use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTAT
 use windows::Win32::System::Threading::{GetCurrentProcess, GetSystemTimes};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYEVENTF_KEYUP, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
 };
 
 fn to_wide(s: &str) -> Vec<u16> {
@@ -54,7 +66,10 @@ pub fn current_process_ram_mb() -> f64 {
 
 /// Core Audio output peak meter + CPU/RAM/Battery telemetry bridge.
 pub struct SystemBridge {
+    enumerator: Option<IMMDeviceEnumerator>,
     meter: Option<IAudioMeterInformation>,
+    meter_device_id: String,
+    last_meter_verify: Instant,
     prev_idle: u64,
     prev_kernel: u64,
     prev_user: u64,
@@ -63,7 +78,10 @@ pub struct SystemBridge {
 impl SystemBridge {
     pub fn new() -> Self {
         let mut s = Self {
+            enumerator: None,
             meter: None,
+            meter_device_id: String::new(),
+            last_meter_verify: Instant::now() - Duration::from_secs(10),
             prev_idle: 0,
             prev_kernel: 0,
             prev_user: 0,
@@ -74,22 +92,41 @@ impl SystemBridge {
     }
 
     fn init_audio_meter(&mut self) {
+        self.last_meter_verify = Instant::now();
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let enumerator: Result<IMMDeviceEnumerator, _> =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL);
-            if let Ok(en) = enumerator {
-                if let Ok(dev) = en.GetDefaultAudioEndpoint(eRender, eConsole) {
-                    if let Ok(meter) = dev.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) {
-                        self.meter = Some(meter);
-                    }
+            if self.enumerator.is_none() {
+                self.enumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok();
+            }
+            let Some(ref en) = self.enumerator else {
+                return;
+            };
+            if let Ok(dev) = en.GetDefaultAudioEndpoint(eRender, eConsole) {
+                let cur_id = dev
+                    .GetId()
+                    .ok()
+                    .map(|pw| {
+                        let s = pw.to_string().unwrap_or_default();
+                        CoTaskMemFree(Some(pw.0 as *const _));
+                        s
+                    })
+                    .unwrap_or_default();
+                if self.meter.is_some()
+                    && !cur_id.is_empty()
+                    && cur_id.eq_ignore_ascii_case(&self.meter_device_id)
+                {
+                    return;
+                }
+                if let Ok(meter) = dev.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) {
+                    self.meter = Some(meter);
+                    self.meter_device_id = cur_id;
                 }
             }
         }
     }
 
     pub fn sample_audio_peak(&mut self) -> f32 {
-        if self.meter.is_none() {
+        if self.meter.is_none() || self.last_meter_verify.elapsed() >= Duration::from_secs(2) {
             self.init_audio_meter();
         }
         if let Some(ref m) = self.meter {
@@ -99,6 +136,7 @@ impl SystemBridge {
                     Err(_) => {
                         // Audio device may have changed; re-acquire on next call.
                         self.meter = None;
+                        self.meter_device_id.clear();
                     }
                 }
             }
@@ -178,56 +216,112 @@ impl Default for SystemBridge {
     }
 }
 
-/// WinRT GlobalSystemMediaTransportControls bridge + media key control.
+/// Snapshot of the currently playing (or paused) media session from Windows SMTC or WASAPI.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MediaSnapshot {
+    pub active: bool,
+    pub playing: bool,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub source: String,
+    pub art_key: String,
+    pub art_bytes: Option<Vec<u8>>,
+}
+
+enum MediaCmd {
+    Action(String),
+    Stop,
+}
+
+/// WinRT GlobalSystemMediaTransportControls bridge + WASAPI active audio fallback + media control.
+///
+/// Runs all WinRT SMTC async calls on a dedicated `COINIT_MULTITHREADED` (MTA) worker thread so
+/// `IAsyncOperation::get()` works reliably even when `MediaBridge` is owned by an STA `eframe`/
+/// `winit` GUI thread, and never stalls UI rendering.
 pub struct MediaBridge {
-    manager: Option<GlobalSystemMediaTransportControlsSessionManager>,
+    shared: Arc<Mutex<MediaSnapshot>>,
+    cmd_tx: mpsc::Sender<MediaCmd>,
+    join: Option<JoinHandle<()>>,
 }
 
 impl MediaBridge {
     pub fn new() -> Self {
-        let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-            .ok()
-            .and_then(|op| op.get().ok());
-        Self { manager }
+        let shared = Arc::new(Mutex::new(MediaSnapshot::default()));
+        let (cmd_tx, cmd_rx) = mpsc::channel();
+        let worker_shared = Arc::clone(&shared);
+
+        let join = thread::Builder::new()
+            .name("diyardesk-media-smtc".into())
+            .spawn(move || {
+                let com_ok = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+                let mut mgr: Option<GlobalSystemMediaTransportControlsSessionManager> = None;
+                let mut cached_art_key = String::new();
+                let mut cached_art_bytes: Option<Vec<u8>> = None;
+
+                loop {
+                    let snap = poll_media_mta(&mut mgr, &mut cached_art_key, &mut cached_art_bytes);
+                    if let Ok(mut g) = worker_shared.lock() {
+                        *g = snap;
+                    }
+
+                    match cmd_rx.recv_timeout(Duration::from_millis(650)) {
+                        Ok(MediaCmd::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        Ok(MediaCmd::Action(act)) => {
+                            execute_media_command_mta(&mut mgr, &act);
+                            // Brief settle delay before immediately re-polling SMTC for crisp UI feedback.
+                            thread::sleep(Duration::from_millis(140));
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+
+                drop(mgr);
+                if com_ok {
+                    unsafe { CoUninitialize() };
+                }
+            })
+            .ok();
+
+        Self {
+            shared,
+            cmd_tx,
+            join,
+        }
     }
 
+    /// Returns the latest non-blocking media snapshot (always sub-microsecond).
+    pub fn snapshot(&self) -> MediaSnapshot {
+        self.shared.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    /// Returns JSON payload for the live wallpaper engine / shell telemetry.
     pub fn poll_state_json(&mut self) -> Option<String> {
-        if self.manager.is_none() {
-            self.manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-                .ok()
-                .and_then(|op| op.get().ok());
-        }
-        let mgr = self.manager.as_ref()?;
-        let session = mgr.GetCurrentSession().ok()?;
-        let playing = session
-            .GetPlaybackInfo()
-            .ok()
-            .and_then(|i| i.PlaybackStatus().ok())
-            .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
-            .unwrap_or(false);
-        let props = session
-            .TryGetMediaPropertiesAsync()
-            .ok()
-            .and_then(|op| op.get().ok());
-        let (title, artist, album) = if let Some(p) = props {
-            (
-                p.Title().map(|s| s.to_string()).unwrap_or_default(),
-                p.Artist().map(|s| s.to_string()).unwrap_or_default(),
-                p.AlbumTitle().map(|s| s.to_string()).unwrap_or_default(),
-            )
-        } else {
-            (String::new(), String::new(), String::new())
-        };
+        let s = self.snapshot();
         Some(
             json!({
                 "t": "mediaState",
-                "playing": playing,
-                "title": title,
-                "artist": artist,
-                "album": album,
+                "active": s.active,
+                "playing": s.playing,
+                "title": s.title,
+                "artist": s.artist,
+                "album": s.album,
+                "source": s.source,
             })
             .to_string(),
         )
+    }
+
+    /// Dispatches Play/Pause, Next, or Previous directly to the active SMTC session on the MTA
+    /// worker thread, falling back to hardware media keys if no SMTC session exists.
+    pub fn send_command(&self, action: &str) {
+        if self
+            .cmd_tx
+            .send(MediaCmd::Action(action.to_string()))
+            .is_err()
+        {
+            Self::send_media_command(action);
+        }
     }
 
     pub fn send_media_command(action: &str) {
@@ -244,10 +338,505 @@ impl MediaBridge {
     }
 }
 
+impl Drop for MediaBridge {
+    fn drop(&mut self) {
+        let _ = self.cmd_tx.send(MediaCmd::Stop);
+        if let Some(h) = self.join.take() {
+            let _ = h.join();
+        }
+    }
+}
+
 impl Default for MediaBridge {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn ensure_smtc_manager(
+    mgr: &mut Option<GlobalSystemMediaTransportControlsSessionManager>,
+) -> Option<&GlobalSystemMediaTransportControlsSessionManager> {
+    if mgr.is_none() {
+        *mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+            .ok()
+            .and_then(|op| op.get().ok());
+    }
+    mgr.as_ref()
+}
+
+fn pick_best_smtc_session(
+    mgr: &GlobalSystemMediaTransportControlsSessionManager,
+) -> Option<GlobalSystemMediaTransportControlsSession> {
+    let mut best_playing: Option<(i32, GlobalSystemMediaTransportControlsSession)> = None;
+    let mut best_paused: Option<(i32, GlobalSystemMediaTransportControlsSession)> = None;
+
+    if let Ok(list) = mgr.GetSessions() {
+        let count = list.Size().unwrap_or(0);
+        for i in 0..count {
+            let Ok(s) = list.GetAt(i) else { continue };
+            let status = s
+                .GetPlaybackInfo()
+                .ok()
+                .and_then(|info| info.PlaybackStatus().ok());
+            let is_playing =
+                status == Some(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+            let is_paused =
+                status == Some(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused);
+            let has_meta = s
+                .TryGetMediaPropertiesAsync()
+                .ok()
+                .and_then(|op| op.get().ok())
+                .map(|p| {
+                    !p.Title()
+                        .map(|t| t.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty()
+                        || !p
+                            .Artist()
+                            .map(|a| a.to_string())
+                            .unwrap_or_default()
+                            .trim()
+                            .is_empty()
+                })
+                .unwrap_or(false);
+            let score = i32::from(has_meta) * 2 + i32::from(is_paused);
+            if is_playing {
+                if best_playing
+                    .as_ref()
+                    .map(|(sc, _)| score > *sc)
+                    .unwrap_or(true)
+                {
+                    best_playing = Some((score, s));
+                }
+            } else if (has_meta || is_paused)
+                && best_paused
+                    .as_ref()
+                    .map(|(sc, _)| score > *sc)
+                    .unwrap_or(true)
+            {
+                best_paused = Some((score, s));
+            }
+        }
+    }
+
+    if let Some((_, s)) = best_playing {
+        return Some(s);
+    }
+    if let Ok(cur) = mgr.GetCurrentSession() {
+        return Some(cur);
+    }
+    best_paused.map(|(_, s)| s)
+}
+
+fn execute_media_command_mta(
+    mgr: &mut Option<GlobalSystemMediaTransportControlsSessionManager>,
+    action: &str,
+) {
+    if let Some(m) = ensure_smtc_manager(mgr) {
+        if let Some(session) = pick_best_smtc_session(m) {
+            let handled = match action {
+                "playPause" | "toggle" => session
+                    .TryTogglePlayPauseAsync()
+                    .ok()
+                    .and_then(|op| op.get().ok())
+                    .unwrap_or(false),
+                "next" => session
+                    .TrySkipNextAsync()
+                    .ok()
+                    .and_then(|op| op.get().ok())
+                    .unwrap_or(false),
+                "prev" | "previous" => session
+                    .TrySkipPreviousAsync()
+                    .ok()
+                    .and_then(|op| op.get().ok())
+                    .unwrap_or(false),
+                _ => false,
+            };
+            if handled {
+                return;
+            }
+        }
+    }
+    MediaBridge::send_media_command(action);
+}
+
+fn poll_media_mta(
+    mgr: &mut Option<GlobalSystemMediaTransportControlsSessionManager>,
+    cached_art_key: &mut String,
+    cached_art_bytes: &mut Option<Vec<u8>>,
+) -> MediaSnapshot {
+    if let Some(m) = ensure_smtc_manager(mgr) {
+        if let Some(session) = pick_best_smtc_session(m) {
+            let playing = session
+                .GetPlaybackInfo()
+                .ok()
+                .and_then(|i| i.PlaybackStatus().ok())
+                .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                .unwrap_or(false);
+            let source_raw = session
+                .SourceAppUserModelId()
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            let source = friendly_app_name(&source_raw);
+
+            let props = session
+                .TryGetMediaPropertiesAsync()
+                .ok()
+                .and_then(|op| op.get().ok());
+            let (title, artist, album) = if let Some(ref p) = props {
+                (
+                    p.Title()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                    p.Artist()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                    p.AlbumTitle()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                )
+            } else {
+                (String::new(), String::new(), String::new())
+            };
+
+            let active = playing || !title.is_empty() || !artist.is_empty();
+            if active {
+                let art_key = format!("{}|{}|{}|{}", source, title, artist, album);
+                if *cached_art_key != art_key {
+                    *cached_art_key = art_key.clone();
+                    *cached_art_bytes = props
+                        .as_ref()
+                        .and_then(|p| p.Thumbnail().ok())
+                        .and_then(read_smtc_thumbnail_bytes);
+                }
+                return MediaSnapshot {
+                    active: true,
+                    playing,
+                    title: if title.is_empty() {
+                        source.clone()
+                    } else {
+                        title
+                    },
+                    artist: if artist.is_empty() {
+                        source.clone()
+                    } else {
+                        artist
+                    },
+                    album,
+                    source,
+                    art_key,
+                    art_bytes: cached_art_bytes.clone(),
+                };
+            }
+        }
+    }
+
+    // Fallback when SMTC has no active session (e.g. browsers with hardware media keys disabled,
+    // mpv, older VLC/foobar2000): inspect active WASAPI audio sessions and match their window title.
+    if let Some(fb) = poll_wasapi_audio_fallback() {
+        return fb;
+    }
+
+    cached_art_key.clear();
+    *cached_art_bytes = None;
+    MediaSnapshot::default()
+}
+
+fn read_smtc_thumbnail_bytes(
+    thumb: windows::Storage::Streams::IRandomAccessStreamReference,
+) -> Option<Vec<u8>> {
+    let stream = thumb.OpenReadAsync().ok()?.get().ok()?;
+    let size = stream.Size().ok()?;
+    if size == 0 || size > 512 * 1024 {
+        return None;
+    }
+    let len = size as u32;
+    let reader = DataReader::CreateDataReader(&stream).ok()?;
+    let loaded = reader.LoadAsync(len).ok()?.get().ok()?;
+    if loaded == 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; loaded as usize];
+    reader.ReadBytes(&mut buf).ok()?;
+    Some(buf)
+}
+
+/// Fallback media detection via Core Audio `IAudioSessionManager2`: finds an actively playing
+/// audio stream (`AudioSessionStateActive` + live peak > 0.001) and extracts a clean title/artist
+/// from the owning process's window title.
+fn poll_wasapi_audio_fallback() -> Option<MediaSnapshot> {
+    unsafe {
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let dev = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        let smgr: IAudioSessionManager2 = dev.Activate(CLSCTX_ALL, None).ok()?;
+        let list = smgr.GetSessionEnumerator().ok()?;
+        let count = list.GetCount().ok()?;
+        let self_pid = std::process::id();
+
+        let mut best: Option<(f32, u32, String)> = None;
+        for i in 0..count {
+            let Ok(ctrl) = list.GetSession(i) else {
+                continue;
+            };
+            if ctrl.GetState().ok() != Some(AudioSessionStateActive) {
+                continue;
+            }
+            let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+                continue;
+            };
+            if ctrl2.IsSystemSoundsSession() == S_OK {
+                continue;
+            }
+            let pid = ctrl2.GetProcessId().unwrap_or(0);
+            if pid == 0 || pid == self_pid {
+                continue;
+            }
+            let peak = ctrl
+                .cast::<IAudioMeterInformation>()
+                .ok()
+                .and_then(|m| m.GetPeakValue().ok())
+                .unwrap_or(0.0);
+            if peak <= 0.001 {
+                continue;
+            }
+            let disp = ctrl
+                .GetDisplayName()
+                .ok()
+                .map(|pw| {
+                    let s = pw.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(pw.0 as *const _));
+                    s
+                })
+                .unwrap_or_default();
+            if best.as_ref().map(|(bp, _, _)| peak > *bp).unwrap_or(true) {
+                best = Some((peak, pid, disp));
+            }
+        }
+
+        let (_, pid, disp) = best?;
+        let proc_name = process_name_for_pid(pid).unwrap_or_default();
+        let win_title = find_best_window_title_for_pid(pid);
+        let fallback_source = if !proc_name.is_empty() {
+            friendly_app_name(&proc_name)
+        } else {
+            friendly_app_name(&disp)
+        };
+        let (title, artist) = parse_media_window_title(&win_title, &fallback_source);
+        if title.is_empty() {
+            return None;
+        }
+        Some(MediaSnapshot {
+            active: true,
+            playing: true,
+            title,
+            artist,
+            album: String::new(),
+            source: fallback_source,
+            art_key: String::new(),
+            art_bytes: None,
+        })
+    }
+}
+
+fn process_name_for_pid(target_pid: u32) -> Option<String> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut out = None;
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                if entry.th32ProcessID == target_pid {
+                    let len = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len());
+                    out = Some(String::from_utf16_lossy(&entry.szExeFile[..len]));
+                    break;
+                }
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+        out
+    }
+}
+
+fn find_best_window_title_for_pid(target_pid: u32) -> String {
+    struct Ctx {
+        pid: u32,
+        best: String,
+    }
+    let mut ctx = Ctx {
+        pid: target_pid,
+        best: String::new(),
+    };
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut wpid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut wpid));
+        if wpid != ctx.pid {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 256];
+        let n = GetWindowTextW(hwnd, &mut buf) as usize;
+        if n > 0 {
+            let s = String::from_utf16_lossy(&buf[..n.min(buf.len())])
+                .trim()
+                .to_string();
+            if s.len() > ctx.best.len() {
+                ctx.best = s;
+            }
+        }
+        BOOL(1)
+    }
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.best
+}
+
+pub(crate) fn friendly_app_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "Windows SMTC".to_string();
+    }
+    let low = trimmed.to_ascii_lowercase();
+    if low.contains("spotify") {
+        return "Spotify".into();
+    }
+    if low.contains("brave") {
+        return "Brave".into();
+    }
+    if low.contains("chrome") {
+        return "Chrome".into();
+    }
+    if low.contains("msedge") || low.contains("edge") {
+        return "Edge".into();
+    }
+    if low.contains("firefox") {
+        return "Firefox".into();
+    }
+    if low.contains("opera") {
+        return "Opera".into();
+    }
+    if low.contains("vivaldi") {
+        return "Vivaldi".into();
+    }
+    if low.contains("vlc") {
+        return "VLC".into();
+    }
+    if low.contains("applemusic") || low.contains("itunes") {
+        return "Apple Music".into();
+    }
+    if low.contains("zunemusic") || low.contains("mediaplayer") {
+        return "Media Player".into();
+    }
+    if low.contains("youtube") {
+        return "YouTube Music".into();
+    }
+    if low.contains("mpv") {
+        return "mpv".into();
+    }
+    if low.contains("foobar") {
+        return "foobar2000".into();
+    }
+    if low.contains("discord") {
+        return "Discord".into();
+    }
+    let tail = trimmed.rsplit(['\\', '/', '!']).next().unwrap_or(trimmed);
+    let stem = tail
+        .strip_suffix(".exe")
+        .or_else(|| tail.strip_suffix(".EXE"))
+        .unwrap_or(tail)
+        .trim();
+    if stem.is_empty() {
+        "Windows SMTC".into()
+    } else {
+        stem.to_string()
+    }
+}
+
+pub(crate) fn parse_media_window_title(win_title: &str, source: &str) -> (String, String) {
+    let mut s = win_title.trim().to_string();
+    if s.is_empty() {
+        return (
+            if source == "Windows SMTC" {
+                String::new()
+            } else {
+                source.to_string()
+            },
+            source.to_string(),
+        );
+    }
+    // Strip common browser / player suffixes from window titles.
+    let mut site = String::new();
+    for suffix in [
+        " - Brave",
+        " - Google Chrome",
+        " - Microsoft\u{200b} Edge",
+        " - Microsoft Edge",
+        " — Mozilla Firefox",
+        " - Mozilla Firefox",
+        " - Opera",
+        " - Vivaldi",
+        " - VLC media player",
+        " - mpv",
+    ] {
+        if let Some(rest) = s.strip_suffix(suffix) {
+            s = rest.trim().to_string();
+        }
+    }
+    for service in [
+        (" - YouTube Music", "YouTube Music"),
+        (" - YouTube", "YouTube"),
+        (" - SoundCloud", "SoundCloud"),
+        (" - Spotify", "Spotify"),
+        (" • Spotify", "Spotify"),
+    ] {
+        if let Some(rest) = s.strip_suffix(service.0) {
+            s = rest.trim().to_string();
+            site = service.1.to_string();
+        }
+    }
+    // Strip leading YouTube notification count like "(3) Song Name"
+    if s.starts_with('(') {
+        if let Some(close) = s.find(')') {
+            if close > 1 && s[1..close].chars().all(|c| c.is_ascii_digit()) {
+                s = s[close + 1..].trim().to_string();
+            }
+        }
+    }
+    // Split "Artist - Track" if present
+    if let Some((left, right)) = s.split_once(" - ") {
+        let l = left.trim();
+        let r = right.trim();
+        if !l.is_empty() && !r.is_empty() {
+            return (r.to_string(), l.to_string());
+        }
+    }
+    let artist = if !site.is_empty() {
+        site
+    } else {
+        source.to_string()
+    };
+    (s, artist)
 }
 
 /// Detects Windows Dark/Light theme and computes local solar elevation for Solar Sync.
@@ -486,5 +1075,85 @@ impl ResourceWatchdog {
 impl Default for ResourceWatchdog {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Com::COINIT_APARTMENTTHREADED;
+
+    #[test]
+    fn friendly_app_name_cleans_aumids_and_paths() {
+        assert_eq!(friendly_app_name("Spotify.exe"), "Spotify");
+        assert_eq!(
+            friendly_app_name("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"),
+            "Spotify"
+        );
+        assert_eq!(
+            friendly_app_name(
+                r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+            ),
+            "Brave"
+        );
+        assert_eq!(
+            friendly_app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"),
+            "Media Player"
+        );
+        assert_eq!(friendly_app_name(""), "Windows SMTC");
+    }
+
+    #[test]
+    fn parse_media_window_title_extracts_artist_and_track() {
+        assert_eq!(
+            parse_media_window_title("(2) Daft Punk - Instant Crush - YouTube - Brave", "Brave"),
+            ("Instant Crush".to_string(), "Daft Punk".to_string())
+        );
+        assert_eq!(
+            parse_media_window_title("Lofi Beats Radio - YouTube - Google Chrome", "Chrome"),
+            ("Lofi Beats Radio".to_string(), "YouTube".to_string())
+        );
+        assert_eq!(
+            parse_media_window_title("Track 01 - VLC media player", "VLC"),
+            ("Track 01".to_string(), "VLC".to_string())
+        );
+    }
+
+    #[test]
+    fn media_bridge_initializes_cleanly_from_sta_thread() {
+        // Verify SMTC manager actually acquires on the MTA thread.
+        let mta_ok = std::thread::spawn(|| {
+            let com_ok = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+            let mut mgr = None;
+            let acquired = ensure_smtc_manager(&mut mgr).is_some();
+            drop(mgr);
+            if com_ok {
+                unsafe { CoUninitialize() };
+            }
+            acquired
+        })
+        .join()
+        .expect("MTA probe thread");
+        assert!(
+            mta_ok,
+            "WinRT SMTC session manager must acquire cleanly on MTA thread"
+        );
+
+        // Simulates eframe/winit STA UI thread: MediaBridge runs SMTC on its own MTA worker thread
+        // so creating, polling, and dropping never deadlocks or blocks the STA thread.
+        let handle = std::thread::spawn(|| {
+            let sta = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
+            let mut bridge = MediaBridge::new();
+            std::thread::sleep(Duration::from_millis(120));
+            let json_str = bridge.poll_state_json().expect("mediaState JSON");
+            let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("valid JSON");
+            assert_eq!(parsed["t"], "mediaState");
+            assert!(parsed["playing"].is_boolean());
+            drop(bridge);
+            if sta {
+                unsafe { CoUninitialize() };
+            }
+        });
+        handle.join().expect("STA MediaBridge test thread");
     }
 }

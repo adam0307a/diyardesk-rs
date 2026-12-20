@@ -109,8 +109,12 @@ impl I18n {
             .unwrap_or_else(|| fallback.to_string())
     }
 
-    pub fn group_name(&self, theme_id: &str, raw_group: &str) -> String {
-        self.lookup(&["themes", theme_id, "groups", raw_group])
+    /// Localized group title. Translation files store groups as an array in theme order;
+    /// a name-keyed object is also accepted.
+    pub fn group_name(&self, theme_id: &str, index: usize, raw_group: &str) -> String {
+        let idx = index.to_string();
+        self.lookup(&["themes", theme_id, "groups", &idx])
+            .or_else(|| self.lookup(&["themes", theme_id, "groups", raw_group]))
             .unwrap_or_else(|| raw_group.to_string())
     }
 
@@ -124,13 +128,26 @@ impl I18n {
             .unwrap_or_else(|| fallback.to_string())
     }
 
-    pub fn param_option(&self, theme_id: &str, key: &str, opt_val: &str, fallback: &str) -> String {
-        self.lookup(&["themes", theme_id, "params", key, "options", opt_val])
+    /// Localized option label for the option at `index` (array form), falling back to an
+    /// object keyed by the option value.
+    pub fn param_option(
+        &self,
+        theme_id: &str,
+        key: &str,
+        index: usize,
+        opt_val: &str,
+        fallback: &str,
+    ) -> String {
+        let idx = index.to_string();
+        self.lookup(&["themes", theme_id, "params", key, "options", &idx])
+            .or_else(|| self.lookup(&["themes", theme_id, "params", key, "options", opt_val]))
             .unwrap_or_else(|| fallback.to_string())
     }
 
-    pub fn preset_name(&self, theme_id: &str, raw_name: &str) -> String {
-        self.lookup(&["themes", theme_id, "presets", raw_name])
+    /// Localized preset name, keyed by preset id (falls back to the raw name as key).
+    pub fn preset_name(&self, theme_id: &str, preset_id: &str, raw_name: &str) -> String {
+        self.lookup(&["themes", theme_id, "presets", preset_id])
+            .or_else(|| self.lookup(&["themes", theme_id, "presets", raw_name]))
             .unwrap_or_else(|| raw_name.to_string())
     }
 
@@ -161,7 +178,10 @@ impl I18n {
 fn dig_str<'a>(root: &'a Value, path: &[&str]) -> Option<&'a str> {
     let mut cur = root;
     for seg in path {
-        cur = cur.get(*seg)?;
+        cur = match cur {
+            Value::Array(arr) => arr.get(seg.parse::<usize>().ok()?)?,
+            _ => cur.get(*seg)?,
+        };
     }
     cur.as_str().filter(|s| !s.is_empty())
 }

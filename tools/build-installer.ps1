@@ -9,6 +9,8 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid package version' }
 $dist = Join-Path $root 'dist'
 $cache = Join-Path $dist 'installer-tools'
 $payload = Join-Path $dist ('payload-' + [Guid]::NewGuid().ToString('N'))
+# Leftovers from interrupted earlier runs.
+Get-ChildItem -LiteralPath $dist -Directory -Filter 'payload-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $cache, $payload | Out-Null
 if (-not $SkipBuild) { & (Join-Path $root 'host\build.ps1') }
 
@@ -46,7 +48,7 @@ $sources = New-Object System.Collections.Generic.List[string]
 foreach ($f in @('.gitattributes', '.gitignore', 'AGENTS.md', 'LICENSE', 'NOTICE', 'README.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md',
     'host\DesklandPreview.ico', 'host\README.md', 'host\app.manifest', 'host\build.ps1', 'host\inspect.ps1',
     'native\diyardesk-gl\Cargo.toml', 'native\diyardesk-win\Cargo.toml', 'native\diyardesk-win\build.rs',
-    'tools\build-installer.ps1', 'tools\installer.nsi', 'tools\version.json')) {
+    'tools\build-installer.ps1', 'tools\installer.nsi', 'tools\test-installer.ps1', 'tools\version.json')) {
     if (Test-Path -LiteralPath (Join-Path $root $f)) { $sources.Add($f) }
 }
 if (Test-Path -LiteralPath (Join-Path $root 'native\diyardesk-gl\Cargo.lock')) {
@@ -55,8 +57,13 @@ if (Test-Path -LiteralPath (Join-Path $root 'native\diyardesk-gl\Cargo.lock')) {
 if (Test-Path -LiteralPath (Join-Path $root 'native\diyardesk-win\Cargo.lock')) {
     $sources.Add('native\diyardesk-win\Cargo.lock')
 }
-foreach ($f in (Get-RelativeFiles (Join-Path $root 'native\diyardesk-gl\src') @('*.rs', '*.json', '*.jsonl'))) { $sources.Add($f) }
-foreach ($f in (Get-RelativeFiles (Join-Path $root 'native\diyardesk-win\src') @('*.rs'))) { $sources.Add($f) }
+# Every file under the crates' src/ and tests/ is needed to rebuild (include_str!/include_bytes!
+# pull in cases.jsonl, artwork.jpg, ...), so the source archive takes them all.
+foreach ($dir in @('native\diyardesk-gl\src', 'native\diyardesk-gl\tests', 'native\diyardesk-win\src', 'native\diyardesk-win\tests')) {
+    foreach ($f in (Get-RelativeFiles (Join-Path $root $dir) @('*'))) {
+        if ($f -notmatch '\.DS_Store$') { $sources.Add($f) }
+    }
+}
 
 $resourceFiles = New-Object System.Collections.Generic.List[string]
 foreach ($f in (Get-RelativeFiles (Join-Path $root 'resources') @('*'))) {
@@ -130,5 +137,7 @@ $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash
 [IO.File]::WriteAllText(($output + '.sha256'), "$hash  $([IO.Path]::GetFileName($output))`r`n", (New-Object Text.UTF8Encoding($false)))
 $manifest = @($installFiles | ForEach-Object { @{ path = $_.Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath (Join-Path $payload $_) -Algorithm SHA256).Hash } })
 [IO.File]::WriteAllText(($output + '.manifest.json'), ($manifest | ConvertTo-Json -Depth 4), $utf8)
+Copy-Item -LiteralPath (Join-Path $payload 'DiyarDesk-source.zip') -Destination (Join-Path $dist "DiyarDesk-$version-source.zip") -Force
+Remove-Item -LiteralPath $payload -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Installer: $output"
 Write-Host "SHA256: $hash"

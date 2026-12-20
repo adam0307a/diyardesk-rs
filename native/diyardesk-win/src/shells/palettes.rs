@@ -101,6 +101,8 @@ pub struct AmbxstPalette {
     pub accent_strong: Color32,
     pub on_accent: Color32,
     pub border: Color32,
+    pub bevel_light: Color32,
+    pub pattern_dot: Color32,
     pub text: Color32,
     pub text_muted: Color32,
     pub error: Color32,
@@ -108,9 +110,11 @@ pub struct AmbxstPalette {
     pub warn: Color32,
     pub media_accent: Color32,
     pub corner_radius: f32,
+    pub border_width: f32,
     pub default_opacity: f32,
     pub default_bar_pos: &'static str,
     pub default_bar_style: &'static str,
+    pub surface_style: &'static str,
 }
 
 impl AmbxstPalette {
@@ -135,6 +139,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#e6c384"),
                 on_accent: hex_color("#16161d"),
                 border: hex_color("#444156"),
+                bevel_light: hex_color("#54546d"),
+                pattern_dot: hex_color("#2a2a37"),
                 text: hex_color("#dcd7ba"),
                 text_muted: hex_color("#9cabca"),
                 error: hex_color("#e82424"),
@@ -142,9 +148,11 @@ impl AmbxstPalette {
                 warn: hex_color("#e6c384"),
                 media_accent: hex_color("#e46876"),
                 corner_radius: 12.0,
+                border_width: 1.0,
                 default_opacity: 0.95,
                 default_bar_pos: "bottom",
                 default_bar_style: "attached",
+                surface_style: "solid",
             },
             "gruvbox_light" => Self {
                 id: "gruvbox_light",
@@ -159,6 +167,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#98971a"),
                 on_accent: hex_color("#fbf1c7"),
                 border: hex_color("#bdae93"),
+                bevel_light: hex_color("#fbf1c7"),
+                pattern_dot: hex_color("#d5c4a1"),
                 text: hex_color("#282828"),
                 text_muted: hex_color("#665c54"),
                 error: hex_color("#cc241d"),
@@ -166,9 +176,11 @@ impl AmbxstPalette {
                 warn: hex_color("#b57614"),
                 media_accent: hex_color("#cc241d"),
                 corner_radius: 14.0,
+                border_width: 1.0,
                 default_opacity: 0.96,
                 default_bar_pos: "bottom",
                 default_bar_style: "attached",
+                surface_style: "solid",
             },
             "gruvbox_dark" => Self {
                 id: "gruvbox_dark",
@@ -183,6 +195,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#fabd2f"),
                 on_accent: hex_color("#1d2021"),
                 border: hex_color("#504945"),
+                bevel_light: hex_color("#665c54"),
+                pattern_dot: hex_color("#32302f"),
                 text: hex_color("#ebdbb2"),
                 text_muted: hex_color("#a89984"),
                 error: hex_color("#fb4934"),
@@ -190,9 +204,11 @@ impl AmbxstPalette {
                 warn: hex_color("#fabd2f"),
                 media_accent: hex_color("#fb4934"),
                 corner_radius: 14.0,
+                border_width: 1.0,
                 default_opacity: 0.95,
                 default_bar_pos: "top",
                 default_bar_style: "attached",
+                surface_style: "solid",
             },
             "oled_mono" => Self {
                 id: "oled_mono",
@@ -207,6 +223,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#e4e4e7"),
                 on_accent: hex_color("#000000"),
                 border: hex_color("#3a3a3a"),
+                bevel_light: hex_color("#52525b"),
+                pattern_dot: hex_color("#161616"),
                 text: hex_color("#f5f5f5"),
                 text_muted: hex_color("#9ca3af"),
                 error: hex_color("#f87171"),
@@ -214,9 +232,11 @@ impl AmbxstPalette {
                 warn: hex_color("#fbbf24"),
                 media_accent: hex_color("#ffffff"),
                 corner_radius: 14.0,
+                border_width: 1.0,
                 default_opacity: 1.0,
                 default_bar_pos: "left",
                 default_bar_style: "attached",
+                surface_style: "solid",
             },
             "spongebob" => Self {
                 id: "spongebob",
@@ -231,6 +251,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#e83e8c"),
                 on_accent: hex_color("#ffffff"),
                 border: hex_color("#6b5600"),
+                bevel_light: hex_color("#fff59d"),
+                pattern_dot: hex_color("#d9ab00"),
                 text: hex_color("#231f00"),
                 text_muted: hex_color("#5c4b00"),
                 error: hex_color("#dc2626"),
@@ -238,9 +260,11 @@ impl AmbxstPalette {
                 warn: hex_color("#d97706"),
                 media_accent: hex_color("#ff5fa2"),
                 corner_radius: 16.0,
+                border_width: 2.0,
                 default_opacity: 0.97,
                 default_bar_pos: "top",
                 default_bar_style: "floating",
+                surface_style: "halftone_dots",
             },
             "manga" => Self {
                 id: "manga",
@@ -255,6 +279,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#000000"),
                 on_accent: hex_color("#ffffff"),
                 border: hex_color("#141414"),
+                bevel_light: hex_color("#ffffff"),
+                pattern_dot: hex_color("#bdbdbd"),
                 text: hex_color("#0e0e0e"),
                 text_muted: hex_color("#525252"),
                 error: hex_color("#dc2626"),
@@ -262,9 +288,11 @@ impl AmbxstPalette {
                 warn: hex_color("#ca8a04"),
                 media_accent: hex_color("#111111"),
                 corner_radius: 14.0,
+                border_width: 1.8,
                 default_opacity: 0.97,
                 default_bar_pos: "top",
                 default_bar_style: "attached",
+                surface_style: "halftone_manga",
             },
             "win95" => Self {
                 id: "win95",
@@ -279,6 +307,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#1084d0"),
                 on_accent: hex_color("#ffffff"),
                 border: hex_color("#404040"),
+                bevel_light: hex_color("#ffffff"),
+                pattern_dot: hex_color("#b0b0b0"),
                 text: hex_color("#000000"),
                 text_muted: hex_color("#404040"),
                 error: hex_color("#a80000"),
@@ -286,9 +316,11 @@ impl AmbxstPalette {
                 warn: hex_color("#808000"),
                 media_accent: hex_color("#c96b6b"),
                 corner_radius: 0.0,
+                border_width: 1.5,
                 default_opacity: 1.0,
                 default_bar_pos: "bottom",
                 default_bar_style: "attached",
+                surface_style: "win95_bevel",
             },
             "forest_glass" => Self {
                 id: "forest_glass",
@@ -303,6 +335,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#a9c445"),
                 on_accent: hex_color("#141b12"),
                 border: hex_color("#4f6544"),
+                bevel_light: hex_color("#738f65"),
+                pattern_dot: hex_color("#253220"),
                 text: hex_color("#e6ede0"),
                 text_muted: hex_color("#9cb092"),
                 error: hex_color("#e06c75"),
@@ -310,9 +344,11 @@ impl AmbxstPalette {
                 warn: hex_color("#e5c07b"),
                 media_accent: hex_color("#e06c75"),
                 corner_radius: 16.0,
+                border_width: 1.0,
                 default_opacity: 0.80,
                 default_bar_pos: "top",
                 default_bar_style: "floating",
+                surface_style: "glass",
             },
             "frutiger_aero" => Self {
                 id: "frutiger_aero",
@@ -327,6 +363,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#26a4e0"),
                 on_accent: hex_color("#ffffff"),
                 border: hex_color("#7ccaa6"),
+                bevel_light: hex_color("#ffffff"),
+                pattern_dot: hex_color("#b2e2d4"),
                 text: hex_color("#0e2b22"),
                 text_muted: hex_color("#3c6b5c"),
                 error: hex_color("#dc2626"),
@@ -334,9 +372,11 @@ impl AmbxstPalette {
                 warn: hex_color("#d97706"),
                 media_accent: hex_color("#26a4e0"),
                 corner_radius: 16.0,
+                border_width: 1.2,
                 default_opacity: 0.88,
                 default_bar_pos: "top",
                 default_bar_style: "floating",
+                surface_style: "aero",
             },
             "dynamic" => {
                 let (h, s, _) = rgb_to_hsl(seed.r(), seed.g(), seed.b());
@@ -354,6 +394,8 @@ impl AmbxstPalette {
                     accent_strong: hsl_color((h + 16.0) % 360.0, sat.max(0.64), 0.64),
                     on_accent: hsl_color(h, 0.45, 0.10),
                     border: hsl_color(h, (sat * 0.45).min(0.35), 0.32),
+                    bevel_light: hsl_color(h, (sat * 0.35).min(0.30), 0.44),
+                    pattern_dot: hsl_color(h, (sat * 0.30).min(0.22), 0.17),
                     text: hsl_color(h, 0.16, 0.94),
                     text_muted: hsl_color(h, 0.14, 0.65),
                     error: hex_color("#f87171"),
@@ -361,9 +403,11 @@ impl AmbxstPalette {
                     warn: hex_color("#fbbf24"),
                     media_accent: hsl_color(h, sat.max(0.60), 0.72),
                     corner_radius: 14.0,
+                    border_width: 1.0,
                     default_opacity: 0.92,
                     default_bar_pos: "top",
                     default_bar_style: "attached",
+                    surface_style: "glass",
                 }
             }
             _ => Self {
@@ -379,6 +423,8 @@ impl AmbxstPalette {
                 accent_strong: hex_color("#ff8570"),
                 on_accent: hex_color("#1c0d0b"),
                 border: hex_color("#3e2927"),
+                bevel_light: hex_color("#5e3f3c"),
+                pattern_dot: hex_color("#261b1a"),
                 text: hex_color("#f7ebe8"),
                 text_muted: hex_color("#bfa39c"),
                 error: hex_color("#f87171"),
@@ -386,9 +432,11 @@ impl AmbxstPalette {
                 warn: hex_color("#fbbf24"),
                 media_accent: hex_color("#ff7b6b"),
                 corner_radius: 14.0,
+                border_width: 1.0,
                 default_opacity: 0.94,
                 default_bar_pos: "top",
                 default_bar_style: "attached",
+                surface_style: "solid",
             },
         };
         if oled_override && !light_override {
@@ -397,6 +445,8 @@ impl AmbxstPalette {
             p.bg_base = Color32::BLACK;
             p.bg_elevated = Color32::from_rgb(10, 10, 12);
             p.bg_control = Color32::from_rgb(22, 22, 26);
+            p.bevel_light = Color32::from_rgb(56, 56, 62);
+            p.pattern_dot = Color32::from_rgb(24, 24, 28);
         } else if light_override && !p.is_light {
             p.is_light = true;
             p.bg_base = Color32::from_rgb(245, 247, 250);
@@ -406,6 +456,8 @@ impl AmbxstPalette {
             p.text = Color32::from_rgb(18, 24, 34);
             p.text_muted = Color32::from_rgb(90, 102, 120);
             p.border = Color32::from_rgb(196, 206, 220);
+            p.bevel_light = Color32::WHITE;
+            p.pattern_dot = Color32::from_rgb(214, 222, 232);
         }
         p
     }

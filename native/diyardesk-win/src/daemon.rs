@@ -9,6 +9,7 @@ use crate::icons::win_icons::{
 };
 use crate::ipc::IpcServer;
 use crate::lan_sync::{LanHandoffPayload, LanSyncServer};
+use crate::memory::trim_working_set;
 use crate::profile::{autostart, log_write, InstallProfile, StartupCrashSentinel};
 use crate::settings::Settings;
 use crate::shells::ShellKind;
@@ -85,6 +86,12 @@ pub struct DaemonOptions {
     pub screensaver: bool,
     pub preset_to_apply: Option<PathBuf>,
 }
+
+/// Delays before trimming the working set: long enough for the theme's shaders, textures
+/// and first frames to settle, so the trim drops load-time pages rather than live ones.
+const TRIM_AFTER_START: Duration = Duration::from_secs(12);
+const TRIM_AFTER_THEME: Duration = Duration::from_secs(6);
+const TRIM_AFTER_PAUSE: Duration = Duration::from_secs(2);
 
 pub fn run_screensaver(resources_dir: PathBuf) -> i32 {
     enable_per_monitor_dpi();
@@ -272,6 +279,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     let mut rule_pause = false;
     let mut auto_paused = false;
     let mut last_effective_paused = false;
+    // Working-set trim once start-up / a theme switch has settled, and soon after pausing.
+    let mut trim_due: Option<Instant> = Some(Instant::now() + TRIM_AFTER_START);
+    let mut trim_theme = settings.theme.clone();
 
     let mut last_icons_json = String::new();
     let mut last_preview_icons_json = String::new();
@@ -348,7 +358,6 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                     &mut settings_child,
                     &mut switcher_child,
                     job.as_ref(),
-                    &tray,
                     &mut orbital_mover,
                 );
             }
@@ -385,7 +394,6 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                         &mut settings_child,
                         &mut switcher_child,
                         job.as_ref(),
-                        &tray,
                         &mut orbital_mover,
                     );
                 }
@@ -404,7 +412,6 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                     &mut settings_child,
                     &mut switcher_child,
                     job.as_ref(),
-                    &tray,
                     &mut orbital_mover,
                 );
             }
@@ -622,10 +629,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                         last_icons_json = msg.clone();
                         w.post_json(&msg);
                     }
-                    // Also scale icons to 640x360 for Settings live preview!
-                    let sx = 640.0 / (w.monitor.width().max(1) as f64);
-                    let sy = 360.0 / (w.monitor.height().max(1) as f64);
-                    let scaled: Vec<[i32; 4]> = icons
+                    // Monitor-relative physical icon rects + monitor size/DPI for the Settings
+                    // live preview, which rescales them to its own FBO resolution.
+                    let rel: Vec<[i32; 4]> = icons
                         .iter()
                         .filter(|ic| {
                             let cx = (ic.left + ic.right) / 2;
@@ -637,15 +643,21 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                         })
                         .map(|ic| {
                             [
-                                (((ic.left - w.monitor.left) as f64) * sx).round() as i32,
-                                (((ic.top - w.monitor.top) as f64) * sy).round() as i32,
-                                (((ic.right - w.monitor.left) as f64) * sx).round() as i32,
-                                (((ic.bottom - w.monitor.top) as f64) * sy).round() as i32,
+                                ic.left - w.monitor.left,
+                                ic.top - w.monitor.top,
+                                ic.right - w.monitor.left,
+                                ic.bottom - w.monitor.top,
                             ]
                         })
                         .collect();
-                    last_preview_icons_json =
-                        json!({ "t": "icons", "vis": vis, "r": scaled }).to_string();
+                    last_preview_icons_json = json!({
+                        "w": w.monitor.width(),
+                        "h": w.monitor.height(),
+                        "dpi": w.monitor.dpi_scale,
+                        "vis": vis,
+                        "r": rel,
+                    })
+                    .to_string();
                 } else {
                     w.post_json(&msg);
                 }
@@ -686,6 +698,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
             for w in &mut wallpapers {
                 w.set_paused(effective_paused);
             }
+            if effective_paused {
+                trim_due = Some(Instant::now() + TRIM_AFTER_PAUSE);
+            }
             unsafe {
                 let prio = if settings.low_mode && effective_paused {
                     IDLE_PRIORITY_CLASS
@@ -694,6 +709,15 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                 };
                 let _ = SetPriorityClass(GetCurrentProcess(), prio);
             }
+        }
+
+        if !trim_theme.eq_ignore_ascii_case(&settings.theme) {
+            trim_theme = settings.theme.clone();
+            trim_due = Some(Instant::now() + TRIM_AFTER_THEME);
+        }
+        if trim_due.is_some_and(|t| Instant::now() >= t) {
+            trim_due = None;
+            trim_working_set();
         }
 
         // 12. Window-Aware, Environment/Solar, Audio & System Bridge, Playlist, Video Loop
@@ -901,6 +925,47 @@ fn switch_theme(
     reload_all_wallpapers(settings, themes_dir, wallpapers);
 }
 
+/// Switches to the next/previous ready theme and shows the self-fading OSD toast.
+/// Returns the new theme id (`None` when fewer than two themes are available).
+#[allow(clippy::too_many_arguments)]
+fn cycle_theme(
+    forward: bool,
+    resources_dir: &Path,
+    themes_dir: &Path,
+    settings: &mut Settings,
+    i18n: &I18n,
+    wallpapers: &mut [WallpaperWindow],
+    orbital_mover: &mut OrbitalIconMover,
+    save_due: &mut Option<Instant>,
+) -> Option<String> {
+    let ids = themes::ready_theme_ids(resources_dir, themes_dir);
+    if ids.len() < 2 {
+        return None;
+    }
+    let idx = ids
+        .iter()
+        .position(|id| id.eq_ignore_ascii_case(&settings.theme))
+        .unwrap_or(0);
+    let next_idx = if forward {
+        (idx + 1) % ids.len()
+    } else {
+        (idx + ids.len() - 1) % ids.len()
+    };
+    let next_id = ids[next_idx].clone();
+    switch_theme(
+        &next_id,
+        themes_dir,
+        settings,
+        wallpapers,
+        orbital_mover,
+        save_due,
+    );
+    let loc = i18n.theme_name(&next_id, &next_id);
+    // Quick, self-fading native OSD instead of a notification-center balloon.
+    crate::osd::show_osd(&loc, &format!("‹  {} / {}  ›", next_idx + 1, ids.len()));
+    Some(next_id)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn handle_tray_event(
     ev: TrayEvent,
@@ -916,7 +981,6 @@ fn handle_tray_event(
     settings_child: &mut Option<Child>,
     switcher_child: &mut Option<Child>,
     job: Option<&ChildJob>,
-    tray: &TrayHost,
     orbital_mover: &mut OrbitalIconMover,
 ) {
     let themes_dir = profile.themes_dir();
@@ -928,32 +992,26 @@ fn handle_tray_event(
             spawn_ui_child(switcher_child, "--ui-switcher", resources_dir, job);
         }
         TrayEvent::NextTheme | TrayEvent::PrevTheme => {
-            let ids = themes::ready_theme_ids(resources_dir, &themes_dir);
-            if ids.len() > 1 {
-                let idx = ids
-                    .iter()
-                    .position(|id| id.eq_ignore_ascii_case(&settings.theme))
-                    .unwrap_or(0);
-                let next_idx = if matches!(ev, TrayEvent::NextTheme) {
-                    (idx + 1) % ids.len()
-                } else {
-                    (idx + ids.len() - 1) % ids.len()
-                };
-                let next_id = ids[next_idx].clone();
-                switch_theme(
-                    &next_id,
-                    &themes_dir,
-                    settings,
-                    wallpapers,
-                    orbital_mover,
-                    save_due,
-                );
-                let loc = i18n.theme_name(&next_id, &next_id);
-                tray.show_balloon("DiyarDesk", &loc);
-            }
+            let _ = cycle_theme(
+                matches!(ev, TrayEvent::NextTheme),
+                resources_dir,
+                &themes_dir,
+                settings,
+                i18n,
+                wallpapers,
+                orbital_mover,
+                save_due,
+            );
         }
         TrayEvent::TogglePause => {
             *manual_pause = !*manual_pause;
+            // Ctrl+Alt+P has no window of its own: confirm the new state on screen.
+            let (key, fb) = if *manual_pause {
+                ("wallpaperPausedOsd", "Wallpaper paused")
+            } else {
+                ("wallpaperResumedOsd", "Wallpaper resumed")
+            };
+            crate::osd::show_osd(&i18n.ui_or(key, fb), "Ctrl+Alt+P");
         }
         TrayEvent::ToggleLowMode => {
             settings.low_mode = !settings.low_mode;
@@ -1009,6 +1067,7 @@ fn handle_ipc_request(
 
     match cmd {
         "status" => json!({
+            "shell": running_shell_name(active_shell),
             "ok": true,
             "app": "DiyarDesk",
             "version": crate::APP_VERSION,
@@ -1248,6 +1307,21 @@ fn handle_ipc_request(
             *save_due = Some(Instant::now() + Duration::from_millis(600));
             json!({ "ok": true })
         }
+        "next-theme" | "prev-theme" => {
+            match cycle_theme(
+                cmd == "next-theme",
+                resources_dir,
+                &themes_dir,
+                settings,
+                i18n,
+                wallpapers,
+                orbital_mover,
+                save_due,
+            ) {
+                Some(id) => json!({ "ok": true, "theme": id }),
+                None => json!({ "ok": false, "error": "no other theme available" }),
+            }
+        }
         "reload" => {
             reload_all_wallpapers(settings, &themes_dir, wallpapers);
             json!({ "ok": true })
@@ -1262,7 +1336,7 @@ fn handle_ipc_request(
         }
         "get-icons" => json!({
             "ok": true,
-            "previewIcons": preview_icons_json,
+            "preview": serde_json::from_str::<Value>(preview_icons_json).unwrap_or(Value::Null),
         }),
         "save-icons" => {
             let key = wallpapers
@@ -1366,7 +1440,16 @@ fn handle_ipc_request(
                 "toggle" => Some(!currently_running),
                 _ => None,
             };
-            if let Some(enable) = want_on {
+            if action == "restart" {
+                // Shells read their options once at start-up: persist pending changes first,
+                // then relaunch the running shell so new settings take effect.
+                if currently_running {
+                    let _ = settings.save_to(&profile.settings_file());
+                    *save_due = None;
+                    stop_active_shell(active_shell);
+                    launch_shell(active_shell, kind, resources_dir, job);
+                }
+            } else if let Some(enable) = want_on {
                 for k in [ShellKind::Ambxst, ShellKind::Ml4w, ShellKind::Caelestia] {
                     settings.extra.insert(
                         k.settings_enabled_key().to_string(),
@@ -1402,7 +1485,8 @@ fn spawn_ui_child(
 ) {
     if let Some(ref mut existing) = slot {
         if let Ok(None) = existing.try_wait() {
-            // Already open
+            // Already open: restore and bring the existing window to the foreground.
+            crate::shells::sys::bring_process_to_front(existing.id());
             return;
         }
     }
@@ -1417,6 +1501,17 @@ fn spawn_ui_child(
     }
 }
 
+/// Name of the desktop shell child that is currently alive (`None` if none / it exited).
+fn running_shell_name(slot: &mut Option<(ShellKind, Child)>) -> Option<&'static str> {
+    if let Some((k, ref mut child)) = slot {
+        if let Ok(None) = child.try_wait() {
+            return Some(k.as_str());
+        }
+        *slot = None;
+    }
+    None
+}
+
 fn is_shell_running(slot: &mut Option<(ShellKind, Child)>, kind: ShellKind) -> bool {
     if let Some((k, ref mut child)) = slot {
         if let Ok(None) = child.try_wait() {
@@ -1429,6 +1524,17 @@ fn is_shell_running(slot: &mut Option<(ShellKind, Child)>, kind: ShellKind) -> b
 
 fn stop_active_shell(slot: &mut Option<(ShellKind, Child)>) {
     if let Some((_, mut child)) = slot.take() {
+        // Close gracefully first so the shell restores a hidden taskbar, removes window gaps
+        // and releases its AppBar reservation; force-kill only if it does not exit in time.
+        if crate::shells::sys::request_close_process_window(child.id()) {
+            let deadline = Instant::now() + Duration::from_millis(1500);
+            while Instant::now() < deadline {
+                if let Ok(Some(_)) = child.try_wait() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
         let _ = child.kill();
         let _ = child.wait();
     }

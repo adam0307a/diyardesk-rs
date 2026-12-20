@@ -39,6 +39,9 @@ fn main() {
                 return;
             }
             "--settings" | "/c" => {
+                // Hand our user-granted foreground rights to the daemon so it can raise the
+                // (new or already open) Settings window instead of flashing the taskbar.
+                diyardesk_win::shells::sys::allow_any_foreground();
                 if signal_named_event(&profile.settings_event_name()) {
                     return;
                 }

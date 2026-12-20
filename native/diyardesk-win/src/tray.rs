@@ -17,7 +17,7 @@ use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, VK_H, VK_LEFT,
+    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, VK_H, VK_LEFT, VK_P,
     VK_RIGHT, VK_T,
 };
 use windows::Win32::UI::Shell::{
@@ -40,6 +40,7 @@ pub const HOTKEY_MENU: i32 = 1;
 pub const HOTKEY_SWITCHER: i32 = 2;
 pub const HOTKEY_NEXT_THEME: i32 = 3;
 pub const HOTKEY_PREV_THEME: i32 = 4;
+pub const HOTKEY_TOGGLE_PAUSE: i32 = 5;
 
 const CMD_OPEN_SETTINGS: u32 = 1001;
 const CMD_OPEN_SWITCHER: u32 = 1002;
@@ -220,6 +221,7 @@ impl TrayHost {
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_SWITCHER, mods, VK_T.0 as u32) };
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_NEXT_THEME, mods, VK_RIGHT.0 as u32) };
         let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_PREV_THEME, mods, VK_LEFT.0 as u32) };
+        let _ = unsafe { RegisterHotKey(hwnd, HOTKEY_TOGGLE_PAUSE, mods, VK_P.0 as u32) };
 
         log_write(&format!("TrayHost ready (Ctrl+Alt+H={})", h1));
         Ok((
@@ -266,42 +268,44 @@ impl TrayHost {
                 let _ = AppendMenuW(menu, flags, id as usize, PCWSTR(w.as_ptr()));
             };
 
-            add_item(CMD_OPEN_SETTINGS, &i18n.ui_or("settings", "Settings"), None);
+            add_item(
+                CMD_OPEN_SETTINGS,
+                &i18n.ui_or("traySettings", "Settings…"),
+                None,
+            );
             add_item(
                 CMD_OPEN_SWITCHER,
-                &format!(
-                    "{} (Ctrl+Alt+T)",
-                    i18n.ui_or("quickSwitcher", "Theme Switcher")
-                ),
+                &i18n.ui_or("trayThemeSwitcher", "Theme switcher (Ctrl+Alt+T)"),
                 None,
             );
             add_item(
                 CMD_NEXT_THEME,
-                &format!("{} (Ctrl+Alt+→)", i18n.ui_or("nextTheme", "Next Theme")),
+                &format!("{} (Ctrl+Alt+→)", i18n.ui_or("trayNextTheme", "Next theme")),
                 None,
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             add_item(
                 CMD_TOGGLE_PAUSE,
-                &i18n.ui_or(
-                    if paused { "resume" } else { "pause" },
-                    if paused { "Resume" } else { "Pause" },
-                ),
+                &i18n.ui_or("trayPause", "Pause animation"),
                 Some(paused),
             );
             add_item(
                 CMD_TOGGLE_LOW_MODE,
-                &i18n.ui_or("lowMode", "Eco / Low Mode"),
+                &i18n.ui_or("trayLowMode", "Low mode (Eco)"),
                 Some(low_mode),
             );
             add_item(
                 CMD_TOGGLE_AUTOSTART,
-                &i18n.ui_or("autoStart", "Start with Windows"),
+                &i18n.ui_or("trayAutostart", "Start with Windows"),
                 Some(autostart),
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            add_item(CMD_RELOAD, &i18n.ui_or("reload", "Reload Wallpaper"), None);
-            add_item(CMD_EXIT, &i18n.ui_or("exit", "Exit"), None);
+            add_item(CMD_RELOAD, &i18n.ui_or("trayReload", "Reload"), None);
+            add_item(
+                CMD_EXIT,
+                &i18n.ui_or("trayExit", "Exit (restore wallpaper)"),
+                None,
+            );
 
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
@@ -340,6 +344,7 @@ impl TrayHost {
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_SWITCHER);
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_NEXT_THEME);
                 let _ = UnregisterHotKey(self.hwnd, HOTKEY_PREV_THEME);
+                let _ = UnregisterHotKey(self.hwnd, HOTKEY_TOGGLE_PAUSE);
                 let _ = WTSUnRegisterSessionNotification(self.hwnd);
                 let nid = NOTIFYICONDATAW {
                     cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
@@ -438,6 +443,7 @@ unsafe extern "system" fn tray_wnd_proc(
                 HOTKEY_SWITCHER => emit_tray(TrayEvent::OpenSwitcher),
                 HOTKEY_NEXT_THEME => emit_tray(TrayEvent::NextTheme),
                 HOTKEY_PREV_THEME => emit_tray(TrayEvent::PrevTheme),
+                HOTKEY_TOGGLE_PAUSE => emit_tray(TrayEvent::TogglePause),
                 _ => {}
             }
             LRESULT(0)

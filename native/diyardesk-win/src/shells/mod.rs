@@ -3,9 +3,13 @@
 
 pub mod ambxst;
 pub mod caelestia;
+pub mod icons;
+pub mod launcher;
 pub mod ml4w;
 pub mod palettes;
+pub mod panel;
 pub mod sys;
+pub mod workspace;
 
 use std::path::PathBuf;
 

@@ -16,27 +16,29 @@ use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    EnumDisplayMonitors, GetMonitorInfoW, ValidateRect, HDC, HMONITOR, MONITORINFO,
 };
 const MONITORINFOF_PRIMARY: u32 = 1;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::HiDpi::{
-    GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    GetDpiForMonitor, GetDpiForWindow, SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowExW,
     FindWindowW, GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, LoadCursorW, PostThreadMessageW, RegisterClassExW, SendMessageTimeoutW,
-    SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW,
-    ShowWindow, UnhookWindowsHookEx, WindowFromPoint, CS_HREDRAW, CS_OWNDC, CS_VREDRAW,
-    GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, HHOOK, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW,
-    KBDLLHOOKSTRUCT, LWA_ALPHA, MSG, MSLLHOOKSTRUCT, SMTO_NORMAL, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN, SM_REMOTESESSION, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WH_KEYBOARD_LL, WH_MOUSE_LL,
-    WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, IsWindowVisible, LoadCursorW, PostThreadMessageW, RegisterClassExW,
+    SendMessageTimeoutW, SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW, SetWindowPos,
+    SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, WindowFromPoint, CS_HREDRAW, CS_OWNDC,
+    CS_VREDRAW, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, HHOOK, HTTRANSPARENT, HWND_BOTTOM,
+    HWND_TOPMOST, IDC_ARROW, KBDLLHOOKSTRUCT, LWA_ALPHA, MSG, MSLLHOOKSTRUCT, SMTO_NORMAL,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_REMOTESESSION, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WH_KEYBOARD_LL,
+    WH_MOUSE_LL, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_NCHITTEST, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDCLASSEXW,
+    WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_NOACTIVATE,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
@@ -93,13 +95,23 @@ pub fn enumerate_monitors() -> Vec<MonitorRect> {
             ..Default::default()
         };
         if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            // Effective (user-chosen) scale, e.g. 1.25 at 125% — shells size their windows in
+            // logical points from this, so it must not stay at 1.0 on HiDPI displays.
+            let (mut dx, mut dy) = (96u32, 96u32);
+            let dpi_scale = if GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok()
+                && dx >= 48
+            {
+                dx as f32 / 96.0
+            } else {
+                1.0
+            };
             out.push(MonitorRect {
                 left: mi.rcMonitor.left,
                 top: mi.rcMonitor.top,
                 right: mi.rcMonitor.right,
                 bottom: mi.rcMonitor.bottom,
                 is_primary: (mi.dwFlags & MONITORINFOF_PRIMARY) != 0,
-                dpi_scale: 1.0,
+                dpi_scale,
             });
         }
         BOOL(1)
@@ -174,6 +186,71 @@ unsafe extern "system" fn wallpaper_wnd_proc(
         return LRESULT(0);
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+static SURFACE_CLASS_REGISTERED: OnceLock<()> = OnceLock::new();
+const GL_SURFACE_CLASS: &str = "DiyarDeskGlSurface";
+
+unsafe extern "system" fn gl_surface_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        // GL owns every pixel: never let GDI erase or paint over the swap chain.
+        WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            let _ = ValidateRect(hwnd, None);
+            LRESULT(0)
+        }
+        // Let hit-testing fall through to the wallpaper window / desktop below.
+        WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+/// Creates the OpenGL render surface: a plain (non-layered) `CS_OWNDC` child that fills the
+/// wallpaper window.
+///
+/// On Windows 11 24H2+ the wallpaper window must be a *layered* child of `Progman`, because
+/// Progman has `WS_EX_NOREDIRECTIONBITMAP` and ordinary children have no surface to draw on.
+/// OpenGL's `SwapBuffers` output never reaches a layered window's DWM surface, so rendering
+/// straight into it leaves the desktop showing the system wallpaper. Rendering into a normal
+/// child of the layered window works: the child's pixels are composed into the parent's
+/// layered surface (same design as the former C# host's `GlSurfaceControl`).
+fn create_gl_surface(parent: HWND, width: i32, height: i32) -> Option<HWND> {
+    let cls = to_wide(GL_SURFACE_CLASS);
+    unsafe {
+        let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
+        SURFACE_CLASS_REGISTERED.get_or_init(|| {
+            let wc = WNDCLASSEXW {
+                cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                style: CS_OWNDC | CS_HREDRAW | CS_VREDRAW,
+                lpfnWndProc: Some(gl_surface_wnd_proc),
+                hInstance: hinst,
+                lpszClassName: PCWSTR(cls.as_ptr()),
+                ..Default::default()
+            };
+            let _ = RegisterClassExW(&wc);
+        });
+        let title = to_wide("DiyarDesk GL Surface");
+        CreateWindowExW(
+            WS_EX_NOACTIVATE,
+            PCWSTR(cls.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+            0,
+            0,
+            width.max(1),
+            height.max(1),
+            parent,
+            None,
+            hinst,
+            None,
+        )
+        .ok()
+    }
 }
 
 pub struct DesktopAttachInfo {
@@ -290,6 +367,8 @@ pub fn detect_desktop_attach() -> Option<DesktopAttachInfo> {
 
 pub struct WallpaperWindow {
     pub hwnd: HWND,
+    /// Non-layered child filling `hwnd` that OpenGL renders into (see `create_gl_surface`).
+    pub surface: HWND,
     pub monitor: MonitorRect,
     pub attach_mode: AttachMode,
     pub defview: HWND,
@@ -434,7 +513,12 @@ impl WallpaperWindow {
             mon.dpi_scale = (dpi as f32) / 96.0;
         }
 
-        let gl = GlWallpaperHost::create(hwnd.0 as isize, mon.width(), mon.height(), mon.dpi_scale);
+        let surface = create_gl_surface(hwnd, mon.width(), mon.height()).unwrap_or_else(|| {
+            log_write("WARNING: GL surface child creation failed; rendering into wallpaper window");
+            hwnd
+        });
+        let gl =
+            GlWallpaperHost::create(surface.0 as isize, mon.width(), mon.height(), mon.dpi_scale);
         if let Some(ref g) = gl {
             g.set_low_mode(low_mode);
         } else {
@@ -443,6 +527,7 @@ impl WallpaperWindow {
 
         Ok(Self {
             hwnd,
+            surface,
             monitor: mon,
             attach_mode,
             defview,
@@ -554,9 +639,11 @@ impl WallpaperWindow {
         self.gl = None;
         if !self.hwnd.0.is_null() {
             unsafe {
+                // Destroys the GL surface child too.
                 let _ = DestroyWindow(self.hwnd);
             }
             self.hwnd = HWND::default();
+            self.surface = HWND::default();
         }
     }
 }
@@ -783,9 +870,15 @@ unsafe fn is_desktop_host_hwnd(hwnd: HWND) -> bool {
     false
 }
 
+unsafe fn window_title_text(hwnd: HWND) -> String {
+    let mut buf = [0u16; 128];
+    let n = GetWindowTextW(hwnd, &mut buf) as usize;
+    String::from_utf16_lossy(&buf[..n.min(buf.len())])
+}
+
 unsafe fn is_shell_chrome_class(hwnd: HWND) -> bool {
     let cls = window_class_name(hwnd);
-    matches!(
+    if matches!(
         cls.as_str(),
         "Progman"
             | "WorkerW"
@@ -794,6 +887,15 @@ unsafe fn is_shell_chrome_class(hwnd: HWND) -> bool {
             | "Windows.UI.Core.CoreWindow"
             | "NotifyIconOverflowWindow"
             | "DiyarDeskWallpaperGL"
+            | "DiyarDeskGlSurface"
+            | "DiyarDeskBlueLightOverlay"
+    ) {
+        return true;
+    }
+    let title = window_title_text(hwnd);
+    matches!(
+        title.as_str(),
+        "DiyarDesk Ambxst Shell" | "DiyarDesk ML4W Shell" | "DiyarDesk Caelestia Shell"
     )
 }
 
@@ -942,7 +1044,12 @@ unsafe fn point_is_on_desktop(pt: POINT) -> bool {
     let cls = window_class_name(hw);
     matches!(
         cls.as_str(),
-        "Progman" | "WorkerW" | "SHELLDLL_DefView" | "SysListView32" | "DiyarDeskWallpaperGL"
+        "Progman"
+            | "WorkerW"
+            | "SHELLDLL_DefView"
+            | "SysListView32"
+            | "DiyarDeskWallpaperGL"
+            | GL_SURFACE_CLASS
     )
 }
 
@@ -1018,4 +1125,58 @@ pub fn get_window_pid(hwnd: HWND) -> u32 {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
     pid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassLongPtrW, GetClientRect, GetParent, GCL_STYLE,
+    };
+
+    /// Regression: OpenGL must never render straight into the (layered, on 24H2) wallpaper
+    /// window — its output is not composed there and the desktop shows the system wallpaper.
+    /// It renders into a plain, full-size `CS_OWNDC` child instead.
+    #[test]
+    fn gl_surface_is_plain_full_size_child_of_layered_wallpaper_window() {
+        unsafe {
+            let cls = ensure_wallpaper_class();
+            let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
+            let parent = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                PCWSTR(cls.as_ptr()),
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                320,
+                200,
+                HWND::default(),
+                None,
+                hinst,
+                None,
+            )
+            .expect("parent window");
+            let surface = create_gl_surface(parent, 320, 200).expect("GL surface child");
+
+            assert_ne!(surface, parent);
+            assert_eq!(GetParent(surface).unwrap_or_default(), parent);
+            let ex = GetWindowLongPtrW(surface, GWL_EXSTYLE) as u32;
+            assert_eq!(ex & WS_EX_LAYERED.0, 0, "GL surface must not be layered");
+            let style = GetWindowLongPtrW(surface, GWL_STYLE) as u32;
+            assert_ne!(style & WS_CHILD.0, 0);
+            assert_ne!(style & WS_VISIBLE.0, 0);
+            assert_ne!(GetClassLongPtrW(surface, GCL_STYLE) as u32 & CS_OWNDC.0, 0);
+            let mut rc = RECT::default();
+            let _ = GetClientRect(surface, &mut rc);
+            assert_eq!((rc.right - rc.left, rc.bottom - rc.top), (320, 200));
+            assert_eq!(window_class_name(surface), GL_SURFACE_CLASS);
+
+            let _ = DestroyWindow(parent);
+            assert!(
+                !IsWindow(surface).as_bool(),
+                "surface is destroyed with its parent"
+            );
+        }
+    }
 }
