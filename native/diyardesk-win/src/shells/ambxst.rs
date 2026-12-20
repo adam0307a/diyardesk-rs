@@ -4,10 +4,10 @@
 //! Home/Media/QuickToggles/Calendar/Pomodoro/SolarArc, 11 Presets & Wallpapers, System/HyprGaps,
 //! App Launcher, Session Power).
 
-use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::bridges::{MediaBridge, SystemBridge};
 use crate::i18n::I18n;
 use crate::ipc::send_ipc_request;
+use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
 use crate::shells::icons;
@@ -309,8 +309,7 @@ impl AmbxstShellApp {
             (mon.width() as f32) / scale,
             ((mon.height() as f32) / scale - 1.0).max(580.0),
         );
-        if (want.x - self.last_vp_size.x).abs() > 1.0
-            || (want.y - self.last_vp_size.y).abs() > 1.0
+        if (want.x - self.last_vp_size.x).abs() > 1.0 || (want.y - self.last_vp_size.y).abs() > 1.0
         {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
@@ -1836,9 +1835,7 @@ impl AmbxstShellApp {
         }
         if self.focus_search {
             search.request_focus();
-            if search.has_focus()
-                || self.panel_opened_at.elapsed() > Duration::from_millis(250)
-            {
+            if search.has_focus() || self.panel_opened_at.elapsed() > Duration::from_millis(250) {
                 self.focus_search = false;
             }
         }

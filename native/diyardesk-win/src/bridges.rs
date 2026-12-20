@@ -9,8 +9,7 @@ use std::time::{Duration, Instant};
 
 use windows::core::{Interface, PCWSTR};
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession,
-    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
 use windows::Storage::Streams::DataReader;
@@ -261,11 +260,7 @@ impl MediaBridge {
                 let mut cached_art_bytes: Option<Vec<u8>> = None;
 
                 loop {
-                    let snap = poll_media_mta(
-                        &mut mgr,
-                        &mut cached_art_key,
-                        &mut cached_art_bytes,
-                    );
+                    let snap = poll_media_mta(&mut mgr, &mut cached_art_key, &mut cached_art_bytes);
                     if let Ok(mut g) = worker_shared.lock() {
                         *g = snap;
                     }
@@ -297,10 +292,7 @@ impl MediaBridge {
 
     /// Returns the latest non-blocking media snapshot (always sub-microsecond).
     pub fn snapshot(&self) -> MediaSnapshot {
-        self.shared
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default()
+        self.shared.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
     /// Returns JSON payload for the live wallpaper engine / shell telemetry.
@@ -323,7 +315,11 @@ impl MediaBridge {
     /// Dispatches Play/Pause, Next, or Previous directly to the active SMTC session on the MTA
     /// worker thread, falling back to hardware media keys if no SMTC session exists.
     pub fn send_command(&self, action: &str) {
-        if self.cmd_tx.send(MediaCmd::Action(action.to_string())).is_err() {
+        if self
+            .cmd_tx
+            .send(MediaCmd::Action(action.to_string()))
+            .is_err()
+        {
             Self::send_media_command(action);
         }
     }
@@ -391,19 +387,35 @@ fn pick_best_smtc_session(
                 .ok()
                 .and_then(|op| op.get().ok())
                 .map(|p| {
-                    !p.Title().map(|t| t.to_string()).unwrap_or_default().trim().is_empty()
-                        || !p.Artist().map(|a| a.to_string()).unwrap_or_default().trim().is_empty()
+                    !p.Title()
+                        .map(|t| t.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty()
+                        || !p
+                            .Artist()
+                            .map(|a| a.to_string())
+                            .unwrap_or_default()
+                            .trim()
+                            .is_empty()
                 })
                 .unwrap_or(false);
             let score = i32::from(has_meta) * 2 + i32::from(is_paused);
             if is_playing {
-                if best_playing.as_ref().map(|(sc, _)| score > *sc).unwrap_or(true) {
+                if best_playing
+                    .as_ref()
+                    .map(|(sc, _)| score > *sc)
+                    .unwrap_or(true)
+                {
                     best_playing = Some((score, s));
                 }
-            } else if has_meta || is_paused {
-                if best_paused.as_ref().map(|(sc, _)| score > *sc).unwrap_or(true) {
-                    best_paused = Some((score, s));
-                }
+            } else if (has_meta || is_paused)
+                && best_paused
+                    .as_ref()
+                    .map(|(sc, _)| score > *sc)
+                    .unwrap_or(true)
+            {
+                best_paused = Some((score, s));
             }
         }
     }
@@ -474,9 +486,21 @@ fn poll_media_mta(
                 .and_then(|op| op.get().ok());
             let (title, artist, album) = if let Some(ref p) = props {
                 (
-                    p.Title().map(|s| s.to_string()).unwrap_or_default().trim().to_string(),
-                    p.Artist().map(|s| s.to_string()).unwrap_or_default().trim().to_string(),
-                    p.AlbumTitle().map(|s| s.to_string()).unwrap_or_default().trim().to_string(),
+                    p.Title()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                    p.Artist()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                    p.AlbumTitle()
+                        .map(|s| s.to_string())
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
                 )
             } else {
                 (String::new(), String::new(), String::new())
@@ -673,7 +697,9 @@ fn find_best_window_title_for_pid(target_pid: u32) -> String {
         let mut buf = [0u16; 256];
         let n = GetWindowTextW(hwnd, &mut buf) as usize;
         if n > 0 {
-            let s = String::from_utf16_lossy(&buf[..n.min(buf.len())]).trim().to_string();
+            let s = String::from_utf16_lossy(&buf[..n.min(buf.len())])
+                .trim()
+                .to_string();
             if s.len() > ctx.best.len() {
                 ctx.best = s;
             }
@@ -734,10 +760,7 @@ pub(crate) fn friendly_app_name(raw: &str) -> String {
     if low.contains("discord") {
         return "Discord".into();
     }
-    let tail = trimmed
-        .rsplit(['\\', '/', '!'])
-        .next()
-        .unwrap_or(trimmed);
+    let tail = trimmed.rsplit(['\\', '/', '!']).next().unwrap_or(trimmed);
     let stem = tail
         .strip_suffix(".exe")
         .or_else(|| tail.strip_suffix(".EXE"))
@@ -1068,10 +1091,15 @@ mod tests {
             "Spotify"
         );
         assert_eq!(
-            friendly_app_name(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"),
+            friendly_app_name(
+                r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+            ),
             "Brave"
         );
-        assert_eq!(friendly_app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), "Media Player");
+        assert_eq!(
+            friendly_app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"),
+            "Media Player"
+        );
         assert_eq!(friendly_app_name(""), "Windows SMTC");
     }
 

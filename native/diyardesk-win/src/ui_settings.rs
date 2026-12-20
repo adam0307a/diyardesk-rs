@@ -2370,8 +2370,16 @@ impl SettingsApp {
             .spacing([14.0, 4.0])
             .show(ui, |ui| {
                 for (keys, key, fb) in [
-                    ("Alt / Alt+Space / Ctrl+Alt+Space", "shellLauncherKey", "Launcher shortcut"),
-                    ("Ctrl+Alt+P", "wallpaperPauseHotkey", "Pause / resume wallpaper"),
+                    (
+                        "Alt / Alt+Space / Ctrl+Alt+Space",
+                        "shellLauncherKey",
+                        "Launcher shortcut",
+                    ),
+                    (
+                        "Ctrl+Alt+P",
+                        "wallpaperPauseHotkey",
+                        "Pause / resume wallpaper",
+                    ),
                     ("Ctrl+Alt+T", "switcherTitle", "Theme Switcher"),
                     (
                         "Ctrl+Alt+← / →",

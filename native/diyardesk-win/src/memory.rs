@@ -81,9 +81,10 @@ impl IdleReclaim {
     /// instead of waiting for input that may never come.
     pub fn wake_in(&self, now: Instant) -> Option<Duration> {
         match (self.stage, self.closed_since) {
-            (Stage::Armed, Some(since)) => {
-                Some(self.delay.saturating_sub(now.saturating_duration_since(since)))
-            }
+            (Stage::Armed, Some(since)) => Some(
+                self.delay
+                    .saturating_sub(now.saturating_duration_since(since)),
+            ),
             (Stage::Released, _) => Some(Duration::ZERO),
             _ => None,
         }
@@ -107,7 +108,11 @@ mod tests {
         let mut r = IdleReclaim::new(Duration::from_secs(8));
 
         assert_eq!(r.poll(true, t0), ReclaimStep::Idle);
-        assert_eq!(r.wake_in(t0), None, "nothing scheduled while a panel is open");
+        assert_eq!(
+            r.wake_in(t0),
+            None,
+            "nothing scheduled while a panel is open"
+        );
 
         assert_eq!(r.poll(false, t0 + s), ReclaimStep::Idle);
         assert_eq!(r.wake_in(t0 + 3 * s), Some(6 * s));

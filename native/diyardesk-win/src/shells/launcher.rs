@@ -24,11 +24,11 @@ use windows::Win32::System::Threading::{
     THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, MapVirtualKeyW, RegisterHotKey, SendInput, SetActiveWindow,
-    UnregisterHotKey, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOD_ALT,
-    MOD_CONTROL, MOD_NOREPEAT, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LMENU, VK_LWIN,
-    VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE,
+    GetAsyncKeyState, MapVirtualKeyW, RegisterHotKey, SendInput, SetActiveWindow, UnregisterHotKey,
+    HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+    VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LMENU, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON,
+    VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::Shell::{
     SHGetFileInfoW, SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN, SHFILEINFOW,
@@ -161,6 +161,8 @@ impl SoloAltTracker {
         self.other_key = false;
     }
 
+    // One positional flag per hook input keeps the ~50 table-style unit tests readable.
+    #[allow(clippy::too_many_arguments)]
     fn on_key(
         &mut self,
         vk: u32,
@@ -173,9 +175,7 @@ impl SoloAltTracker {
     ) -> AltAction {
         if vk == VK_LMENU.0 as u32 {
             if is_down {
-                if self.alt_down
-                    && tick_ms.wrapping_sub(self.last_alt_tick) > STALE_KEY_DOWN_MS
-                {
+                if self.alt_down && tick_ms.wrapping_sub(self.last_alt_tick) > STALE_KEY_DOWN_MS {
                     self.reset();
                 }
                 if !self.alt_down {
@@ -275,6 +275,8 @@ impl SoloWinTracker {
         self.win_forwarded = false;
     }
 
+    // One positional flag per hook input keeps the ~50 table-style unit tests readable.
+    #[allow(clippy::too_many_arguments)]
     fn on_key(
         &mut self,
         vk: u32,
@@ -386,11 +388,7 @@ unsafe fn replay_win_and_key_down(
     SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) == inputs.len() as u32
 }
 
-unsafe extern "system" fn super_key_ll_proc(
-    code: i32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn super_key_ll_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && lparam.0 != 0 {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         if (kb.flags.0 & LLKHF_INJECTED_FLAG) == 0 {
@@ -565,8 +563,13 @@ impl SuperKeyHook {
 
                 let mut alt_space_ok = if init_mode == LauncherKeyMode::AltSpace {
                     let amods = HOT_KEY_MODIFIERS(MOD_ALT.0 | MOD_NOREPEAT.0);
-                    RegisterHotKey(HWND::default(), HOTKEY_ALT_SPACE_ID, amods, VK_SPACE.0 as u32)
-                        .is_ok()
+                    RegisterHotKey(
+                        HWND::default(),
+                        HOTKEY_ALT_SPACE_ID,
+                        amods,
+                        VK_SPACE.0 as u32,
+                    )
+                    .is_ok()
                 } else {
                     false
                 };
@@ -912,9 +915,7 @@ impl AppIconCache {
         }
         let tex = resolve_icon_source(path)
             .and_then(|src| extract_win_icon_rgba(&src))
-            .map(|img| {
-                ctx.load_texture(format!("app_ico_{}", key), img, TextureOptions::LINEAR)
-            });
+            .map(|img| ctx.load_texture(format!("app_ico_{}", key), img, TextureOptions::LINEAR));
         self.textures.insert(key, tex.clone());
         tex
     }
@@ -935,13 +936,15 @@ fn resolve_icon_source(path: &Path) -> Option<PathBuf> {
         PathBuf::from(&windir).join(name),
     ];
     if name.eq_ignore_ascii_case("powershell.exe") {
-        candidates.push(
-            PathBuf::from(&windir)
-                .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
-        );
+        candidates
+            .push(PathBuf::from(&windir).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
     }
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        candidates.push(PathBuf::from(local).join(r"Microsoft\WindowsApps").join(name));
+        candidates.push(
+            PathBuf::from(local)
+                .join(r"Microsoft\WindowsApps")
+                .join(name),
+        );
     }
     candidates.into_iter().find(|c| c.exists())
 }
@@ -981,14 +984,16 @@ fn extract_win_icon_rgba(path: &Path) -> Option<ColorImage> {
             {
                 let w = bm.bmWidth as usize;
                 let h = bm.bmHeight as usize;
-                let mut bi = BITMAPINFO::default();
-                bi.bmiHeader = BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w as i32,
-                    biHeight: -(h as i32), // top-down DIB
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
+                let mut bi = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: w as i32,
+                        biHeight: -(h as i32), // top-down DIB
+                        biPlanes: 1,
+                        biBitCount: 32,
+                        biCompression: BI_RGB.0,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 };
                 let hdc = GetDC(HWND::default());
@@ -1004,7 +1009,7 @@ fn extract_win_icon_rgba(path: &Path) -> Option<ColorImage> {
                         DIB_RGB_COLORS,
                     );
                     if lines > 0 {
-                        let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
+                        let has_alpha = bgra.as_chunks::<4>().0.iter().any(|px| px[3] != 0);
                         let mut mask_buf = Vec::new();
                         if !has_alpha && !ii.hbmMask.0.is_null() {
                             mask_buf.resize(w * h * 4, 0u8);
@@ -1027,7 +1032,11 @@ fn extract_win_icon_rgba(path: &Path) -> Option<ColorImage> {
                             rgba[o + 3] = if has_alpha {
                                 bgra[o + 3]
                             } else if !mask_buf.is_empty() {
-                                if mask_buf[o] == 0 { 255 } else { 0 }
+                                if mask_buf[o] == 0 {
+                                    255
+                                } else {
+                                    0
+                                }
                             } else {
                                 255
                             };
@@ -1493,7 +1502,10 @@ mod tests {
             AltAction::PassThrough
         );
         assert_eq!(
-            tr.on_key(lalt, false, true, 6090, true /* mouse held */, true, false),
+            tr.on_key(
+                lalt, false, true, 6090, true, /* mouse held */
+                true, false
+            ),
             AltAction::PassThrough
         );
     }

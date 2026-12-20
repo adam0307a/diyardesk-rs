@@ -5,10 +5,10 @@
 //! and Slide-Out Material 3 Drawers (Dashboard with exact Bezier BongoCat & 3 Circular Arc Gauges,
 //! Launcher, Utilities with 8 M3 tonal schemes & HyprGaps, Session).
 
-use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::bridges::{MediaBridge, SystemBridge};
 use crate::i18n::I18n;
 use crate::ipc::send_ipc_request;
+use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
 use crate::shells::icons::{self, BongoCatVisual};
@@ -381,8 +381,7 @@ impl CaelestiaShellApp {
             ((mon.width() as f32) / scale - 1.0).max(EXPANDED_VP_W),
             ((mon.height() as f32) / scale - tb_h).max(400.0),
         );
-        if (want.x - self.last_vp_size.x).abs() > 1.0
-            || (want.y - self.last_vp_size.y).abs() > 1.0
+        if (want.x - self.last_vp_size.x).abs() > 1.0 || (want.y - self.last_vp_size.y).abs() > 1.0
         {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
@@ -1176,7 +1175,8 @@ impl CaelestiaShellApp {
                         };
                         ui.horizontal(|ui| {
                             let total_w = ui.available_width();
-                            let (art_r, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                            let (art_r, _) =
+                                ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
                             if let Some(ref art) = self.media_art_tex {
                                 ui.painter().image(
                                     art.id(),
@@ -1185,7 +1185,11 @@ impl CaelestiaShellApp {
                                     Color32::WHITE,
                                 );
                             } else {
-                                ui.painter().rect_filled(art_r, CornerRadius::same(9), pal.surface_high);
+                                ui.painter().rect_filled(
+                                    art_r,
+                                    CornerRadius::same(9),
+                                    pal.surface_high,
+                                );
                                 icons::draw_icon(
                                     ui.painter(),
                                     Rect::from_center_size(art_r.center(), Vec2::splat(16.0)),
@@ -1206,8 +1210,10 @@ impl CaelestiaShellApp {
                                         .truncate(),
                                     );
                                     ui.add(
-                                        egui::Label::new(RichText::new(sub).size(11.0).color(t.muted))
-                                            .truncate(),
+                                        egui::Label::new(
+                                            RichText::new(sub).size(11.0).color(t.muted),
+                                        )
+                                        .truncate(),
                                     );
                                 },
                             );
@@ -1341,75 +1347,83 @@ impl CaelestiaShellApp {
             Cmd(&'static str, &'static str, &'static str),
         }
 
-        let build_rows = |q_raw: &str, all_themes: &[Value], i18n: &I18n, apps: &AppIndexer| -> Vec<CaeRow> {
-            let trimmed = q_raw.trim();
-            let low = trimmed.to_lowercase();
-            let mut rows = Vec::new();
-            if let Some(res) = eval_math(trimmed) {
-                rows.push(CaeRow::Calc(res));
-            }
-            if low.starts_with(">wall") {
-                let q = low.strip_prefix(">wall").unwrap_or("").trim();
-                for th in all_themes {
-                    let id = th.get("id").and_then(|v| v.as_str()).unwrap_or("");
-                    let raw = th.get("name").and_then(|v| v.as_str()).unwrap_or(id);
-                    let title = i18n.theme_name(id, raw);
-                    if q.is_empty()
-                        || title.to_lowercase().contains(q)
-                        || id.to_lowercase().contains(q)
-                    {
-                        rows.push(CaeRow::Wall(id.to_string(), title, th.clone()));
-                        if rows.len() >= 18 {
-                            break;
+        let build_rows =
+            |q_raw: &str, all_themes: &[Value], i18n: &I18n, apps: &AppIndexer| -> Vec<CaeRow> {
+                let trimmed = q_raw.trim();
+                let low = trimmed.to_lowercase();
+                let mut rows = Vec::new();
+                if let Some(res) = eval_math(trimmed) {
+                    rows.push(CaeRow::Calc(res));
+                }
+                if low.starts_with(">wall") {
+                    let q = low.strip_prefix(">wall").unwrap_or("").trim();
+                    for th in all_themes {
+                        let id = th.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                        let raw = th.get("name").and_then(|v| v.as_str()).unwrap_or(id);
+                        let title = i18n.theme_name(id, raw);
+                        if q.is_empty()
+                            || title.to_lowercase().contains(q)
+                            || id.to_lowercase().contains(q)
+                        {
+                            rows.push(CaeRow::Wall(id.to_string(), title, th.clone()));
+                            if rows.len() >= 18 {
+                                break;
+                            }
                         }
                     }
-                }
-            } else if low.starts_with(">scheme") {
-                let q = low.strip_prefix(">scheme").unwrap_or("").trim();
-                for &(sid, name) in CAELESTIA_SCHEMES {
-                    if q.is_empty()
-                        || name.to_lowercase().contains(q)
-                        || sid.to_lowercase().contains(q)
-                    {
-                        let p = CaelestiaPalette::get_by_id(sid, Color32::from_rgb(255, 176, 202));
-                        rows.push(CaeRow::Scheme(sid.to_string(), name.to_string(), p.primary));
+                } else if low.starts_with(">scheme") {
+                    let q = low.strip_prefix(">scheme").unwrap_or("").trim();
+                    for &(sid, name) in CAELESTIA_SCHEMES {
+                        if q.is_empty()
+                            || name.to_lowercase().contains(q)
+                            || sid.to_lowercase().contains(q)
+                        {
+                            let p =
+                                CaelestiaPalette::get_by_id(sid, Color32::from_rgb(255, 176, 202));
+                            rows.push(CaeRow::Scheme(sid.to_string(), name.to_string(), p.primary));
+                        }
+                    }
+                } else if low.starts_with('>') {
+                    let q = low.trim_start_matches('>').trim();
+                    let cmds: &[(&str, &str, &str)] = &[
+                        ("wall", "Switch DiyarDesk live wallpaper", "wallpaper"),
+                        ("scheme", "Change Material 3 colour scheme", "palette"),
+                        ("switcher", "Open floating theme carousel", "sparkles"),
+                        ("settings", "Open DiyarDesk settings", "settings"),
+                        ("snip", "Open Windows Snipping Tool", "window"),
+                        ("hypr", "Toggle Hyprland Gaps Mode", "sliders"),
+                        ("tile", "Toggle Hyprland Auto-Tile", "widgets"),
+                        ("reload", "Reload active wallpaper", "reboot"),
+                        ("lock", "Lock workstation", "lock"),
+                        ("sleep", "Suspend PC to sleep", "sleep"),
+                        ("logout", "Sign out of Windows session", "logout"),
+                        ("reboot", "Restart computer", "reboot"),
+                        ("shutdown", "Shut down computer", "shutdown"),
+                    ];
+                    for &(cmd, desc, ico) in cmds {
+                        if q.is_empty() || cmd.contains(q) || desc.to_lowercase().contains(q) {
+                            rows.push(CaeRow::Cmd(cmd, desc, ico));
+                        }
+                    }
+                } else {
+                    for e in apps.search(trimmed, 24) {
+                        rows.push(CaeRow::App(
+                            e.name.clone(),
+                            e.subtitle.clone(),
+                            e.path.clone(),
+                        ));
                     }
                 }
-            } else if low.starts_with('>') {
-                let q = low.trim_start_matches('>').trim();
-                let cmds: &[(&str, &str, &str)] = &[
-                    ("wall", "Switch DiyarDesk live wallpaper", "wallpaper"),
-                    ("scheme", "Change Material 3 colour scheme", "palette"),
-                    ("switcher", "Open floating theme carousel", "sparkles"),
-                    ("settings", "Open DiyarDesk settings", "settings"),
-                    ("snip", "Open Windows Snipping Tool", "window"),
-                    ("hypr", "Toggle Hyprland Gaps Mode", "sliders"),
-                    ("tile", "Toggle Hyprland Auto-Tile", "widgets"),
-                    ("reload", "Reload active wallpaper", "reboot"),
-                    ("lock", "Lock workstation", "lock"),
-                    ("sleep", "Suspend PC to sleep", "sleep"),
-                    ("logout", "Sign out of Windows session", "logout"),
-                    ("reboot", "Restart computer", "reboot"),
-                    ("shutdown", "Shut down computer", "shutdown"),
-                ];
-                for &(cmd, desc, ico) in cmds {
-                    if q.is_empty() || cmd.contains(q) || desc.to_lowercase().contains(q) {
-                        rows.push(CaeRow::Cmd(cmd, desc, ico));
-                    }
-                }
-            } else {
-                for e in apps.search(trimmed, 24) {
-                    rows.push(CaeRow::App(
-                        e.name.clone(),
-                        e.subtitle.clone(),
-                        e.path.clone(),
-                    ));
-                }
-            }
-            rows
-        };
+                rows
+            };
 
-        let preview_count = build_rows(&self.launcher_query, &self.all_themes, &self.i18n, &self.apps).len();
+        let preview_count = build_rows(
+            &self.launcher_query,
+            &self.all_themes,
+            &self.i18n,
+            &self.apps,
+        )
+        .len();
         let prev_q = self.launcher_query.clone();
         let search = panel::rofi_search_box(
             ui,
@@ -1424,9 +1438,7 @@ impl CaelestiaShellApp {
         }
         if self.focus_search {
             search.request_focus();
-            if search.has_focus()
-                || self.panel_opened_at.elapsed() > Duration::from_millis(250)
-            {
+            if search.has_focus() || self.panel_opened_at.elapsed() > Duration::from_millis(250) {
                 self.focus_search = false;
             }
         }
@@ -1460,7 +1472,12 @@ impl CaelestiaShellApp {
         });
         ui.add_space(6.0);
 
-        let rows = build_rows(&self.launcher_query, &self.all_themes, &self.i18n, &self.apps);
+        let rows = build_rows(
+            &self.launcher_query,
+            &self.all_themes,
+            &self.i18n,
+            &self.apps,
+        );
 
         let nav_moved = key_down || key_up;
         if rows.is_empty() {
@@ -1553,7 +1570,15 @@ impl CaelestiaShellApp {
                             } else {
                                 fkey_owned.as_deref()
                             };
-                            panel::rofi_row(ui, RofiLead::Swatch(*swatch), name, &sub, badge, sel, t)
+                            panel::rofi_row(
+                                ui,
+                                RofiLead::Swatch(*swatch),
+                                name,
+                                &sub,
+                                badge,
+                                sel,
+                                t,
+                            )
                         }
                         CaeRow::Cmd(cmd, desc, ico) => panel::rofi_row(
                             ui,
@@ -1651,11 +1676,8 @@ impl CaelestiaShellApp {
                             self.active_drawer = CaelestiaDrawer::None;
                         }
                         "reload" => {
-                            let _ = send_ipc_request(
-                                &self.pipe_name,
-                                &json!({ "cmd": "reload" }),
-                                500,
-                            );
+                            let _ =
+                                send_ipc_request(&self.pipe_name, &json!({ "cmd": "reload" }), 500);
                             self.active_drawer = CaelestiaDrawer::None;
                         }
                         "lock" => {

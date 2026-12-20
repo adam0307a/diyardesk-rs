@@ -406,7 +406,11 @@ pub fn launcher_row(
     } else if resp.hovered() {
         p.rect_filled(r, CornerRadius::same(8), theme.hover);
     }
-    let fg = if selected { theme.on_accent } else { theme.text };
+    let fg = if selected {
+        theme.on_accent
+    } else {
+        theme.text
+    };
     let sub_fg = if selected {
         theme.on_accent.gamma_multiply(0.82)
     } else {
@@ -564,10 +568,8 @@ pub fn rofi_search_box(
                         FontId::proportional(11.0),
                         theme.accent,
                     );
-                    let (pr, _) = ui.allocate_exact_size(
-                        Vec2::new(g.size().x + 14.0, 22.0),
-                        Sense::hover(),
-                    );
+                    let (pr, _) =
+                        ui.allocate_exact_size(Vec2::new(g.size().x + 14.0, 22.0), Sense::hover());
                     ui.painter().rect_filled(
                         pr,
                         CornerRadius::same(r.min(7)),
@@ -593,11 +595,9 @@ pub fn rofi_search_box(
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let cnt = result_count.to_string();
-                    let cg = ui.painter().layout_no_wrap(
-                        cnt,
-                        FontId::monospace(10.5),
-                        theme.muted,
-                    );
+                    let cg = ui
+                        .painter()
+                        .layout_no_wrap(cnt, FontId::monospace(10.5), theme.muted);
                     let (cr, _) = ui.allocate_exact_size(
                         Vec2::new((cg.size().x + 12.0).max(26.0), 20.0),
                         Sense::hover(),
@@ -608,7 +608,10 @@ pub fn rofi_search_box(
                         theme.hover.gamma_multiply(0.75),
                     );
                     ui.painter().galley(
-                        Pos2::new(cr.center().x - cg.size().x * 0.5, cr.center().y - cg.size().y * 0.5),
+                        Pos2::new(
+                            cr.center().x - cg.size().x * 0.5,
+                            cr.center().y - cg.size().y * 0.5,
+                        ),
                         cg,
                         theme.muted,
                     );
@@ -649,7 +652,11 @@ pub fn rofi_row(
         );
     }
 
-    let fg = if selected { theme.on_accent } else { theme.text };
+    let fg = if selected {
+        theme.on_accent
+    } else {
+        theme.text
+    };
     let sub_fg = if selected {
         theme.on_accent.gamma_multiply(0.80)
     } else {
@@ -669,7 +676,8 @@ pub fn rofi_row(
             x += 40.0;
         }
         RofiLead::WallThumb(tex) => {
-            let tr = Rect::from_center_size(Pos2::new(x + 24.0, r.center().y), Vec2::new(48.0, 30.0));
+            let tr =
+                Rect::from_center_size(Pos2::new(x + 24.0, r.center().y), Vec2::new(48.0, 30.0));
             p.image(
                 tex.id(),
                 tr,
@@ -679,19 +687,31 @@ pub fn rofi_row(
             p.rect_stroke(
                 tr,
                 CornerRadius::same(6),
-                Stroke::new(1.0_f32, if selected { theme.on_accent } else { theme.border }),
+                Stroke::new(
+                    1.0_f32,
+                    if selected {
+                        theme.on_accent
+                    } else {
+                        theme.border
+                    },
+                ),
                 StrokeKind::Inside,
             );
             x += 58.0;
         }
         RofiLead::VecIcon(name) => {
-            let box_r = Rect::from_center_size(Pos2::new(x + 15.0, r.center().y), Vec2::splat(30.0));
+            let box_r =
+                Rect::from_center_size(Pos2::new(x + 15.0, r.center().y), Vec2::splat(30.0));
             let bg = if selected {
                 theme.on_accent.gamma_multiply(0.16)
             } else {
                 theme.control
             };
-            let ico_col = if selected { theme.on_accent } else { theme.accent };
+            let ico_col = if selected {
+                theme.on_accent
+            } else {
+                theme.accent
+            };
             p.rect_filled(box_r, CornerRadius::same(8), bg);
             icons::draw_icon(
                 p,
@@ -707,7 +727,14 @@ pub fn rofi_row(
             p.circle_stroke(
                 c,
                 13.0,
-                Stroke::new(1.5_f32, if selected { theme.on_accent } else { theme.border }),
+                Stroke::new(
+                    1.5_f32,
+                    if selected {
+                        theme.on_accent
+                    } else {
+                        theme.border
+                    },
+                ),
             );
             x += 40.0;
         }
@@ -718,7 +745,11 @@ pub fn rofi_row(
         let bg_gal = p.layout_no_wrap(
             btxt.to_string(),
             FontId::monospace(10.0),
-            if selected { theme.on_accent } else { theme.muted },
+            if selected {
+                theme.on_accent
+            } else {
+                theme.muted
+            },
         );
         let bw = (bg_gal.size().x + 12.0).max(28.0);
         let br = Rect::from_center_size(
@@ -734,19 +765,31 @@ pub fn rofi_row(
             (theme.control, theme.border.gamma_multiply(0.55))
         };
         p.rect_filled(br, CornerRadius::same(6), cap_fill);
-        p.rect_stroke(br, CornerRadius::same(6), Stroke::new(1.0_f32, cap_stroke), StrokeKind::Inside);
+        p.rect_stroke(
+            br,
+            CornerRadius::same(6),
+            Stroke::new(1.0_f32, cap_stroke),
+            StrokeKind::Inside,
+        );
         p.galley(
             Pos2::new(
                 br.center().x - bg_gal.size().x * 0.5,
                 br.center().y - bg_gal.size().y * 0.5,
             ),
             bg_gal,
-            if selected { theme.on_accent } else { theme.muted },
+            if selected {
+                theme.on_accent
+            } else {
+                theme.muted
+            },
         );
         right_edge = br.left() - 10.0;
     }
 
-    let text_clip = Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(right_edge.max(x + 10.0), r.bottom()));
+    let text_clip = Rect::from_min_max(
+        Pos2::new(x, r.top()),
+        Pos2::new(right_edge.max(x + 10.0), r.bottom()),
+    );
     let clip = p.with_clip_rect(text_clip);
     if subtitle.is_empty() {
         let tg = p.layout_no_wrap(title.to_string(), FontId::proportional(13.5), fg);
@@ -945,7 +988,11 @@ pub fn decode_media_art(bytes: &[u8], size: u32, circle: bool) -> Option<egui::C
     let mut rgba = resized.to_rgba8();
     let sz = size as f32;
     let half = sz * 0.5;
-    let rad = if circle { half - 0.5 } else { (sz * 0.22).clamp(4.0, 12.0) };
+    let rad = if circle {
+        half - 0.5
+    } else {
+        (sz * 0.22).clamp(4.0, 12.0)
+    };
 
     for y in 0..size {
         for x in 0..size {

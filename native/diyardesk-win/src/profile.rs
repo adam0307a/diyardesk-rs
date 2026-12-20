@@ -639,7 +639,11 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         unpack_embedded_resources(&dir).expect("unpack");
         let themes = crate::themes::load_builtin_themes(&dir);
-        assert!(themes.len() >= 40, "built-in themes unpacked: {}", themes.len());
+        assert!(
+            themes.len() >= 40,
+            "built-in themes unpacked: {}",
+            themes.len()
+        );
         assert!(dir.join("i18n").join("tr.json").exists());
         assert!(dir.join("thumbs").is_dir());
         let stamp = fs::read_to_string(dir.join(EMBED_STAMP_FILE)).unwrap();

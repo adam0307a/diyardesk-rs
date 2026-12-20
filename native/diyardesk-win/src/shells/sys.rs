@@ -37,8 +37,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows::Win32::UI::Shell::{
-    SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW,
-    ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA,
+    SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS,
+    ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowW, GetClassNameW,
@@ -409,17 +409,72 @@ impl AppIndexer {
         // Windows built-in utilities & system apps (ported from v0.5.7 WinAppIndexer,
         // with EN + TR search keywords so both languages match instantly).
         let builtins: &[(&str, &str, &str, &str)] = &[
-            ("Settings", "Windows System Settings", "ms-settings:", "ayarlar system settings"),
-            ("File Explorer", "Browse files & folders", "explorer.exe", "dosya gezgini explorer files"),
-            ("Task Manager", "Processes & performance", "taskmgr.exe", "gorev yoneticisi görev yöneticisi taskmgr"),
-            ("Windows Terminal", "Command line & shells", "wt.exe", "terminal wt console konsol"),
-            ("PowerShell", "Windows PowerShell", "powershell.exe", "powershell ps shell"),
-            ("Command Prompt", "cmd.exe console", "cmd.exe", "cmd komut istemi command prompt"),
-            ("Notepad", "Plain text editor", "notepad.exe", "not defteri notepad editor"),
-            ("Calculator", "Windows Calculator", "calc.exe", "hesap makinesi calc calculator"),
-            ("Paint", "Image editor", "mspaint.exe", "paint mspaint resim"),
-            ("Snipping Tool", "Screen capture", "ms-screenclip:", "ekran alintisi ekran alıntısı snip screenshot"),
-            ("Control Panel", "Classic system settings", "control.exe", "denetim masasi denetim masası control panel"),
+            (
+                "Settings",
+                "Windows System Settings",
+                "ms-settings:",
+                "ayarlar system settings",
+            ),
+            (
+                "File Explorer",
+                "Browse files & folders",
+                "explorer.exe",
+                "dosya gezgini explorer files",
+            ),
+            (
+                "Task Manager",
+                "Processes & performance",
+                "taskmgr.exe",
+                "gorev yoneticisi görev yöneticisi taskmgr",
+            ),
+            (
+                "Windows Terminal",
+                "Command line & shells",
+                "wt.exe",
+                "terminal wt console konsol",
+            ),
+            (
+                "PowerShell",
+                "Windows PowerShell",
+                "powershell.exe",
+                "powershell ps shell",
+            ),
+            (
+                "Command Prompt",
+                "cmd.exe console",
+                "cmd.exe",
+                "cmd komut istemi command prompt",
+            ),
+            (
+                "Notepad",
+                "Plain text editor",
+                "notepad.exe",
+                "not defteri notepad editor",
+            ),
+            (
+                "Calculator",
+                "Windows Calculator",
+                "calc.exe",
+                "hesap makinesi calc calculator",
+            ),
+            (
+                "Paint",
+                "Image editor",
+                "mspaint.exe",
+                "paint mspaint resim",
+            ),
+            (
+                "Snipping Tool",
+                "Screen capture",
+                "ms-screenclip:",
+                "ekran alintisi ekran alıntısı snip screenshot",
+            ),
+            (
+                "Control Panel",
+                "Classic system settings",
+                "control.exe",
+                "denetim masasi denetim masası control panel",
+            ),
         ];
         for &(name, sub, target, extra_kw) in builtins {
             let low = name.to_lowercase();

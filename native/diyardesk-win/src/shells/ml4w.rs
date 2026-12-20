@@ -5,10 +5,10 @@
 //! terminal dots, HyprGaps outer/inner gaps + Master-Stack auto-tiling, Blue Light Filter)
 //! + Fuzzy App Launcher + Calendar & Session Power modals.
 
-use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::bridges::{MediaBridge, SystemBridge};
 use crate::i18n::I18n;
 use crate::ipc::send_ipc_request;
+use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
 use crate::shells::icons;
@@ -139,8 +139,7 @@ impl Ml4wShellApp {
         );
         let ws_transition = extra_str(&settings, "ml4wWsTransition", "slide");
         let ws = WorkspaceController::new(&ws_hotkey, &ws_transition, Some(cc.egui_ctx.clone()));
-        let launcher_mode =
-            LauncherKeyMode::parse(&extra_str(&settings, "ml4wLauncherKey", "alt"));
+        let launcher_mode = LauncherKeyMode::parse(&extra_str(&settings, "ml4wLauncherKey", "alt"));
         let super_key = SuperKeyHook::start(launcher_mode, Some(cc.egui_ctx.clone()));
 
         let pal = Ml4wPalette::get_by_id(&scheme_id, Color32::from_rgb(123, 232, 232));
@@ -240,8 +239,7 @@ impl Ml4wShellApp {
             (mon.width() as f32) / scale,
             ((mon.height() as f32) / scale - 1.0).max(580.0),
         );
-        if (want.x - self.last_vp_size.x).abs() > 1.0
-            || (want.y - self.last_vp_size.y).abs() > 1.0
+        if (want.x - self.last_vp_size.x).abs() > 1.0 || (want.y - self.last_vp_size.y).abs() > 1.0
         {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
@@ -1128,7 +1126,8 @@ impl Ml4wShellApp {
                                     Color32::WHITE,
                                 );
                             } else {
-                                ui.painter().rect_filled(art_r, CornerRadius::same(9), t.hover);
+                                ui.painter()
+                                    .rect_filled(art_r, CornerRadius::same(9), t.hover);
                                 icons::draw_icon(
                                     ui.painter(),
                                     Rect::from_center_size(art_r.center(), Vec2::splat(16.0)),
@@ -1149,8 +1148,10 @@ impl Ml4wShellApp {
                                         .truncate(),
                                     );
                                     ui.add(
-                                        egui::Label::new(RichText::new(sub).size(11.0).color(t.muted))
-                                            .truncate(),
+                                        egui::Label::new(
+                                            RichText::new(sub).size(11.0).color(t.muted),
+                                        )
+                                        .truncate(),
                                     );
                                 },
                             );
@@ -1477,9 +1478,7 @@ impl Ml4wShellApp {
         }
         if self.focus_search {
             search.request_focus();
-            if search.has_focus()
-                || self.panel_opened_at.elapsed() > Duration::from_millis(250)
-            {
+            if search.has_focus() || self.panel_opened_at.elapsed() > Duration::from_millis(250) {
                 self.focus_search = false;
             }
         }
