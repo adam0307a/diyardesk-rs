@@ -1,6 +1,6 @@
 [package]
 name = "diyardesk_win"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 description = "Pure Rust native Windows desktop wallpaper host and egui Settings UI for DiyarDesk"
 license = "GPL-3.0-only"

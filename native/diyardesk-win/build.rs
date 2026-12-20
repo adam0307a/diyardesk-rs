@@ -15,7 +15,7 @@ fn main() {
     let app_version = fs::read_to_string(&version_path)
         .ok()
         .and_then(|s| extract_version(&s))
-        .unwrap_or_else(|| "0.6.1".to_string());
+        .unwrap_or_else(|| "0.7.0".to_string());
     println!("cargo:rustc-env=DIYARDESK_VERSION={}", app_version);
 
     embed_resources(&repo_root.join("resources"));

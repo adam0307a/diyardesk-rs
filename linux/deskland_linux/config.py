@@ -12,7 +12,7 @@ from typing import Any
 
 APP_NAME = "DiyarDesk"
 APP_ID = "app.deskland.Preview"
-VERSION = "0.6.1-linux.1"
+VERSION = "0.7.0-linux.1"
 
 THEME_DEFAULT = "papercut"
 LANG_DEFAULT = "auto"

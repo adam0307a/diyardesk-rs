@@ -60,6 +60,18 @@
   </screenshots>
 
   <releases>
+    <release version="0.7.0" date="2026-12-20">
+      <url type="details">https://github.com/adam0307a/diyardesk-rs/releases/tag/v0.7.0</url>
+      <description>
+        <ul>
+          <li>Windows host rewritten in pure Rust (Win32 + OpenGL 3.3 + egui): no .NET, no WebView</li>
+          <li>Ambxst, ML4W and Caelestia desktop shells with per-shell settings cards</li>
+          <li>Standalone DiyarDesk.exe with built-in themes, translations and thumbnails</li>
+          <li>Lower memory: working-set trimming and shell texture release (~41 MB in Task Manager)</li>
+          <li>Manual pause button in Settings and Ctrl+Alt+P hotkey</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-12-18">
       <url type="details">https://github.com/adam0307a/DiyarDesk/releases/tag/v0.6.1</url>
       <description>

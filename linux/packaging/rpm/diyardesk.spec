@@ -8,7 +8,7 @@
 # For openSUSE, map the GTK/OpenGL packages accordingly.
 
 Name:           diyardesk
-Version:        0.6.1
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        Adaptive animated wallpaper that follows desktop icons
 
@@ -118,6 +118,9 @@ install -m 755 linux/bin/diyardesk-ctl %{buildroot}%{_bindir}/diyardesk-ctl
 %{_prefix}/lib/deskland/resources
 
 %changelog
+* Sun Dec 20 2026 DiyarDesk contributors - 0.7.0-1
+- Pure Rust Windows host, standalone exe with embedded resources, memory trimming, manual pause
+
 * Mon Nov 23 2026 KairikiFedora <13278297951@sina.cn> - 0.4.0-3
 - Fix not load translate
 

@@ -1,6 +1,6 @@
 # Maintainer: DiyarDesk contributors
 pkgname=diyardesk
-pkgver=0.6.1
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="DiyarDesk — native Rust + OpenGL 3.3 Core adaptive wallpaper that follows desktop icons"
 arch=('x86_64' 'aarch64')

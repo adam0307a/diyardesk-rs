@@ -38,7 +38,7 @@ modules:
       - install -m 755 linux/bin/diyardesk-ctl /app/bin/diyardesk-ctl
     sources:
       - type: git
-        url: https://github.com/adam0307a/DiyarDesk.git
-        tag: v0.6.1
+        url: https://github.com/adam0307a/diyardesk-rs.git
+        tag: v0.7.0
       - type: file
         path: io.github.adam0307a.DiyarDesk.metainfo.xml
