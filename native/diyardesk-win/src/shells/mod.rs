@@ -2,12 +2,14 @@
 //! ported from legacy C#/WPF into native Win32 + egui/glow.
 
 pub mod ambxst;
+pub mod app_dock;
 pub mod caelestia;
 pub mod icons;
 pub mod launcher;
 pub mod ml4w;
 pub mod palettes;
 pub mod panel;
+pub mod radios;
 pub mod sys;
 pub mod workspace;
 

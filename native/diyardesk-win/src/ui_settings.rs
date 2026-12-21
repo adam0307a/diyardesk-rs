@@ -1204,6 +1204,8 @@ impl SettingsApp {
 
                 let mut clicked_id: Option<String> = None;
                 let mut clicked_shell: Option<&'static str> = None;
+                // A double click turns the shell on without the "Turn on" button.
+                let mut activate_shell: Option<usize> = None;
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -1238,11 +1240,17 @@ impl SettingsApp {
                                                 selected,
                                                 resp.hovered(),
                                             );
-                                            if resp
+                                            let resp = resp
                                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                                .clicked()
-                                            {
+                                                .on_hover_text(self.i18n.ui_or(
+                                                    "shellDoubleClickHint",
+                                                    "Double-click to turn on",
+                                                ));
+                                            if resp.clicked() {
                                                 clicked_shell = Some(spec.id);
+                                            }
+                                            if resp.double_clicked() {
+                                                activate_shell = Some(si);
                                             }
                                             continue;
                                         }
@@ -1281,6 +1289,13 @@ impl SettingsApp {
                 }
                 if let Some(sid) = clicked_shell {
                     self.selected_shell = Some(sid);
+                }
+                if let Some(si) = activate_shell {
+                    let spec = &SHELLS[si];
+                    self.selected_shell = Some(spec.id);
+                    if !self.shell_is_active(spec.id) {
+                        self.set_shell_enabled(spec, true);
+                    }
                 }
             });
 
@@ -2315,6 +2330,18 @@ impl SettingsApp {
                     self.lan_status = r;
                 }
             }
+            // Nothing listens on the network until pairing starts; say why Windows asks.
+            ui.add(
+                egui::Label::new(
+                    RichText::new(self.i18n.ui_or(
+                        "lanFirewallHint",
+                        "Windows will ask for network access when pairing starts. Allow it on private networks only.",
+                    ))
+                    .size(11.0)
+                    .color(self.muted_text()),
+                )
+                .wrap(),
+            );
         } else if ui
             .button(self.i18n.ui_or("lanStop", "Stop pairing"))
             .clicked()

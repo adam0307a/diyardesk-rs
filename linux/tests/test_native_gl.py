@@ -18,7 +18,7 @@ from deskland_linux.native_settings import SettingsI18n, format_param_value, is_
 
 
 def test_should_use_native_gl_routing():
-    for tid in ("papercut", "meadow", "beach", "istanbul", "studio-glass", "liquidglass", "ai-mascots", "eye-within-words", "cosmic-eye", "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag", "lull-focus", "lily"):
+    for tid in ("papercut", "meadow", "beach", "istanbul", "studio-glass", "liquidglass", "ai-mascots", "eye-within-words", "cosmic-eye", "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight", "turkish-flag", "lull-focus", "lily", "lavalamp"):
         assert is_native_gl_theme(tid)
         assert should_use_native_gl(tid, available=True)
 

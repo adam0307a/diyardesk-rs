@@ -102,6 +102,7 @@
     "lanPairTitle": "本地 Wi-Fi 配对（无云端）",
     "lanPairSubtitle": "无需云账号，通过本地 Wi-Fi 直接在桌面端与 Android 平板之间同步当前主题和设置。",
     "lanStart": "开始配对",
+    "lanFirewallHint": "开始配对时 Windows 会请求网络访问权限，请仅在专用网络上允许。",
     "lanStop": "停止配对",
     "lanPairActive": "配对将在 {sec} 分钟内有效。请在 Android 平板上输入地址与 4 位 PIN。",
     "lanSyncNow": "从桌面端同步",
@@ -342,6 +343,7 @@
     "themeRemoved": "主题已移除",
     "trustAndImport": "信任并导入",
     "shellEnable": "开启",
+    "shellDoubleClickHint": "双击开启",
     "shellDisable": "关闭",
     "shellActiveBadge": "已开启",
     "shellAppearance": "外观",
@@ -359,6 +361,11 @@
     "shellOuterGap": "外间距",
     "shellInnerGap": "内间距",
     "shellBlueLight": "蓝光过滤",
+    "shellDockTitle": "应用程序坞",
+    "shellShowDock": "显示应用程序坞",
+    "shellShowDockTitle": "在屏幕底部显示固定的应用和打开的窗口。右键单击图标可固定或取消固定。",
+    "shellDockAutohide": "自动隐藏程序坞",
+    "shellDockSmartHide": "窗口遮挡时隐藏程序坞",
     "shellBlueLightTitle": "傍晚时调暖屏幕色温",
     "shellRestartNote": "更改立即生效；正在运行的 Shell 会短暂重启。",
     "daemonOffline": "DiyarDesk 未运行",
@@ -2484,6 +2491,76 @@
         "vertical-classic": "竖向经典",
         "midnight-slate": "午夜石板",
         "warm-studio": "暖光工作室"
+      }
+    },
+    "lavalamp": {
+      "name": "霓虹熔岩灯 · 交互式 (Rust)",
+      "desc": "原生 Rust + OpenGL 3.3 交互式霓虹熔岩灯壁纸：青色、紫色、品红与翡翠绿四根发光玻璃管。悬停加热并牵引熔蜡，快速划动搅动流体，点击爆出卫星小液滴与涟漪波纹，点击底部灯座激发热浪，拖拽可拉伸熔蜡。",
+      "groups": [
+        "灯柱布局与配色",
+        "物理与辉光",
+        "动态与交互"
+      ],
+      "params": {
+        "layout": {
+          "label": "布局模式",
+          "hint": "四联灯柱（还原视频）、三联灯柱、单管宽屏或全屏流体",
+          "options": [
+            "四联灯柱",
+            "三联灯柱",
+            "单管宽屏",
+            "全屏流体"
+          ]
+        },
+        "palette": {
+          "label": "配色方案",
+          "hint": "选择发光熔岩灯的霓虹色彩",
+          "options": [
+            "霓虹四重奏",
+            "赛博日落",
+            "经典暖色",
+            "生物荧光",
+            "冰霜单色"
+          ]
+        },
+        "blobCount": {
+          "label": "蜡滴数量",
+          "hint": "每根灯管内的主要熔蜡团数量"
+        },
+        "heat": {
+          "label": "加热强度",
+          "hint": "底部白炽灯热度与浮力驱动"
+        },
+        "viscosity": {
+          "label": "流体粘度",
+          "hint": "数值越高，熔蜡越沉稳厚重"
+        },
+        "glow": {
+          "label": "霓虹辉光",
+          "hint": "油内光晕与外部环境漫射光"
+        },
+        "glass": {
+          "label": "玻璃反光",
+          "hint": "玻璃管边缘菲涅尔高光与纵向反光条"
+        },
+        "speed": {
+          "label": "动画速度",
+          "hint": "热对流与晃动整体速度"
+        },
+        "mouseMode": {
+          "label": "鼠标交互",
+          "hint": "搅动吸附、热力手指、排斥推开或关闭",
+          "options": [
+            "搅动与吸附",
+            "热力手指",
+            "排斥推开",
+            "关闭"
+          ]
+        },
+        "adaptive": {
+          "label": "图标可读性适配",
+          "hint": "在桌面图标下方添加柔和深色衬底"
+        }
       }
     }
   }

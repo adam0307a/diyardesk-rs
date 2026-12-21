@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -58,18 +58,48 @@ pub struct LanSyncServer {
 }
 
 impl LanSyncServer {
+    /// Starts pairing, reachable from the local network. Only called when the user presses
+    /// "Start pairing": listening on the network is what makes Windows Firewall ask for
+    /// permission, so it must never happen at app start.
     pub fn start(
         active_theme: String,
         active_params: Value,
         themes_dir: PathBuf,
     ) -> Result<(Self, mpsc::Receiver<LanHandoffPayload>), String> {
+        Self::start_on(
+            Ipv4Addr::UNSPECIFIED,
+            active_theme,
+            active_params,
+            themes_dir,
+        )
+    }
+
+    /// Same server, reachable from this machine only (tests): no firewall prompt.
+    pub fn start_loopback(
+        active_theme: String,
+        active_params: Value,
+        themes_dir: PathBuf,
+    ) -> Result<(Self, mpsc::Receiver<LanHandoffPayload>), String> {
+        Self::start_on(Ipv4Addr::LOCALHOST, active_theme, active_params, themes_dir)
+    }
+
+    fn start_on(
+        bind_ip: Ipv4Addr,
+        active_theme: String,
+        active_params: Value,
+        themes_dir: PathBuf,
+    ) -> Result<(Self, mpsc::Receiver<LanHandoffPayload>), String> {
         let listener =
-            TcpListener::bind("0.0.0.0:0").map_err(|e| format!("TCP bind failed: {}", e))?;
+            TcpListener::bind((bind_ip, 0)).map_err(|e| format!("TCP bind failed: {}", e))?;
         listener
             .set_nonblocking(true)
             .map_err(|e| format!("set_nonblocking failed: {}", e))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let host_ip = detect_lan_ip();
+        let host_ip = if bind_ip.is_loopback() {
+            bind_ip.to_string()
+        } else {
+            detect_lan_ip()
+        };
 
         let mut sec_bytes = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut sec_bytes);
@@ -566,7 +596,7 @@ mod tests {
 
     #[test]
     fn lan_sync_v3_challenge_auth_and_handoff() {
-        let (srv, rx) = LanSyncServer::start(
+        let (srv, rx) = LanSyncServer::start_loopback(
             "papercut".into(),
             json!({ "speed": 1.0 }),
             std::env::temp_dir(),

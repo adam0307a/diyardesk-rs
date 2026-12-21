@@ -16,7 +16,8 @@ use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, ValidateRect, HDC, HMONITOR, MONITORINFO,
+    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromRect, ValidateRect, HDC, HMONITOR,
+    MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 const MONITORINFOF_PRIMARY: u32 = 1;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -78,6 +79,34 @@ fn to_wide(s: &str) -> Vec<u16> {
 pub fn enable_per_monitor_dpi() {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+}
+
+/// Space the taskbar and docked shells (AppBars) take on each edge of `mon`, in physical
+/// pixels: `[left, top, right, bottom]`.
+pub fn monitor_work_insets(mon: &MonitorRect) -> [i32; 4] {
+    let rc = RECT {
+        left: mon.left,
+        top: mon.top,
+        right: mon.right,
+        bottom: mon.bottom,
+    };
+    unsafe {
+        let hmon = MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(hmon, &mut mi).as_bool() {
+            return [0; 4];
+        }
+        let w = mi.rcWork;
+        [
+            (w.left - mon.left).max(0),
+            (w.top - mon.top).max(0),
+            (mon.right - w.right).max(0),
+            (mon.bottom - w.bottom).max(0),
+        ]
     }
 }
 

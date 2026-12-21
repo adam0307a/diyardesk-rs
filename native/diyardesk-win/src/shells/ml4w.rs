@@ -11,6 +11,7 @@ use crate::ipc::send_ipc_request;
 use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
+use crate::shells::app_dock::{AppDock, DockAction, DockConfig, DockStyle};
 use crate::shells::icons;
 use crate::shells::launcher::{
     activate_shell_window, capture_other_foreground, consume_quick_fkey, eval_math,
@@ -19,12 +20,15 @@ use crate::shells::launcher::{
 };
 use crate::shells::palettes::{with_alpha, Ml4wPalette, ML4W_SCHEMES};
 use crate::shells::panel::{self, Anchor, PanelTheme, RofiLead};
+use crate::shells::radios::{QuickFlyout, RadioKind};
 use crate::shells::sys::{
     focus_window, foreground_window_title, list_running_windows, primary_monitor, run_power_action,
     AppBarEdge, AppIndexer, BlueLightOverlay, HyprGapsManager, RegionPart, RunningWindow,
     ShellAudioController, ShellDock, ShellTaskbarController,
 };
-use crate::shells::workspace::{WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES};
+use crate::shells::workspace::{
+    pointer_over_rect, WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES,
+};
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
@@ -100,6 +104,9 @@ struct Ml4wShellApp {
     media_art_tex: Option<TextureHandle>,
     fg_title: String,
     running_wins: Vec<RunningWindow>,
+    app_dock: AppDock,
+    /// Windows Wi-Fi quick settings flyout opened from the bar's Wi-Fi icon.
+    quick_flyout: QuickFlyout,
     last_telem: Instant,
     last_gaps: Instant,
     last_vp_size: Vec2,
@@ -125,13 +132,21 @@ impl Ml4wShellApp {
         let i18n = I18n::load(&resources_dir, &settings.lang);
 
         let scheme_id = extra_str(&settings, "ml4wScheme", "ml4w");
-        let opacity = extra_f32(&settings, "ml4wOpacity", 0.88).clamp(0.45, 1.0);
+        let opacity = extra_f32(&settings, "ml4wOpacity", 0.88).clamp(0.25, 1.0);
         let hypr_gaps_on = extra_bool(&settings, "ml4wHyprGaps", false);
         let hypr_auto_tile = extra_bool(&settings, "ml4wHyprAutoTile", false);
         let outer_gap_px = extra_i32(&settings, "ml4wHyprOuterGap", 14).clamp(0, 48);
         let inner_gap_px = extra_i32(&settings, "ml4wHyprInnerGap", 10).clamp(0, 32);
         let blue_light_on = extra_bool(&settings, "ml4wBlueLight", false);
         let hide_tb = extra_bool(&settings, "ml4wHideTaskbar", false);
+        let app_dock = AppDock::new(
+            DockConfig {
+                show: extra_bool(&settings, "ml4wShowDock", true),
+                autohide: extra_bool(&settings, "ml4wDockAutohide", false),
+                smart_hide: extra_bool(&settings, "ml4wDockSmartHide", true),
+            },
+            &extra_str(&settings, "ml4wPinnedApps", ""),
+        );
         let ws_hotkey = extra_str(
             &settings,
             "ml4wWsHotkey",
@@ -198,6 +213,8 @@ impl Ml4wShellApp {
             media_art_tex: None,
             fg_title: String::new(),
             running_wins: Vec::new(),
+            app_dock,
+            quick_flyout: QuickFlyout::default(),
             last_telem: Instant::now() - Duration::from_secs(10),
             last_gaps: Instant::now() - Duration::from_secs(10),
             last_vp_size: initial_vp,
@@ -244,6 +261,10 @@ impl Ml4wShellApp {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
         }
+        self.dock.keep_size(
+            (want.x * scale).round() as i32,
+            (want.y * scale).round() as i32,
+        );
     }
 
     fn poll_telemetry(&mut self, ctx: &egui::Context) {
@@ -272,7 +293,7 @@ impl Ml4wShellApp {
                 .map(|img| ctx.load_texture("ml4w_media_art", img, TextureOptions::LINEAR));
         }
         self.fg_title = foreground_window_title();
-        self.running_wins = list_running_windows(std::process::id(), 8);
+        self.running_wins = list_running_windows(std::process::id(), 10);
     }
 
     fn get_thumb(&mut self, ctx: &egui::Context, theme: &Value) -> Option<TextureHandle> {
@@ -316,6 +337,7 @@ impl eframe::App for Ml4wShellApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Reserve top space so maximized windows never slide under the floating Waybar pill.
         self.dock.tick(true, AppBarEdge::Top, 46.0);
+        self.quick_flyout.track();
         self.reclaim_memory(ctx, self.active_panel != Ml4wPanel::None);
         let sh_hwnd = self.dock.hwnd();
         if self.ws.poll(sh_hwnd) {
@@ -418,12 +440,14 @@ impl eframe::App for Ml4wShellApp {
             Pos2::new(screen.right(), screen.top() + ISLAND_TOP + ISLAND_HEIGHT),
         );
 
+        // Bar-only palette: chips follow the bar opacity (panels keep `pal`).
+        let bar_pal = pal.with_surface_alpha(self.opacity);
         let paint_island = |p: &egui::Painter, rect: Rect| {
             p.rect_filled(rect, CornerRadius::same(ISLAND_RADIUS), bg_bar);
             p.rect_stroke(
                 rect,
                 CornerRadius::same(ISLAND_RADIUS),
-                Stroke::new(1.0_f32, pal.border.gamma_multiply(0.45)),
+                Stroke::new(1.0_f32, bar_pal.border.gamma_multiply(0.45)),
                 StrokeKind::Inside,
             );
         };
@@ -431,6 +455,7 @@ impl eframe::App for Ml4wShellApp {
         egui::CentralPanel::default()
             .frame(Frame::NONE)
             .show(ctx, |ui| {
+                let pal = &bar_pal;
                 paint_island(ui.painter(), left_island);
                 paint_island(ui.painter(), center_island);
                 paint_island(ui.painter(), right_island);
@@ -468,15 +493,13 @@ impl eframe::App for Ml4wShellApp {
                         let ws_w = 5.0 * 20.0 + 4.0 * 3.0 + 10.0;
                         let (ws_cap, ws_cap_resp) =
                             ui.allocate_exact_size(Vec2::new(ws_w, 26.0), Sense::hover());
-                        if ws_cap_resp.hovered() {
-                            let scroll = ui.input(|i| i.raw_scroll_delta.y);
-                            let cur = self.ws.active();
-                            if scroll > 1.0 && cur > 0 {
-                                let sh = self.dock.hwnd();
-                                self.ws.switch_to(cur - 1, sh);
-                            } else if scroll < -1.0 && cur < 4 {
-                                let sh = self.dock.hwnd();
-                                self.ws.switch_to(cur + 1, sh);
+                        // `contains_pointer`, not `hovered`: the 1..5 buttons drawn on top would
+                        // otherwise swallow the hover and the wheel only worked between them.
+                        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+                        if scroll != 0.0 {
+                            let sh = self.dock.hwnd();
+                            if pointer_over_rect(&ws_cap_resp, ws_cap, sh) {
+                                self.ws.scroll(scroll, 5, sh);
                             }
                         }
                         ui.painter()
@@ -558,6 +581,46 @@ impl eframe::App for Ml4wShellApp {
                         .clicked()
                         {
                             self.toggle(Ml4wPanel::Launcher);
+                        }
+
+                        // Open windows (like the Waybar taskbar / Ambxst): the foreground one
+                        // highlighted, click to focus. The island grows to fit them.
+                        if !self.running_wins.is_empty() {
+                            icons::bar_separator(ui, 20.0, pal.border.gamma_multiply(0.65));
+                        }
+                        let win_cap = if screen.width() > 1400.0 { 2 } else { 1 };
+                        for w in self.running_wins.iter().take(win_cap) {
+                            let short = icons::ellipsize(&w.title, 20);
+                            let (bg, border_c, fg) = if w.is_foreground {
+                                (pal.bg_control, pal.accent.gamma_multiply(0.60), pal.text)
+                            } else {
+                                (
+                                    Color32::TRANSPARENT,
+                                    pal.border.gamma_multiply(0.45),
+                                    pal.text_muted,
+                                )
+                            };
+                            if icons::bar_chip(
+                                ui,
+                                Some("window"),
+                                &short,
+                                24.0,
+                                bg,
+                                pal.bg_hover,
+                                border_c,
+                                if w.is_foreground {
+                                    pal.accent
+                                } else {
+                                    pal.text_muted
+                                },
+                                fg,
+                                9,
+                            )
+                            .on_hover_text(&w.title)
+                            .clicked()
+                            {
+                                focus_window(w.hwnd);
+                            }
                         }
                     },
                 );
@@ -715,10 +778,10 @@ impl eframe::App for Ml4wShellApp {
                             None,
                             8,
                         )
-                        .on_hover_text("Control Center")
+                        .on_hover_text("Wi-Fi")
                         .clicked()
                         {
-                            self.toggle(Ml4wPanel::ControlCenter);
+                            self.quick_flyout.toggle(RadioKind::Wifi);
                         }
 
                         icons::bar_separator(ui, 20.0, pal.border.gamma_multiply(0.35));
@@ -903,6 +966,37 @@ impl eframe::App for Ml4wShellApp {
             if panel::clicked_outside(ctx, &[r, left_island, center_island, right_island]) {
                 self.active_panel = Ml4wPanel::None;
             }
+        }
+        // Bottom app dock (pinned apps + open windows).
+        let dock_style = DockStyle {
+            bg: pal.bg_elevated,
+            border: pal.border.gamma_multiply(0.55),
+            hover: pal.bg_hover,
+            accent: pal.accent,
+            text: pal.text,
+            muted: pal.text_muted,
+        };
+        let sh_dock = self.dock.hwnd();
+        let dock_frame = self.app_dock.show(
+            ctx,
+            sh_dock,
+            &self.running_wins,
+            &mut self.app_icons,
+            &dock_style,
+        );
+        for (r, radius) in &dock_frame.region {
+            rgn.push(RegionPart::RoundRect(
+                r.left().floor() as i32,
+                r.top().floor() as i32,
+                r.width().ceil() as i32 + 1,
+                r.height().ceil() as i32 + 1,
+                *radius,
+            ));
+        }
+        match dock_frame.action {
+            Some(DockAction::OpenLauncher) => self.toggle(Ml4wPanel::Launcher),
+            Some(DockAction::PinnedChanged(list)) => self.save_extra("ml4wPinnedApps", json!(list)),
+            None => {}
         }
         self.dock.set_region(&rgn);
     }
@@ -1322,7 +1416,7 @@ impl Ml4wShellApp {
                 if panel::slider_row(
                     ui,
                     "Bar opacity",
-                    egui::Slider::new(&mut self.opacity, 0.45..=1.0).fixed_decimals(2),
+                    egui::Slider::new(&mut self.opacity, 0.25..=1.0).fixed_decimals(2),
                     t,
                 )
                 .changed()

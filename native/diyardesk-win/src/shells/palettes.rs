@@ -118,6 +118,25 @@ pub struct AmbxstPalette {
 }
 
 impl AmbxstPalette {
+    /// Copy whose surface colours (pills, chips, borders) carry the bar opacity, so the
+    /// "Bar opacity" slider fades the whole bar evenly instead of leaving solid pills on a
+    /// see-through strip. Text and accent colours stay opaque for legibility.
+    pub fn with_surface_alpha(&self, opacity: f32) -> Self {
+        let f = opacity.clamp(0.0, 1.0);
+        let mut p = self.clone();
+        for c in [
+            &mut p.bg_base,
+            &mut p.bg_elevated,
+            &mut p.bg_control,
+            &mut p.bg_hover,
+            &mut p.border,
+            &mut p.bevel_light,
+            &mut p.pattern_dot,
+        ] {
+            *c = c.gamma_multiply(f);
+        }
+        p
+    }
     pub fn resolve(
         preset_id: &str,
         seed: Color32,
@@ -501,6 +520,21 @@ pub struct Ml4wPalette {
 }
 
 impl Ml4wPalette {
+    /// See [`AmbxstPalette::with_surface_alpha`].
+    pub fn with_surface_alpha(&self, opacity: f32) -> Self {
+        let f = opacity.clamp(0.0, 1.0);
+        let mut p = self.clone();
+        for c in [
+            &mut p.bg_base,
+            &mut p.bg_elevated,
+            &mut p.bg_control,
+            &mut p.bg_hover,
+            &mut p.border,
+        ] {
+            *c = c.gamma_multiply(f);
+        }
+        p
+    }
     pub fn get_by_id(id: &str, seed: Color32) -> Self {
         match id.trim().to_lowercase().as_str() {
             "dynamic" => Self::build_dynamic(seed, false),

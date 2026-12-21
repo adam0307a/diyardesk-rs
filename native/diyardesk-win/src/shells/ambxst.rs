@@ -10,6 +10,7 @@ use crate::ipc::send_ipc_request;
 use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
+use crate::shells::app_dock::{AppDock, DockAction, DockConfig, DockStyle};
 use crate::shells::icons;
 use crate::shells::launcher::{
     activate_shell_window, capture_other_foreground, consume_quick_fkey, eval_math,
@@ -18,12 +19,15 @@ use crate::shells::launcher::{
 };
 use crate::shells::palettes::{with_alpha, AmbxstPalette, AMBXST_PRESETS};
 use crate::shells::panel::{self, Anchor, PanelTheme, RofiLead};
+use crate::shells::radios::{QuickFlyout, RadioKind, Radios};
 use crate::shells::sys::{
     focus_window, list_running_windows, primary_monitor, run_power_action, system_drive_usage_pct,
     AppBarEdge, AppIndexer, BlueLightOverlay, HyprGapsManager, RegionPart, RunningWindow,
     ShellAudioController, ShellDock, ShellTaskbarController,
 };
-use crate::shells::workspace::{WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES};
+use crate::shells::workspace::{
+    pointer_over_rect, WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES,
+};
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
@@ -64,8 +68,10 @@ struct AmbxstShellApp {
     use_12h: bool,
     bar_pos: String,
     floating_bar: bool,
-    wifi_on: bool,
-    bt_on: bool,
+    /// Real Windows Wi-Fi / Bluetooth state shown on the quick toggles.
+    radios: Radios,
+    /// Windows quick settings flyout the Wi-Fi / Bluetooth toggles open and close.
+    quick_flyout: QuickFlyout,
     dnd: bool,
     caffeine_on: bool,
     game_mode: bool,
@@ -107,6 +113,7 @@ struct AmbxstShellApp {
     media_art_key: String,
     media_art_tex: Option<TextureHandle>,
     running_wins: Vec<RunningWindow>,
+    app_dock: AppDock,
     last_telem: Instant,
     last_gaps: Instant,
     start_instant: Instant,
@@ -144,6 +151,14 @@ impl AmbxstShellApp {
         let hypr_auto_tile = extra_bool(&settings, "ambxstHyprAutoTile", false);
         let blue_light_on = extra_bool(&settings, "ambxstBlueLight", false);
         let hide_tb = extra_bool(&settings, "ambxstHideTaskbar", false);
+        let app_dock = AppDock::new(
+            DockConfig {
+                show: extra_bool(&settings, "ambxstShowDock", true),
+                autohide: extra_bool(&settings, "ambxstDockAutohide", false),
+                smart_hide: extra_bool(&settings, "ambxstDockSmartHide", true),
+            },
+            &extra_str(&settings, "ambxstPinnedApps", ""),
+        );
         let ws_hotkey = extra_str(
             &settings,
             "ambxstWsHotkey",
@@ -165,7 +180,7 @@ impl AmbxstShellApp {
             oled,
             light_mode,
         );
-        let opacity = extra_f32(&settings, "ambxstOpacity", pal.default_opacity).clamp(0.45, 1.0);
+        let opacity = extra_f32(&settings, "ambxstOpacity", pal.default_opacity).clamp(0.25, 1.0);
         let bar_style = extra_str(&settings, "ambxstBarStyle", pal.default_bar_style);
         let floating_bar = bar_style.eq_ignore_ascii_case("floating");
 
@@ -195,8 +210,8 @@ impl AmbxstShellApp {
             use_12h,
             bar_pos,
             floating_bar,
-            wifi_on: true,
-            bt_on: true,
+            radios: Radios::new(),
+            quick_flyout: QuickFlyout::default(),
             dnd: false,
             caffeine_on: false,
             game_mode: false,
@@ -232,6 +247,7 @@ impl AmbxstShellApp {
             media_art_key: String::new(),
             media_art_tex: None,
             running_wins: Vec::new(),
+            app_dock,
             last_telem: Instant::now() - Duration::from_secs(10),
             last_gaps: Instant::now() - Duration::from_secs(10),
             start_instant: Instant::now(),
@@ -314,6 +330,10 @@ impl AmbxstShellApp {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
         }
+        self.dock.keep_size(
+            (want.x * scale).round() as i32,
+            (want.y * scale).round() as i32,
+        );
     }
 
     fn poll_telemetry(&mut self, ctx: &egui::Context) {
@@ -342,7 +362,7 @@ impl AmbxstShellApp {
                 .and_then(|b| panel::decode_media_art(b, 96, true))
                 .map(|img| ctx.load_texture("amb_media_art", img, TextureOptions::LINEAR));
         }
-        self.running_wins = list_running_windows(std::process::id(), 8);
+        self.running_wins = list_running_windows(std::process::id(), 10);
     }
 
     fn tick_pomodoro(&mut self) {
@@ -478,6 +498,8 @@ impl eframe::App for AmbxstShellApp {
         let bg_panel = with_alpha(pal.bg_elevated, (self.opacity + 0.05).min(1.0));
         let screen = ctx.screen_rect();
         let phase = self.start_instant.elapsed().as_secs_f32();
+        // Bar-only palette: pills and chips follow the bar opacity (panels keep `pal`).
+        let bar_pal = pal.with_surface_alpha(self.opacity);
 
         // Exact top bar rectangle: attached = flush full width (zero corner gaps!),
         // floating = sleek inset pill.
@@ -497,6 +519,7 @@ impl eframe::App for AmbxstShellApp {
         egui::CentralPanel::default()
             .frame(Frame::NONE)
             .show(ctx, |ui| {
+                let pal = &bar_pal;
                 // Paint preset-aware bar surface (solid / glass / aero / win95_bevel / halftone).
                 let bar_rad = CornerRadius::same(if self.floating_bar {
                     pal.corner_radius.clamp(0.0, 14.0) as u8
@@ -506,7 +529,7 @@ impl eframe::App for AmbxstShellApp {
                 icons::paint_ambxst_surface(
                     ui.painter(),
                     bar_rect,
-                    &pal,
+                    pal,
                     bg_bar,
                     bar_rad,
                     !self.floating_bar,
@@ -575,15 +598,13 @@ impl eframe::App for AmbxstShellApp {
                         let ws_pill_w = 5.0 * 20.0 + 4.0 * 3.0 + 10.0;
                         let (ws_cap, ws_cap_resp) =
                             ui.allocate_exact_size(Vec2::new(ws_pill_w, 26.0), Sense::hover());
-                        if ws_cap_resp.hovered() {
-                            let scroll = ui.input(|i| i.raw_scroll_delta.y);
-                            let cur = self.ws.active();
-                            if scroll > 1.0 && cur > 0 {
-                                let sh = self.dock.hwnd();
-                                self.ws.switch_to(cur - 1, sh);
-                            } else if scroll < -1.0 && cur < 4 {
-                                let sh = self.dock.hwnd();
-                                self.ws.switch_to(cur + 1, sh);
+                        // `contains_pointer`, not `hovered`: the 1..5 buttons drawn on top would
+                        // otherwise swallow the hover and the wheel only worked between them.
+                        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+                        if scroll != 0.0 {
+                            let sh = self.dock.hwnd();
+                            if pointer_over_rect(&ws_cap_resp, ws_cap, sh) {
+                                self.ws.scroll(scroll, 5, sh);
                             }
                         }
                         ui.painter()
@@ -672,7 +693,7 @@ impl eframe::App for AmbxstShellApp {
                 );
 
                 // ---- CENTER SIGNATURE COMPACT DYNAMIC NOTCH PILL ----
-                self.render_compact_notch_pill(ui, notch_rect, &pal, phase);
+                self.render_compact_notch_pill(ui, notch_rect, pal, phase);
 
                 // ---- RIGHT BAR GROUP (strictly vertically centered) ----
                 ui.scope_builder(
@@ -978,6 +999,9 @@ impl eframe::App for AmbxstShellApp {
                 self.was_focused_open = true;
             } else if self.was_focused_open
                 && self.panel_opened_at.elapsed() > Duration::from_millis(350)
+                // Focus went to the Windows quick settings flyout a toggle opened: stay open
+                // so the same toggle can close it again.
+                && !self.quick_flyout.any_open()
             {
                 self.active_tab = NotchTab::None;
             }
@@ -985,6 +1009,39 @@ impl eframe::App for AmbxstShellApp {
             if panel::clicked_outside(ctx, &[notch_bounds, self.bar_rect]) {
                 self.active_tab = NotchTab::None;
             }
+        }
+        // Bottom app dock (pinned apps + open windows).
+        let dock_style = DockStyle {
+            bg: pal.bg_elevated,
+            border: pal.border.gamma_multiply(0.55),
+            hover: pal.bg_hover,
+            accent: pal.accent,
+            text: pal.text,
+            muted: pal.text_muted,
+        };
+        let sh_dock = self.dock.hwnd();
+        let dock_frame = self.app_dock.show(
+            ctx,
+            sh_dock,
+            &self.running_wins,
+            &mut self.app_icons,
+            &dock_style,
+        );
+        for (r, radius) in &dock_frame.region {
+            rgn_parts.push(RegionPart::RoundRect(
+                r.left().floor() as i32,
+                r.top().floor() as i32,
+                r.width().ceil() as i32 + 1,
+                r.height().ceil() as i32 + 1,
+                *radius,
+            ));
+        }
+        match dock_frame.action {
+            Some(DockAction::OpenLauncher) => self.toggle_tab(NotchTab::Launcher),
+            Some(DockAction::PinnedChanged(list)) => {
+                self.save_extra("ambxstPinnedApps", json!(list))
+            }
+            None => {}
         }
         self.dock.set_region(&rgn_parts);
     }
@@ -1250,6 +1307,9 @@ impl AmbxstShellApp {
 
     fn render_home_tab(&mut self, ui: &mut egui::Ui, t: &PanelTheme) {
         let pal = self.pal.clone();
+        self.radios.poll();
+        self.quick_flyout.track();
+        let radio_states = self.radios.states();
         let phase = self.start_instant.elapsed().as_secs_f32();
         ui.columns(3, |cols| {
             // Column 0: Media Card with wavy progress ring + vector transport + volume
@@ -1391,17 +1451,24 @@ impl AmbxstShellApp {
             panel::section(ui, "Quick toggles", t);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if panel::icon_btn_vec_tinted(ui, "wifi", t.text, self.wifi_on, t)
-                    .on_hover_text("Wi-Fi")
-                    .clicked()
-                {
-                    self.wifi_on = !self.wifi_on;
-                }
-                if panel::icon_btn_vec_tinted(ui, "bluetooth", t.text, self.bt_on, t)
-                    .on_hover_text("Bluetooth")
-                    .clicked()
-                {
-                    self.bt_on = !self.bt_on;
+                for (kind, icon, name) in [
+                    (RadioKind::Wifi, "wifi", "Wi-Fi"),
+                    (RadioKind::Bluetooth, "bluetooth", "Bluetooth"),
+                ] {
+                    // Lit = radio on in Windows; click opens / closes the Windows panel.
+                    let on =
+                        radio_states.get(kind).unwrap_or(false) || self.quick_flyout.is_open(kind);
+                    let hint = match radio_states.get(kind) {
+                        Some(true) => format!("{name}: on"),
+                        Some(false) => format!("{name}: off"),
+                        None => name.to_string(),
+                    };
+                    if panel::icon_btn_vec_tinted(ui, icon, t.text, on, t)
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        self.quick_flyout.toggle(kind);
+                    }
                 }
                 if panel::icon_btn_vec_tinted(ui, "dnd", t.text, self.dnd, t)
                     .on_hover_text("Do Not Disturb")
@@ -1669,7 +1736,7 @@ impl AmbxstShellApp {
             if panel::slider_row(
                 ui,
                 "Bar opacity",
-                egui::Slider::new(&mut self.opacity, 0.45..=1.0).fixed_decimals(2),
+                egui::Slider::new(&mut self.opacity, 0.25..=1.0).fixed_decimals(2),
                 t,
             )
             .changed()

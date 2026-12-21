@@ -141,6 +141,7 @@
     "lanPairTitle": "本機 Wi-Fi 配對（無雲端）",
     "lanPairSubtitle": "在同一個區域網路下直接將桌布主題與設定傳送到 Android 平板，無需雲端帳號。",
     "lanStart": "開始配對",
+    "lanFirewallHint": "開始配對時 Windows 會要求網路存取權限，請僅在私人網路上允許。",
     "lanStop": "停止配對",
     "lanPairActive": "等待平板連線（約 {sec} 分鐘後失效）",
     "lanSyncNow": "從電腦同步",
@@ -337,6 +338,7 @@
     "themeRemoved": "主題已移除",
     "trustAndImport": "信任並匯入",
     "shellEnable": "開啟",
+    "shellDoubleClickHint": "雙擊開啟",
     "shellDisable": "關閉",
     "shellActiveBadge": "已開啟",
     "shellAppearance": "外觀",
@@ -354,6 +356,11 @@
     "shellOuterGap": "外間距",
     "shellInnerGap": "內間距",
     "shellBlueLight": "藍光過濾",
+    "shellDockTitle": "應用程式塢",
+    "shellShowDock": "顯示應用程式塢",
+    "shellShowDockTitle": "在螢幕底部顯示釘選的應用程式與開啟的視窗。在圖示上按右鍵即可釘選或取消釘選。",
+    "shellDockAutohide": "自動隱藏程式塢",
+    "shellDockSmartHide": "視窗遮住時隱藏程式塢",
     "shellBlueLightTitle": "傍晚時調暖螢幕色溫",
     "shellRestartNote": "變更立即生效；執行中的 Shell 會短暫重新啟動。",
     "daemonOffline": "DiyarDesk 未執行",
@@ -2567,6 +2574,76 @@
         "vertical-classic": "直向經典",
         "midnight-slate": "午夜石板",
         "warm-studio": "暖光工作室"
+      }
+    },
+    "lavalamp": {
+      "name": "霓虹熔岩燈 · 互動式 (Rust)",
+      "desc": "原生 Rust + OpenGL 3.3 互動式霓虹熔岩燈桌布：青色、紫色、品紅與翡翠綠四根發光玻璃管。懸停加熱並牽引熔蠟，快速滑動攪動流體，點擊爆出衛星小液滴與漣漪波紋，點擊底部燈座激發熱浪，拖曳可拉伸熔蠟。",
+      "groups": [
+        "燈柱佈局與配色",
+        "物理與輝光",
+        "動態與互動"
+      ],
+      "params": {
+        "layout": {
+          "label": "佈局模式",
+          "hint": "四聯燈柱（還原影片）、三聯燈柱、單管寬螢幕或全螢幕流體",
+          "options": [
+            "四聯燈柱",
+            "三聯燈柱",
+            "單管寬螢幕",
+            "全螢幕流體"
+          ]
+        },
+        "palette": {
+          "label": "配色方案",
+          "hint": "選擇發光熔岩燈的霓虹色彩",
+          "options": [
+            "霓虹四重奏",
+            "賽博日落",
+            "經典暖色",
+            "生物螢光",
+            "冰霜單色"
+          ]
+        },
+        "blobCount": {
+          "label": "蠟滴數量",
+          "hint": "每根燈管內的主要熔蠟團數量"
+        },
+        "heat": {
+          "label": "加熱強度",
+          "hint": "底部白熾燈熱度與浮力驅動"
+        },
+        "viscosity": {
+          "label": "流體黏度",
+          "hint": "數值越高，熔蠟越沉穩厚重"
+        },
+        "glow": {
+          "label": "霓虹輝光",
+          "hint": "油內光暈與外部環境漫射光"
+        },
+        "glass": {
+          "label": "玻璃反光",
+          "hint": "玻璃管邊緣菲涅爾高光與縱向反光條"
+        },
+        "speed": {
+          "label": "動畫速度",
+          "hint": "熱對流與晃動整體速度"
+        },
+        "mouseMode": {
+          "label": "滑鼠互動",
+          "hint": "攪動吸附、熱力手指、排斥推開或關閉",
+          "options": [
+            "攪動與吸附",
+            "熱力手指",
+            "排斥推開",
+            "關閉"
+          ]
+        },
+        "adaptive": {
+          "label": "圖示可讀性適配",
+          "hint": "在桌面圖示下方加入柔和深色襯底"
+        }
       }
     }
   }

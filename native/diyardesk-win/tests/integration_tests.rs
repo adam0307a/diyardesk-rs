@@ -137,8 +137,9 @@ fn importer_handles_unicode_names_and_rejects_symlink_and_zip_slip() {
 
 #[test]
 fn lan_sync_v3_enforces_replay_protection_and_brute_force_lockout() {
-    let (srv, _rx) = LanSyncServer::start("istanbul".into(), json!({}), std::env::temp_dir())
-        .expect("start lan sync");
+    let (srv, _rx) =
+        LanSyncServer::start_loopback("istanbul".into(), json!({}), std::env::temp_dir())
+            .expect("start lan sync");
     let snap = srv.snapshot();
     let port = srv.port();
 

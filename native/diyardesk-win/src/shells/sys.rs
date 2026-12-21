@@ -46,9 +46,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
     PostMessageW, RegisterClassExW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos,
     ShowWindow, ShowWindowAsync, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_TOPMOST, LWA_ALPHA,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
-    SW_MAXIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WM_CLOSE, WM_PAINT, WNDCLASSEXW,
-    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WM_CLOSE, WM_PAINT,
+    WNDCLASSEXW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
 
@@ -623,6 +623,27 @@ pub struct RunningWindow {
     pub hwnd: isize,
     pub title: String,
     pub is_foreground: bool,
+    /// The owning process's executable, for its app icon.
+    pub exe: Option<PathBuf>,
+}
+
+pub(crate) fn process_exe_path(pid: u32) -> Option<PathBuf> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok =
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+                .is_ok();
+        let _ = CloseHandle(h);
+        ok.then(|| PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
+    }
 }
 
 pub fn foreground_window_title() -> String {
@@ -673,6 +694,7 @@ pub fn list_running_windows(self_pid: u32, max_count: usize) -> Vec<RunningWindo
             hwnd: hwnd.0 as isize,
             title,
             is_foreground: hwnd == ctx.fg,
+            exe: process_exe_path(pid),
         });
         BOOL(1)
     }
@@ -680,6 +702,111 @@ pub fn list_running_windows(self_pid: u32, max_count: usize) -> Vec<RunningWindo
         let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut _ as isize));
     }
     ctx.out
+}
+
+/// Dock click: brings the window up, or minimises it when it was already the active window
+/// (as on Linux docks and the Windows taskbar).
+pub fn activate_or_minimize(hwnd_raw: isize, was_active: bool) {
+    let hwnd = HWND(hwnd_raw as *mut _);
+    unsafe {
+        if !IsWindow(hwnd).as_bool() {
+            return;
+        }
+        if was_active && !IsIconic(hwnd).as_bool() {
+            let _ = ShowWindowAsync(hwnd, SW_MINIMIZE);
+            return;
+        }
+    }
+    focus_window(hwnd_raw);
+}
+
+/// Asks the window to close, as its own close button would.
+pub fn close_window(hwnd_raw: isize) {
+    unsafe {
+        let _ = PostMessageW(HWND(hwnd_raw as *mut _), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// A window's rectangle in physical screen pixels.
+pub fn window_rect(hwnd_raw: isize) -> Option<RECT> {
+    let mut rc = RECT::default();
+    unsafe { GetWindowRect(HWND(hwnd_raw as *mut _), &mut rc).ok()? };
+    (rc.right > rc.left && rc.bottom > rc.top).then_some(rc)
+}
+
+/// The primary monitor's work area (without the taskbar), in physical pixels.
+pub fn primary_work_area() -> RECT {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+    let mut rc = RECT::default();
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(&mut rc as *mut RECT as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+    };
+    if ok && rc.right > rc.left && rc.bottom > rc.top {
+        rc
+    } else {
+        let m = primary_monitor();
+        RECT {
+            left: m.left,
+            top: m.top,
+            right: m.right,
+            bottom: m.bottom,
+        }
+    }
+}
+
+/// Whether an app window (visible, not minimised, not this process) overlaps `area`
+/// (physical pixels): the dock's "hide when a window covers it".
+pub fn app_window_overlaps(self_pid: u32, area: RECT) -> bool {
+    struct Ctx {
+        self_pid: u32,
+        area: RECT,
+        hit: bool,
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let ctx = &mut *(lparam.0 as *mut Ctx);
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || is_cloaked(hwnd) {
+            return BOOL(1);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == ctx.self_pid {
+            return BOOL(1);
+        }
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        if (ex & WS_EX_TOOLWINDOW.0) != 0 && (ex & WS_EX_APPWINDOW.0) == 0 {
+            return BOOL(1);
+        }
+        if window_title(hwnd).is_empty() || is_shell_class(&window_class(hwnd)) {
+            return BOOL(1);
+        }
+        let mut rc = RECT::default();
+        if GetWindowRect(hwnd, &mut rc).is_err() {
+            return BOOL(1);
+        }
+        let a = ctx.area;
+        if rc.left < a.right && rc.right > a.left && rc.top < a.bottom && rc.bottom > a.top {
+            ctx.hit = true;
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut ctx = Ctx {
+        self_pid,
+        area,
+        hit: false,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut _ as isize));
+    }
+    ctx.hit
 }
 
 pub fn focus_window(hwnd_raw: isize) {
@@ -858,6 +985,7 @@ pub struct ShellDock {
     last_check: Option<std::time::Instant>,
     granted: Option<RECT>,
     last_region_key: Option<(i32, Vec<RegionPart>)>,
+    last_size_check: Option<std::time::Instant>,
 }
 
 impl ShellDock {
@@ -868,6 +996,7 @@ impl ShellDock {
             last_check: None,
             granted: None,
             last_region_key: None,
+            last_size_check: None,
         }
     }
 
@@ -937,6 +1066,41 @@ impl ShellDock {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// Keeps the shell window at `w_px` x `h_px` physical pixels. Windows can clip a new
+    /// window to the work area (e.g. 1918x1023 instead of the 1920x1079 asked for), which cut
+    /// off the bottom of the screen where the dock lives; a resize after creation sticks.
+    pub fn keep_size(&mut self, w_px: i32, h_px: i32) {
+        let now = std::time::Instant::now();
+        if self
+            .last_size_check
+            .is_some_and(|t| now.duration_since(t).as_millis() < 1000)
+        {
+            return;
+        }
+        self.last_size_check = Some(now);
+        let Some(h) = self.hwnd() else {
+            return;
+        };
+        let hwnd = HWND(h as *mut _);
+        let mut cur = RECT::default();
+        unsafe {
+            if GetWindowRect(hwnd, &mut cur).is_ok()
+                && (((cur.right - cur.left) - w_px).abs() > 1
+                    || ((cur.bottom - cur.top) - h_px).abs() > 1)
+            {
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND::default(),
+                    0,
+                    0,
+                    w_px,
+                    h_px,
+                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
             }
         }
     }

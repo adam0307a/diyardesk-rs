@@ -91,6 +91,7 @@ final class DiyarDeskMacTests: XCTestCase {
         XCTAssertTrue(NativeGlSupport.isNativeGlTheme("papercut"))
         XCTAssertTrue(NativeGlSupport.isNativeGlTheme("EYE-WITHIN-WORDS"))
         XCTAssertTrue(NativeGlSupport.isNativeGlTheme("lily"))
+        XCTAssertTrue(NativeGlSupport.isNativeGlTheme("lavalamp"))
         XCTAssertFalse(NativeGlSupport.isNativeGlTheme("custom-video-123"))
 
         XCTAssertTrue(NativeGlSupport.shouldUseNativeGl(themeId: "papercut", glAvailable: true))

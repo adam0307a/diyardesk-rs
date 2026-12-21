@@ -141,6 +141,7 @@
     "lanPairTitle": "Appairage Wi-Fi local (Sans cloud)",
     "lanPairSubtitle": "Transférez votre thème actif et vos réglages directement entre PC et tablette Android via votre Wi-Fi local.",
     "lanStart": "Démarrer l'appairage",
+    "lanFirewallHint": "Au démarrage de l'appairage, Windows demandera l'accès réseau. Autorisez-le uniquement sur les réseaux privés.",
     "lanStop": "Arrêter l'appairage",
     "lanPairActive": "En attente de la tablette (expire dans ~{sec} min)",
     "lanSyncNow": "Synchroniser depuis le PC",
@@ -337,6 +338,7 @@
     "themeRemoved": "Thème supprimé",
     "trustAndImport": "Approuver et importer",
     "shellEnable": "Activer",
+    "shellDoubleClickHint": "Double-cliquez pour activer",
     "shellDisable": "Désactiver",
     "shellActiveBadge": "Actif",
     "shellAppearance": "Apparence",
@@ -354,6 +356,11 @@
     "shellOuterGap": "Marge extérieure",
     "shellInnerGap": "Marge intérieure",
     "shellBlueLight": "Filtre de lumière bleue",
+    "shellDockTitle": "Dock d'applications",
+    "shellShowDock": "Afficher le dock",
+    "shellShowDockTitle": "Applications épinglées et fenêtres ouvertes en bas de l'écran. Clic droit sur une icône pour l'épingler ou la retirer.",
+    "shellDockAutohide": "Masquer automatiquement le dock",
+    "shellDockSmartHide": "Masquer le dock quand une fenêtre le couvre",
     "shellBlueLightTitle": "Réchauffe la température de couleur de l'écran le soir",
     "shellRestartNote": "Les changements s'appliquent immédiatement ; un shell actif redémarre brièvement.",
     "daemonOffline": "DiyarDesk n'est pas lancé",
@@ -2567,6 +2574,76 @@
         "vertical-classic": "Colonne classique",
         "midnight-slate": "Ardoise nocturne",
         "warm-studio": "Studio chaud"
+      }
+    },
+    "lavalamp": {
+      "name": "Lampe à lave néon · Interactive (Rust)",
+      "desc": "Fond d’écran interactif Rust + OpenGL 3.3 : quatre tubes en verre néon (cyan, violet, magenta, émeraude). Survolez pour réchauffer et attirer la cire, cliquez pour éclabousser des perles et ondes, faites glisser pour étirer la cire.",
+      "groups": [
+        "Disposition et couleurs",
+        "Physique et lueur",
+        "Mouvement et interaction"
+      ],
+      "params": {
+        "layout": {
+          "label": "Disposition",
+          "hint": "Quatuor (4 lampes), Trio, Large unique ou Fluide plein écran",
+          "options": [
+            "Quatuor (4 lampes)",
+            "Trio (3 lampes)",
+            "Large unique",
+            "Fluide plein écran"
+          ]
+        },
+        "palette": {
+          "label": "Palette de couleurs",
+          "hint": "Harmonie lumineuse des lampes à lave",
+          "options": [
+            "Quatuor néon",
+            "Coucher de soleil cyber",
+            "Chaud classique",
+            "Bioluminescence",
+            "Givre monochrome"
+          ]
+        },
+        "blobCount": {
+          "label": "Nombre de bulles",
+          "hint": "Nombre de bulles de cire principales par tube"
+        },
+        "heat": {
+          "label": "Puissance de chauffe",
+          "hint": "Intensité de l’ampoule inférieure et poussée thermique"
+        },
+        "viscosity": {
+          "label": "Viscosité",
+          "hint": "Des valeurs élevées rendent la cire plus dense et calme"
+        },
+        "glow": {
+          "label": "Lueur néon",
+          "hint": "Halo interne et lumière ambiante projetée"
+        },
+        "glass": {
+          "label": "Reflets du verre",
+          "hint": "Reflets Fresnel et stries lumineuses verticales"
+        },
+        "speed": {
+          "label": "Vitesse d’animation",
+          "hint": "Rythme général de la convection thermique"
+        },
+        "mouseMode": {
+          "label": "Interaction souris",
+          "hint": "Remuer et attirer, doigt chauffant, repousser ou désactivé",
+          "options": [
+            "Remuer et attirer",
+            "Doigt chauffant",
+            "Repousser",
+            "Désactivé"
+          ]
+        },
+        "adaptive": {
+          "label": "Adaptation icônes",
+          "hint": "Ajoute un voile sombre doux sous les icônes du bureau"
+        }
       }
     }
   }

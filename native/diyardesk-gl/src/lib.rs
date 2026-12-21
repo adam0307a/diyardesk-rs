@@ -17,6 +17,7 @@ mod gl;
 mod glade;
 mod icon_islands;
 mod istanbul;
+mod lavalamp;
 mod lily;
 mod liquidglass;
 mod lull_focus;
@@ -91,6 +92,7 @@ fn apply_low_mode_to_state(st: &mut AppState, is_low: bool) {
     st.turkish_flag.set_low_mode(is_low);
     st.lull_focus.set_low_mode(is_low);
     st.lily.set_low_mode(is_low);
+    st.lavalamp.set_low_mode(is_low);
 }
 
 fn flip_rgba_vertical(src: &[u8], dst: &mut [u8], width: usize, height: usize) {
@@ -3530,6 +3532,7 @@ mod linux_tests {
             check_renderer!("turkish-flag", crate::turkish_flag::TurkishFlagRenderer);
             check_renderer!("lull-focus", crate::lull_focus::LullFocusRenderer);
             check_renderer!("lily", crate::lily::LilyRenderer);
+            check_renderer!("lavalamp", crate::lavalamp::LavaLampRenderer);
             check_renderer!("custom-glsl", crate::custom_glsl::CustomGlslRenderer);
 
             // 3. Resolved fallback shaders for all themes under GLSL ES 3.00
@@ -3754,6 +3757,7 @@ mod linux_tests {
                 "turkish-flag",
                 "lull-focus",
                 "lily",
+                "lavalamp",
             ];
             let mut rgba = vec![0u8; (ew * eh * 4) as usize];
             for tid in fallback_sensitive {

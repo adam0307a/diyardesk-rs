@@ -17,11 +17,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows::core::{GUID, HRESULT, PCWSTR};
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
-    SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT,
-    DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
+    ScreenToClient, SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
@@ -38,10 +38,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW,
-    RegisterClassExW, SetWindowDisplayAffinity, ShowWindow, TranslateMessage, HWND_MESSAGE, MSG,
-    SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE, WM_APP, WM_HOTKEY, WM_QUIT, WNDCLASSEXW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
+    PostMessageW, RegisterClassExW, SetWindowDisplayAffinity, ShowWindow, TranslateMessage,
+    HWND_MESSAGE, MSG, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE, WM_APP, WM_HOTKEY, WM_QUIT,
+    WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 pub const MAX_WORKSPACES: usize = 5;
@@ -990,6 +990,78 @@ unsafe extern "system" fn ws_hotkey_wnd_proc(
     }
 }
 
+/// Turns mouse-wheel and touchpad scrolling (egui points; one wheel notch is ~40) into single
+/// workspace steps, like scrolling over the workspaces module of a Linux bar. Small touchpad
+/// deltas add up to a step, a direction change starts over, and steps are spaced out so a
+/// fast flick does not race through every workspace.
+#[derive(Debug, Default)]
+pub struct WheelStepper {
+    acc: f32,
+    last_input: Option<Instant>,
+    last_step: Option<Instant>,
+}
+
+impl WheelStepper {
+    const NOTCH: f32 = 24.0;
+    const IDLE_RESET: Duration = Duration::from_millis(400);
+    const COOLDOWN: Duration = Duration::from_millis(180);
+
+    /// `delta` is egui's vertical scroll (positive = wheel pushed forward / up). Returns +1
+    /// (next workspace) for forward, -1 (previous) for backward, or 0.
+    pub fn feed(&mut self, delta: f32, now: Instant) -> i32 {
+        if delta == 0.0 {
+            return 0;
+        }
+        let idle = self
+            .last_input
+            .is_none_or(|t| now.saturating_duration_since(t) > Self::IDLE_RESET);
+        if idle || (self.acc != 0.0 && self.acc.signum() != delta.signum()) {
+            self.acc = 0.0;
+        }
+        self.last_input = Some(now);
+        self.acc += delta;
+        if self.acc.abs() < Self::NOTCH {
+            return 0;
+        }
+        let dir = if self.acc > 0.0 { 1 } else { -1 };
+        self.acc = 0.0;
+        if self
+            .last_step
+            .is_some_and(|t| now.saturating_duration_since(t) < Self::COOLDOWN)
+        {
+            return 0;
+        }
+        self.last_step = Some(now);
+        dir
+    }
+}
+
+/// Whether the mouse is over `rect` (egui points) of the shell window `hwnd`.
+///
+/// After a desktop switch the shell window is moved to the new virtual desktop and egui
+/// forgets the pointer until the mouse moves again, so a second wheel turn without moving the
+/// mouse would be ignored. Asking Windows for the cursor position covers that gap.
+pub fn pointer_over_rect(
+    resp: &eframe::egui::Response,
+    rect: eframe::egui::Rect,
+    hwnd: Option<isize>,
+) -> bool {
+    if resp.contains_pointer() {
+        return true;
+    }
+    let Some(h) = hwnd.filter(|h| *h != 0) else {
+        return false;
+    };
+    let mut pt = POINT::default();
+    unsafe {
+        if GetCursorPos(&mut pt).is_err() || !ScreenToClient(HWND(h as *mut _), &mut pt).as_bool() {
+            return false;
+        }
+    }
+    let ppp = resp.ctx.pixels_per_point().max(0.1);
+    rect.contains(eframe::egui::pos2(pt.x as f32 / ppp, pt.y as f32 / ppp))
+}
+
 /// Manages real Windows Virtual Desktop switching, `Alt+1..5` global hotkeys, window pinning
 /// across desktops, and 60+ FPS Hyprland fullscreen transitions for any desktop shell.
 pub struct WorkspaceController {
@@ -1004,6 +1076,7 @@ pub struct WorkspaceController {
     transition_seq: Arc<AtomicU64>,
     last_sync: Instant,
     last_switch: Instant,
+    wheel: WheelStepper,
 }
 
 impl WorkspaceController {
@@ -1089,6 +1162,7 @@ impl WorkspaceController {
             transition_seq: Arc::new(AtomicU64::new(0)),
             last_sync: Instant::now(),
             last_switch: Instant::now() - Duration::from_secs(5),
+            wheel: WheelStepper::default(),
         }
     }
 
@@ -1133,6 +1207,22 @@ impl WorkspaceController {
 
     /// Switches to workspace `target` (0..4) with a Hyprland animated transition and pins the
     /// shell window onto the new desktop.
+    /// Mouse wheel / touchpad scroll over a shell's workspace indicator: pushing the wheel
+    /// forward goes to the next workspace, pulling it back to the previous one, staying within
+    /// the `shown` workspaces.
+    pub fn scroll(&mut self, delta_y: f32, shown: usize, shell_hwnd: Option<isize>) {
+        let step = self.wheel.feed(delta_y, Instant::now());
+        if step == 0 {
+            return;
+        }
+        let last = shown.clamp(1, MAX_WORKSPACES) - 1;
+        let cur = self.active_ws.min(last);
+        let target = (cur as i32 + step).clamp(0, last as i32) as usize;
+        if target != cur {
+            self.switch_to(target, shell_hwnd);
+        }
+    }
+
     pub fn switch_to(&mut self, target: usize, shell_hwnd: Option<isize>) {
         let idx = target.min(MAX_WORKSPACES - 1);
         let prev = self.active_ws;
@@ -1210,6 +1300,29 @@ impl Drop for WorkspaceController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_stepper_turns_notches_and_touchpad_into_single_steps() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut w = WheelStepper::default();
+        // Wheel pushed forward = next workspace, pulled back = previous.
+        assert_eq!(w.feed(40.0, ms(0)), 1);
+        assert_eq!(w.feed(-40.0, ms(300)), -1);
+        // A second notch right away waits out the cooldown.
+        assert_eq!(w.feed(-40.0, ms(350)), 0);
+        assert_eq!(w.feed(-40.0, ms(600)), -1);
+        // Touchpad: small deltas add up to one step.
+        let mut w = WheelStepper::default();
+        assert_eq!(w.feed(8.0, ms(0)), 0);
+        assert_eq!(w.feed(8.0, ms(16)), 0);
+        assert_eq!(w.feed(9.0, ms(32)), 1);
+        // A direction change starts over; a pause drops leftovers.
+        assert_eq!(w.feed(10.0, ms(400)), 0);
+        assert_eq!(w.feed(-10.0, ms(416)), 0);
+        assert_eq!(w.feed(-20.0, ms(1000)), 0);
+        assert_eq!(w.feed(0.0, ms(1010)), 0);
+    }
 
     #[test]
     fn hypr_bezier_easing_is_monotonic_and_fast_out() {

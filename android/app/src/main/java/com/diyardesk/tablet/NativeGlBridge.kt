@@ -57,6 +57,7 @@ object NativeGlBridge {
         "turkish-flag",
         "lull-focus",
         "lily",
+        "lavalamp",
     )
 
     @Volatile

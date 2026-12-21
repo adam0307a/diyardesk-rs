@@ -102,6 +102,7 @@
     "lanPairTitle": "Local Wi-Fi Pairing (Cloud-Free)",
     "lanPairSubtitle": "Transfer your active theme and settings directly between desktop and Android tablet over your local Wi-Fi network — no cloud account required.",
     "lanStart": "Start pairing",
+    "lanFirewallHint": "Windows will ask for network access when pairing starts. Allow it on private networks only.",
     "lanStop": "Stop pairing",
     "lanPairActive": "Pairing active for {sec} min. Enter the address and 4-digit PIN on your Android tablet.",
     "lanSyncNow": "Sync from desktop",
@@ -342,6 +343,7 @@
     "themeRemoved": "Theme removed",
     "trustAndImport": "Trust & import",
     "shellEnable": "Turn on",
+    "shellDoubleClickHint": "Double-click to turn on",
     "shellDisable": "Turn off",
     "shellActiveBadge": "On",
     "shellAppearance": "Appearance",
@@ -359,6 +361,11 @@
     "shellOuterGap": "Outer gap",
     "shellInnerGap": "Inner gap",
     "shellBlueLight": "Blue light filter",
+    "shellDockTitle": "App dock",
+    "shellShowDock": "Show app dock",
+    "shellShowDockTitle": "Pinned apps and open windows at the bottom of the screen. Right-click an icon to pin or unpin it.",
+    "shellDockAutohide": "Auto-hide dock",
+    "shellDockSmartHide": "Hide dock when a window covers it",
     "shellBlueLightTitle": "Warm the screen colour temperature in the evening",
     "shellRestartNote": "Changes apply right away; a running shell restarts briefly.",
     "daemonOffline": "DiyarDesk is not running",
@@ -2794,6 +2801,76 @@
         "adaptive": {
           "label": "Icon Adaptation",
           "hint": "Shifts the bouquet softly away from desktop icon clusters and adds subtle dark label scrims"
+        }
+      }
+    },
+    "lavalamp": {
+      "name": "Neon Lava Lamp · Interactive (Rust)",
+      "desc": "Native Rust + OpenGL 3.3 interactive neon lava lamp wallpaper: four glowing glass tubes in Cyan, Violet, Magenta, and Emerald. Hover to warm and draw wax toward your cursor, swipe to stir momentum, click blobs to burst satellite pearls, click the heater base to launch a glowing plume, or drag to stretch molten wax.",
+      "groups": [
+        "Lamp Layout & Colors",
+        "Physics & Glow",
+        "Motion & Interaction"
+      ],
+      "params": {
+        "layout": {
+          "label": "Layout",
+          "hint": "Quartet (4 neon tubes), Trio, Single Wide, or Full-Screen Fluid",
+          "options": [
+            "Quartet (4 Lamps)",
+            "Trio (3 Lamps)",
+            "Single Wide",
+            "Full-Screen Fluid"
+          ]
+        },
+        "palette": {
+          "label": "Color Palette",
+          "hint": "Neon Quartet (Cyan · Violet · Magenta · Emerald), Cyber Sunset, Classic Warm, Bioluminescent, or Monochrome Frost",
+          "options": [
+            "Neon Quartet",
+            "Cyber Sunset",
+            "Classic Warm",
+            "Bioluminescent",
+            "Monochrome Frost"
+          ]
+        },
+        "blobCount": {
+          "label": "Blob Count",
+          "hint": "Number of primary molten wax blobs per lamp column"
+        },
+        "heat": {
+          "label": "Heater Power",
+          "hint": "Incandescent bottom bulb glow and thermal buoyancy drive"
+        },
+        "viscosity": {
+          "label": "Viscosity",
+          "hint": "Higher values make the wax heavier, thicker, and calmer"
+        },
+        "glow": {
+          "label": "Neon Glow",
+          "hint": "Subsurface oil halo and ambient wall bounce intensity"
+        },
+        "glass": {
+          "label": "Glass Reflections",
+          "hint": "Cylindrical tube Fresnel sheen and vertical specular highlights"
+        },
+        "speed": {
+          "label": "Animation Speed",
+          "hint": "Overall pace of thermal convection and wobble"
+        },
+        "mouseMode": {
+          "label": "Mouse Interaction",
+          "hint": "Stir & Attract (drag wax, click to splash, click heater base), Heat Finger, Repel, or Off",
+          "options": [
+            "Stir & Attract",
+            "Heat Finger",
+            "Repel / Part",
+            "Off"
+          ]
+        },
+        "adaptive": {
+          "label": "Icon Adaptation",
+          "hint": "Adds soft dark rounded-rect scrims behind desktop icons for readability"
         }
       }
     }

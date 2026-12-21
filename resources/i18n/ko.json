@@ -141,6 +141,7 @@
     "lanPairTitle": "로컬 Wi-Fi 페어링 (클라우드 없음)",
     "lanPairSubtitle": "클라우드 계정 없이 같은 로컬 Wi-Fi에서 데스크톱과 Android 태블릿 간 테마와 설정을 직접 전송합니다.",
     "lanStart": "페어링 시작",
+    "lanFirewallHint": "페어링을 시작하면 Windows가 네트워크 액세스를 요청합니다. 개인 네트워크에서만 허용하세요.",
     "lanStop": "페어링 중지",
     "lanPairActive": "태블릿 연결 대기 중 (약 {sec}분 후 만료)",
     "lanSyncNow": "데스크톱에서 동기화",
@@ -337,6 +338,7 @@
     "themeRemoved": "테마가 제거됨",
     "trustAndImport": "신뢰하고 가져오기",
     "shellEnable": "켜기",
+    "shellDoubleClickHint": "두 번 클릭하여 켜기",
     "shellDisable": "끄기",
     "shellActiveBadge": "켜짐",
     "shellAppearance": "모양",
@@ -354,6 +356,11 @@
     "shellOuterGap": "바깥 간격",
     "shellInnerGap": "안쪽 간격",
     "shellBlueLight": "블루라이트 필터",
+    "shellDockTitle": "앱 독",
+    "shellShowDock": "앱 독 표시",
+    "shellShowDockTitle": "화면 아래에 고정한 앱과 열린 창을 표시합니다. 아이콘을 마우스 오른쪽 버튼으로 클릭해 고정하거나 해제하세요.",
+    "shellDockAutohide": "독 자동 숨기기",
+    "shellDockSmartHide": "창이 덮으면 독 숨기기",
     "shellBlueLightTitle": "저녁에 화면 색온도를 따뜻하게 합니다",
     "shellRestartNote": "변경 사항이 바로 적용되며, 실행 중인 셸은 잠깐 다시 시작됩니다.",
     "daemonOffline": "DiyarDesk가 실행 중이 아닙니다",
@@ -2567,6 +2574,76 @@
         "vertical-classic": "세로 클래식",
         "midnight-slate": "미드나잇 슬레이트",
         "warm-studio": "웜 스튜디오"
+      }
+    },
+    "lavalamp": {
+      "name": "네온 라바 램프 · 인터랙티브 (Rust)",
+      "desc": "Rust + OpenGL 3.3 인터랙티브 네온 라바 램프 배경화면입니다. 시안·바이올렛·마젠타·에메랄드 4개의 유리관 속 왁스가 마우스 움직임에 반응해 데워지고 휘저어지며, 클릭하면 방울과 충격파가 퍼지고 드래그로 왁스를 늘일 수 있습니다.",
+      "groups": [
+        "레이아웃 및 색상",
+        "물리 및 발광",
+        "모션 및 상호작용"
+      ],
+      "params": {
+        "layout": {
+          "label": "레이아웃",
+          "hint": "4개 콰르텟, 3개 트리오, 와이드 단일, 전체 화면 유체 모드",
+          "options": [
+            "콰르텟 (4개)",
+            "트리오 (3개)",
+            "싱글 와이드",
+            "전체 화면 유체"
+          ]
+        },
+        "palette": {
+          "label": "색상 팔레트",
+          "hint": "발광 왁스의 색상 테마",
+          "options": [
+            "네온 콰르텟",
+            "사이버 선셋",
+            "클래식 웜",
+            "바이오루미네선스",
+            "프로스트 모노크롬"
+          ]
+        },
+        "blobCount": {
+          "label": "방울 수",
+          "hint": "각 램프 관의 주요 왁스 덩어리 개수"
+        },
+        "heat": {
+          "label": "히터 강도",
+          "hint": "하단 전구 발광과 상승 대류 힘"
+        },
+        "viscosity": {
+          "label": "점성",
+          "hint": "높을수록 왁스가 더 묵직하고 차분해집니다"
+        },
+        "glow": {
+          "label": "네온 글로우",
+          "hint": "오일 내부 후광과 주변 반사광 강도"
+        },
+        "glass": {
+          "label": "유리 반사",
+          "hint": "유리관 가장자리 광택과 수직 하이라이트"
+        },
+        "speed": {
+          "label": "애니메이션 속도",
+          "hint": "열 대류와 출렁임의 전체 속도"
+        },
+        "mouseMode": {
+          "label": "마우스 상호작용",
+          "hint": "휘젓기 & 끌림, 열 손가락, 밀어내기, 끄기",
+          "options": [
+            "휘젓기 & 끌림",
+            "열 손가락",
+            "밀어내기",
+            "끄기"
+          ]
+        },
+        "adaptive": {
+          "label": "아이콘 가독성 보정",
+          "hint": "바탕화면 아이콘 아래에 부드러운 어두운 배경을 추가합니다"
+        }
       }
     }
   }

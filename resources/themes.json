@@ -5443,6 +5443,158 @@
         }
       ],
       "category": "art"
+    },
+    {
+      "id": "lavalamp",
+      "adaptive": true,
+      "name": "Neon Lav Lambası · Etkileşimli (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 etkileşimli neon lav lambası duvar kağıdı: Camgöbeği, Mor, Magenta ve Zümrüt renklerinde 4 ışıldayan cam tüp. Fareyle gezindikçe baloncuklar ısınıp yönelir, hızlı savurunca çalkalanır; bir balona tıklayınca küçük damlacıklar saçılır, alt ısıtıcıya tıklayınca akkor dalga yükselir, sürükleyince erimiş mum uzar.",
+      "status": "ready",
+      "product": "free",
+      "memoryTier": "light",
+      "thumb": "url(thumbs/lavalamp.webp) center / cover no-repeat, linear-gradient(90deg, #000000 0%, #0c979d 20%, #5808cc 40%, #ea00dd 60%, #0b9272 80%, #000000 100%)",
+      "groups": [
+        {
+          "name": "Lamba Düzeni ve Renkler",
+          "params": [
+            {
+              "key": "layout",
+              "label": "Düzen",
+              "hint": "Dörtlü (videodaki 4 neon tüp), Üçlü, Tek Geniş veya Tam Ekran Akışkan mod",
+              "options": [
+                "Dörtlü (4 Lamba)",
+                "Üçlü (3 Lamba)",
+                "Tek Geniş",
+                "Tam Ekran Akışkan"
+              ],
+              "values": [
+                "quartet",
+                "trio",
+                "single",
+                "fluid"
+              ],
+              "default": "quartet"
+            },
+            {
+              "key": "palette",
+              "label": "Renk Paleti",
+              "hint": "Neon Dörtlü (Camgöbeği · Mor · Magenta · Zümrüt), Siber Gün Batımı, Klasik Sıcak, Biyolüminesans veya Buz Monokrom",
+              "options": [
+                "Neon Dörtlü",
+                "Siber Gün Batımı",
+                "Klasik Sıcak",
+                "Biyolüminesans",
+                "Buz Monokrom"
+              ],
+              "values": [
+                "neon-quartet",
+                "sunset",
+                "classic",
+                "bio",
+                "frost"
+              ],
+              "default": "neon-quartet"
+            },
+            {
+              "key": "blobCount",
+              "label": "Baloncuk Sayısı",
+              "hint": "Her lamba tüpündeki ana lav mumu baloncuk sayısı",
+              "min": 4,
+              "max": 10,
+              "step": 1,
+              "default": 6
+            }
+          ]
+        },
+        {
+          "name": "Fizik ve Parlama",
+          "params": [
+            {
+              "key": "heat",
+              "label": "Alt Isıtıcı Gücü",
+              "hint": "Alt ampulün parlaklığı ve lavların yükselme itkisi",
+              "min": 0.3,
+              "max": 2,
+              "step": 0.05,
+              "default": 1,
+              "format": "times"
+            },
+            {
+              "key": "viscosity",
+              "label": "Akışkan Yoğunluğu",
+              "hint": "Yüksek değerler lav mumunu daha ağır, yumuşak ve dingin yapar",
+              "min": 0.3,
+              "max": 2,
+              "step": 0.05,
+              "default": 1,
+              "format": "times"
+            },
+            {
+              "key": "glow",
+              "label": "Neon Parlama",
+              "hint": "Yağ içi ışıma ve dış karanlığa yansıyan ortam ışığı",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "default": 1.15,
+              "format": "times"
+            },
+            {
+              "key": "glass",
+              "label": "Cam Yansımaları",
+              "hint": "Silindir cam kenar parlaması ve dikey ışık şeritleri",
+              "min": 0,
+              "max": 1.5,
+              "step": 0.05,
+              "default": 0.85,
+              "format": "times"
+            }
+          ]
+        },
+        {
+          "name": "Hareket ve Etkileşim",
+          "params": [
+            {
+              "key": "speed",
+              "label": "Animasyon Hızı",
+              "hint": "Konveksiyon akışının ve salınımların genel hızı",
+              "min": 0,
+              "max": 2.5,
+              "step": 0.05,
+              "default": 1,
+              "format": "times"
+            },
+            {
+              "key": "mouseMode",
+              "label": "Fare Etkileşimi",
+              "hint": "Karıştır & Çek (sürükle, tıkla patlat, alt ısıtıcıya tıkla), Isıtıcı Parmak, İtme veya Kapalı",
+              "options": [
+                "Karıştır ve Çek",
+                "Isıtıcı Parmak",
+                "İt / Ayır",
+                "Kapalı"
+              ],
+              "values": [
+                "stir",
+                "heat",
+                "repel",
+                "off"
+              ],
+              "default": "stir"
+            },
+            {
+              "key": "adaptive",
+              "label": "Simge Uyarlaması",
+              "hint": "Parlak neon lavların üzerinde masaüstü simgelerinin okunurluğu için yumuşak koyu zemin ekler",
+              "min": 0,
+              "max": 1,
+              "step": 1,
+              "default": 1
+            }
+          ]
+        }
+      ],
+      "category": "art"
     }
   ]
 }

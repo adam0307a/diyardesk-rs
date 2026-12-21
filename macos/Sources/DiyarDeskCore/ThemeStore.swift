@@ -24,7 +24,7 @@ public enum NativeGlSupport {
         "voxelcraft", "papercut", "istanbul", "software-world", "rift", "strike", "pocket", "roach",
         "ai-mascots", "cat-shore", "persephone", "eye-within-words", "cosmic-eye",
         "ascii-clownfish", "ascii-jellyfish", "ascii-shark", "ascii-lotus", "ascii-cat-knight",
-        "turkish-flag", "lull-focus", "lily"
+        "turkish-flag", "lull-focus", "lily", "lavalamp"
     ]
 
     public static let customGlEngines: Set<String> = ["opengl-glsl", "opengl-rust"]

@@ -50,9 +50,107 @@ impl IconSnapshotStore {
     }
 }
 
+/// One orbit target from the engine's `moveIcons` event: the icon's centre in physical pixels
+/// relative to the wallpaper's monitor, its index in the `icons` message sent for that monitor,
+/// and its label when the engine knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrbitTarget {
+    pub index: usize,
+    pub x: i32,
+    pub y: i32,
+    pub name: Option<String>,
+}
+
+/// Parses `{"t":"moveIcons","icons":[{"index","x","y","name"?}]}`. `None` means "put the
+/// icons back" (`"reset": true`, or no targets at all).
+pub fn parse_move_icons(v: &serde_json::Value) -> Option<Vec<OrbitTarget>> {
+    if v.get("reset").and_then(|x| x.as_bool()).unwrap_or(false) {
+        return None;
+    }
+    let targets: Vec<OrbitTarget> = v
+        .get("icons")
+        .and_then(|x| x.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|it| {
+                    Some(OrbitTarget {
+                        index: it.get("index")?.as_u64()? as usize,
+                        x: it.get("x")?.as_f64()?.round() as i32,
+                        y: it.get("y")?.as_f64()?.round() as i32,
+                        name: it
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .filter(|n| !n.is_empty())
+                            .map(String::from),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if targets.is_empty() {
+        None
+    } else {
+        Some(targets)
+    }
+}
+
+/// Icons whose centre lies on the monitor, in order: exactly the list `build_icons_message`
+/// sends for that monitor, so an engine index points into it.
+pub fn icons_on_monitor(icons: &[IconRect], mon: (i32, i32, i32, i32)) -> Vec<usize> {
+    let (l, t, r, b) = mon;
+    icons
+        .iter()
+        .enumerate()
+        .filter(|(_, ic)| {
+            let cx = (ic.left + ic.right) / 2;
+            let cy = (ic.top + ic.bottom) / 2;
+            cx >= l && cx < r && cy >= t && cy < b
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// Finds the home icon an orbit target refers to: by its index in the monitor's icon list
+/// when the label agrees, otherwise by label alone (icons can be added or re-sorted).
+pub fn resolve_orbit_icon(
+    icons: &[IconRect],
+    on_monitor: &[usize],
+    target: &OrbitTarget,
+) -> Option<usize> {
+    let by_index = on_monitor.get(target.index).copied();
+    match &target.name {
+        None => by_index,
+        Some(name) => by_index
+            .filter(|&i| icons[i].name == *name)
+            .or_else(|| icons.iter().position(|ic| ic.name == *name)),
+    }
+}
+
+/// ListView item position that puts the icon's centre at `center` (screen pixels), clamped so
+/// the whole icon stays on the monitor. `home` is the icon's bounds and `home_pos` its item
+/// position when it was captured; `origin` is the ListView's screen origin.
+pub fn orbit_item_position(
+    center: (i32, i32),
+    mon: (i32, i32, i32, i32),
+    home: &IconRect,
+    home_pos: (i32, i32),
+    origin: (i32, i32),
+) -> (i32, i32) {
+    let (l, t, r, b) = mon;
+    let half_w = (home.right - home.left).max(48) / 2;
+    let half_h = (home.bottom - home.top).max(48) / 2;
+    let cx = center.0.clamp(l + half_w, (r - half_w).max(l + half_w));
+    let cy = center.1.clamp(t + half_h, (b - half_h).max(t + half_h));
+    // Offset from the item position (its anchor) to the visual centre of the icon.
+    let off_x = (home.left + home.right) / 2 - (home_pos.0 + origin.0);
+    let off_y = (home.top + home.bottom) / 2 - (home_pos.1 + origin.1);
+    (cx - origin.0 - off_x, cy - origin.1 - off_y)
+}
+
 #[cfg(windows)]
 pub mod win_icons {
     use super::*;
+    use std::collections::HashMap;
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{Interface, PCWSTR, PWSTR, VARIANT};
@@ -78,8 +176,9 @@ pub mod win_icons {
         ShellWindows, SHGDN_NORMAL, SVGIO_ALLVIEW, SWC_DESKTOP, SWFO_NEEDDISPATCH,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, FindWindowW, GetWindowRect, GetWindowThreadProcessId,
-        IsWindowVisible, SendMessageW,
+        EnumWindows, FindWindowExW, FindWindowW, GetWindowLongW, GetWindowRect,
+        GetWindowThreadProcessId, IsWindowVisible, SendMessageTimeoutW, SendMessageW,
+        SetWindowLongW, GWL_STYLE, SMTO_ABORTIFHUNG,
     };
 
     fn to_wide(s: &str) -> Vec<u16> {
@@ -185,6 +284,22 @@ pub mod win_icons {
     }
 
     fn read_icons_via_listview(lv: HWND) -> Option<Vec<IconRect>> {
+        let items = read_listview_items(lv)?;
+        Some(items.into_iter().map(|it| it.screen).collect())
+    }
+
+    /// One desktop ListView item: its ListView index, label, item position (ListView client
+    /// coordinates, as `LVM_SETITEMPOSITION32` takes it) and bounds in screen coordinates.
+    #[derive(Clone, Debug)]
+    struct ListViewItem {
+        index: usize,
+        pos: POINT,
+        screen: IconRect,
+    }
+
+    /// Reads every visible desktop icon in ListView order. Items whose bounds cannot be read
+    /// are skipped, so `index` (not the position in the result) is the ListView index.
+    fn read_listview_items(lv: HWND) -> Option<Vec<ListViewItem>> {
         unsafe {
             let count = SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as usize;
             if count == 0 {
@@ -265,7 +380,34 @@ pub mod win_icons {
                     continue;
                 }
 
-                // Read item name for snapshot/orbital tracking
+                // Item position (top-left anchor used by LVM_SETITEMPOSITION32).
+                let mut pos = POINT {
+                    x: rc.left,
+                    y: rc.top,
+                };
+                if SendMessageW(
+                    lv,
+                    LVM_GETITEMPOSITION,
+                    WPARAM(i),
+                    LPARAM(remote_rect as isize),
+                )
+                .0 != 0
+                {
+                    let mut p = POINT::default();
+                    if ReadProcessMemory(
+                        proc,
+                        remote_rect as *const _,
+                        &mut p as *mut _ as *mut _,
+                        std::mem::size_of::<POINT>(),
+                        None,
+                    )
+                    .is_ok()
+                    {
+                        pos = p;
+                    }
+                }
+
+                // Item label for snapshot/orbital tracking
                 let lvi = LVITEMW {
                     iSubItem: 0,
                     cchTextMax: 259,
@@ -309,12 +451,16 @@ pub mod win_icons {
                     }
                 }
 
-                out.push(IconRect {
-                    name,
-                    left: lv_rect.left + rc.left,
-                    top: lv_rect.top + rc.top,
-                    right: lv_rect.left + rc.right,
-                    bottom: lv_rect.top + rc.bottom,
+                out.push(ListViewItem {
+                    index: i,
+                    pos,
+                    screen: IconRect {
+                        name,
+                        left: lv_rect.left + rc.left,
+                        top: lv_rect.top + rc.top,
+                        right: lv_rect.left + rc.right,
+                        bottom: lv_rect.top + rc.bottom,
+                    },
                 });
             }
 
@@ -402,10 +548,13 @@ pub mod win_icons {
         duplicate_from_primary: Option<(i32, i32)>,
     ) -> String {
         let mut rects: Vec<[i32; 4]> = Vec::new();
+        // Labels let the engine keep each icon's state (e.g. its orbit) when icons move.
+        let mut names: Vec<&str> = Vec::new();
         if vis {
             for ic in icons {
                 if let Some((pl, pt)) = duplicate_from_primary {
                     rects.push([ic.left - pl, ic.top - pt, ic.right - pl, ic.bottom - pt]);
+                    names.push(&ic.name);
                 } else {
                     let cx = (ic.left + ic.right) / 2;
                     let cy = (ic.top + ic.bottom) / 2;
@@ -416,6 +565,7 @@ pub mod win_icons {
                             ic.right - mon_left,
                             ic.bottom - mon_top,
                         ]);
+                        names.push(&ic.name);
                     }
                 }
             }
@@ -424,84 +574,199 @@ pub mod win_icons {
             "t": "icons",
             "vis": vis,
             "r": rects,
+            "n": names,
         })
         .to_string()
     }
 
-    /// Tracks original icon positions when an orbital theme (e.g. `solar-system`) moves icons,
-    /// and cleanly restores them on theme switch / reset / exit.
+    const LVM_GETEXTENDEDSTYLE: u32 = 0x1037;
+    const LVM_SETEXTENDEDSTYLE: u32 = 0x1036;
+    const LVS_EX_SNAPTOGRID: isize = 0x0008_0000;
+    const LVS_AUTOARRANGE: i32 = 0x0100;
+    /// Explorer can stall (restart, hang): never block the daemon loop on it for long.
+    const LV_TIMEOUT_MS: u32 = 40;
+
+    #[derive(Clone, Debug)]
+    struct HomeIcon {
+        index: usize,
+        pos: POINT,
+        rect: IconRect,
+    }
+
+    /// Moves desktop icons along the orbits the `solar-system` theme computes, and puts them
+    /// back on theme switch, reset, icon changes and exit.
+    ///
+    /// While orbiting, "Align icons to grid" and "Auto arrange" are switched off (Explorer
+    /// would otherwise snap every step back to the grid) and restored afterwards, and the
+    /// daemon reports the icons' home rectangles to the engine ([`Self::frozen_icons`]) so it
+    /// does not mistake its own moves for the user's.
+    #[derive(Default)]
     pub struct OrbitalIconMover {
-        homes: Vec<(usize, POINT)>,
+        homes: Vec<HomeIcon>,
         active: bool,
+        snap_was_on: bool,
+        auto_was_on: bool,
+        last: HashMap<usize, POINT>,
     }
 
     impl OrbitalIconMover {
         pub fn new() -> Self {
-            Self {
-                homes: Vec::new(),
-                active: false,
-            }
+            Self::default()
         }
 
-        pub fn move_icons(&mut self, targets: &[(usize, i32, i32)]) {
+        pub fn is_active(&self) -> bool {
+            self.active
+        }
+
+        /// `mon` is the wallpaper monitor (left, top, right, bottom) the targets are relative to.
+        pub fn move_icons(&mut self, targets: &[OrbitTarget], mon: (i32, i32, i32, i32)) {
             let Some((_, lv)) = find_desktop_listview() else {
                 return;
             };
+            if !self.active && !self.begin(lv) {
+                return;
+            }
+            let mut lv_rect = RECT::default();
             unsafe {
-                if !self.active {
-                    self.capture_homes(lv);
-                    self.active = true;
-                }
-                let mut pid: u32 = 0;
-                GetWindowThreadProcessId(lv, Some(&mut pid));
-                let Ok(proc) = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid)
-                else {
+                if GetWindowRect(lv, &mut lv_rect).is_err() {
                     return;
-                };
-                let remote = VirtualAllocEx(
-                    proc,
-                    None,
-                    std::mem::size_of::<POINT>(),
-                    MEM_COMMIT | MEM_RESERVE,
-                    PAGE_READWRITE,
-                );
-                if !remote.is_null() {
-                    for &(idx, x, y) in targets {
-                        let pt = POINT { x, y };
-                        if WriteProcessMemory(
-                            proc,
-                            remote,
-                            &pt as *const _ as *const _,
-                            std::mem::size_of::<POINT>(),
-                            None,
-                        )
-                        .is_ok()
-                        {
-                            let _ = SendMessageW(
-                                lv,
-                                LVM_SETITEMPOSITION32,
-                                WPARAM(idx),
-                                LPARAM(remote as isize),
-                            );
-                        }
-                    }
-                    let _ = VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
                 }
-                let _ = CloseHandle(proc);
+            }
+            let origin = (lv_rect.left, lv_rect.top);
+            let rects: Vec<IconRect> = self.homes.iter().map(|h| h.rect.clone()).collect();
+            let on_mon = icons_on_monitor(&rects, mon);
+            let mut moves: Vec<(usize, POINT)> = Vec::with_capacity(targets.len());
+            for t in targets {
+                let Some(hi) = resolve_orbit_icon(&rects, &on_mon, t) else {
+                    continue;
+                };
+                let home = &self.homes[hi];
+                let (x, y) = orbit_item_position(
+                    (mon.0 + t.x, mon.1 + t.y),
+                    mon,
+                    &home.rect,
+                    (home.pos.x, home.pos.y),
+                    origin,
+                );
+                let pt = POINT { x, y };
+                if self.last.get(&home.index) == Some(&pt) {
+                    continue;
+                }
+                moves.push((home.index, pt));
+            }
+            if moves.is_empty() {
+                return;
+            }
+            let done = write_positions(lv, &moves);
+            for (idx, pt) in moves.into_iter().take(done) {
+                self.last.insert(idx, pt);
             }
         }
 
-        unsafe fn capture_homes(&mut self, lv: HWND) {
-            self.homes.clear();
-            let count =
-                (SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as usize).min(256);
-            let mut pid: u32 = 0;
-            GetWindowThreadProcessId(lv, Some(&mut pid));
-            if pid == 0 {
+        /// While orbiting: the icons' home rectangles in place of `live`, as long as the
+        /// desktop still holds the same icons. When icons were added, removed or renamed (or
+        /// hidden), the orbit is undone and `None` returned so the live layout is used.
+        pub fn frozen_icons(&mut self, vis: bool, live: &[IconRect]) -> Option<Vec<IconRect>> {
+            if !self.active {
+                return None;
+            }
+            let same = vis
+                && live.len() == self.homes.len()
+                && live
+                    .iter()
+                    .zip(&self.homes)
+                    .all(|(a, h)| a.name == h.rect.name);
+            if same {
+                Some(self.homes.iter().map(|h| h.rect.clone()).collect())
+            } else {
+                self.restore();
+                None
+            }
+        }
+
+        fn begin(&mut self, lv: HWND) -> bool {
+            let Some(items) = read_listview_items(lv) else {
+                return false;
+            };
+            if items.is_empty() {
+                return false;
+            }
+            self.homes = items
+                .into_iter()
+                .map(|it| HomeIcon {
+                    index: it.index,
+                    pos: it.pos,
+                    rect: it.screen,
+                })
+                .collect();
+            self.last.clear();
+            unsafe {
+                let ex = SendMessageW(lv, LVM_GETEXTENDEDSTYLE, WPARAM(0), LPARAM(0)).0;
+                self.snap_was_on = ex & LVS_EX_SNAPTOGRID != 0;
+                if self.snap_was_on {
+                    let _ = SendMessageW(
+                        lv,
+                        LVM_SETEXTENDEDSTYLE,
+                        WPARAM(LVS_EX_SNAPTOGRID as usize),
+                        LPARAM(0),
+                    );
+                }
+                let style = GetWindowLongW(lv, GWL_STYLE);
+                self.auto_was_on = style & LVS_AUTOARRANGE != 0;
+                if self.auto_was_on {
+                    SetWindowLongW(lv, GWL_STYLE, style & !LVS_AUTOARRANGE);
+                }
+            }
+            self.active = true;
+            log_write(&format!(
+                "Orbital icons: captured {} home positions (grid snap {}, auto-arrange {})",
+                self.homes.len(),
+                self.snap_was_on,
+                self.auto_was_on
+            ));
+            true
+        }
+
+        pub fn restore(&mut self) {
+            if !self.active {
                 return;
             }
-            let Ok(proc) = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ, false, pid) else {
+            self.active = false;
+            self.last.clear();
+            let homes = std::mem::take(&mut self.homes);
+            let Some((_, lv)) = find_desktop_listview() else {
                 return;
+            };
+            let moves: Vec<(usize, POINT)> = homes.iter().map(|h| (h.index, h.pos)).collect();
+            let _ = write_positions(lv, &moves);
+            unsafe {
+                if self.auto_was_on {
+                    let style = GetWindowLongW(lv, GWL_STYLE);
+                    SetWindowLongW(lv, GWL_STYLE, style | LVS_AUTOARRANGE);
+                }
+                if self.snap_was_on {
+                    let _ = SendMessageW(
+                        lv,
+                        LVM_SETEXTENDEDSTYLE,
+                        WPARAM(LVS_EX_SNAPTOGRID as usize),
+                        LPARAM(LVS_EX_SNAPTOGRID),
+                    );
+                }
+            }
+            self.snap_was_on = false;
+            self.auto_was_on = false;
+            log_write("Desktop icon positions restored");
+        }
+    }
+
+    /// Sets item positions in Explorer's desktop ListView. Returns how many were written
+    /// before a failure (Explorer gone or hung).
+    fn write_positions(lv: HWND, moves: &[(usize, POINT)]) -> usize {
+        unsafe {
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(lv, Some(&mut pid));
+            let Ok(proc) = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid) else {
+                return 0;
             };
             let remote = VirtualAllocEx(
                 proc,
@@ -510,82 +775,38 @@ pub mod win_icons {
                 MEM_COMMIT | MEM_RESERVE,
                 PAGE_READWRITE,
             );
+            let mut done = 0;
             if !remote.is_null() {
-                for i in 0..count {
-                    if SendMessageW(lv, LVM_GETITEMPOSITION, WPARAM(i), LPARAM(remote as isize)).0
-                        != 0
+                for (idx, pt) in moves {
+                    if WriteProcessMemory(
+                        proc,
+                        remote,
+                        pt as *const _ as *const _,
+                        std::mem::size_of::<POINT>(),
+                        None,
+                    )
+                    .is_err()
                     {
-                        let mut pt = POINT::default();
-                        if ReadProcessMemory(
-                            proc,
-                            remote,
-                            &mut pt as *mut _ as *mut _,
-                            std::mem::size_of::<POINT>(),
-                            None,
-                        )
-                        .is_ok()
-                        {
-                            self.homes.push((i, pt));
-                        }
+                        break;
                     }
+                    let sent = SendMessageTimeoutW(
+                        lv,
+                        LVM_SETITEMPOSITION32,
+                        WPARAM(*idx),
+                        LPARAM(remote as isize),
+                        SMTO_ABORTIFHUNG,
+                        LV_TIMEOUT_MS,
+                        None,
+                    );
+                    if sent.0 == 0 {
+                        break;
+                    }
+                    done += 1;
                 }
                 let _ = VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
             }
             let _ = CloseHandle(proc);
-        }
-
-        pub fn restore(&mut self) {
-            if !self.active {
-                return;
-            }
-            self.active = false;
-            let Some((_, lv)) = find_desktop_listview() else {
-                self.homes.clear();
-                return;
-            };
-            unsafe {
-                let mut pid: u32 = 0;
-                GetWindowThreadProcessId(lv, Some(&mut pid));
-                if let Ok(proc) = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid) {
-                    let remote = VirtualAllocEx(
-                        proc,
-                        None,
-                        std::mem::size_of::<POINT>(),
-                        MEM_COMMIT | MEM_RESERVE,
-                        PAGE_READWRITE,
-                    );
-                    if !remote.is_null() {
-                        for &(idx, pt) in &self.homes {
-                            if WriteProcessMemory(
-                                proc,
-                                remote,
-                                &pt as *const _ as *const _,
-                                std::mem::size_of::<POINT>(),
-                                None,
-                            )
-                            .is_ok()
-                            {
-                                let _ = SendMessageW(
-                                    lv,
-                                    LVM_SETITEMPOSITION32,
-                                    WPARAM(idx),
-                                    LPARAM(remote as isize),
-                                );
-                            }
-                        }
-                        let _ = VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
-                    }
-                    let _ = CloseHandle(proc);
-                }
-            }
-            self.homes.clear();
-            log_write("Desktop icon positions restored");
-        }
-    }
-
-    impl Default for OrbitalIconMover {
-        fn default() -> Self {
-            Self::new()
+            done
         }
     }
 
@@ -674,5 +895,92 @@ pub mod win_icons {
             let _ = CloseHandle(proc);
         }
         Ok(restored)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn icon(name: &str, l: i32, t: i32, r: i32, b: i32) -> IconRect {
+        IconRect {
+            name: name.into(),
+            left: l,
+            top: t,
+            right: r,
+            bottom: b,
+        }
+    }
+
+    /// The engine's `moveIcons` event (solar_system::poll_move_icons_json) must be understood:
+    /// the old `pos` / `restoreIcons` shape never matched it, so icons never moved.
+    #[test]
+    fn parses_engine_move_icons_and_reset() {
+        let ev = json!({"t":"moveIcons","icons":[
+            {"index":0,"x":412,"y":233,"name":"Claude"},
+            {"index":2,"x":90.6,"y":10}
+        ]});
+        assert_eq!(
+            parse_move_icons(&ev),
+            Some(vec![
+                OrbitTarget {
+                    index: 0,
+                    x: 412,
+                    y: 233,
+                    name: Some("Claude".into())
+                },
+                OrbitTarget {
+                    index: 2,
+                    x: 91,
+                    y: 10,
+                    name: None
+                },
+            ])
+        );
+        assert_eq!(
+            parse_move_icons(&json!({"t":"moveIcons","reset":true,"icons":[]})),
+            None
+        );
+        assert_eq!(parse_move_icons(&json!({"t":"moveIcons","icons":[]})), None);
+    }
+
+    #[test]
+    fn resolves_targets_by_monitor_index_then_by_name() {
+        // Icon 1 sits on a second monitor, so engine index 1 on the primary is icon 2.
+        let icons = vec![
+            icon("A", 10, 10, 86, 90),
+            icon("B", 2000, 10, 2076, 90),
+            icon("C", 10, 200, 86, 280),
+        ];
+        let on = icons_on_monitor(&icons, (0, 0, 1920, 1080));
+        assert_eq!(on, vec![0, 2]);
+        let t = |index, name: Option<&str>| OrbitTarget {
+            index,
+            x: 0,
+            y: 0,
+            name: name.map(String::from),
+        };
+        assert_eq!(resolve_orbit_icon(&icons, &on, &t(1, None)), Some(2));
+        assert_eq!(resolve_orbit_icon(&icons, &on, &t(1, Some("C"))), Some(2));
+        // Index and label disagree (icons re-sorted): the label wins.
+        assert_eq!(resolve_orbit_icon(&icons, &on, &t(0, Some("C"))), Some(2));
+        assert_eq!(resolve_orbit_icon(&icons, &on, &t(5, None)), None);
+        assert_eq!(
+            resolve_orbit_icon(&icons, &on, &t(0, Some("missing"))),
+            None
+        );
+    }
+
+    #[test]
+    fn orbit_target_centre_becomes_item_position() {
+        // Icon 76x80 at screen (110,40); its item position is (10,40) in a ListView whose
+        // origin is (100,0), so the anchor-to-centre offset is (38,40).
+        let home = icon("A", 110, 40, 186, 120);
+        let pos = orbit_item_position((600, 400), (0, 0, 1920, 1080), &home, (10, 40), (100, 0));
+        assert_eq!(pos, (600 - 100 - 38, 400 - 40));
+        // Targets past the edge keep the whole icon on the monitor.
+        let edge = orbit_item_position((-50, 5000), (0, 0, 1920, 1080), &home, (10, 40), (100, 0));
+        assert_eq!(edge, (38 - 100 - 38, 1080 - 40 - 40));
     }
 }

@@ -67,6 +67,7 @@ NATIVE_GL_THEMES: frozenset[str] = frozenset(
         "turkish-flag",
         "lull-focus",
         "lily",
+        "lavalamp",
     }
 )
 

@@ -141,6 +141,7 @@
     "lanPairTitle": "ローカル Wi-Fi ペアリング（クラウド不要）",
     "lanPairSubtitle": "クラウドなしで、同一 Wi-Fi 上のデスクトップと Android タブレット間でテーマと設定を直接転送します。",
     "lanStart": "ペアリング開始",
+    "lanFirewallHint": "ペアリング開始時に Windows がネットワーク アクセスの許可を求めます。プライベート ネットワークでのみ許可してください。",
     "lanStop": "ペアリング停止",
     "lanPairActive": "タブレット接続待機中（約 {sec} 分で期限切れ）",
     "lanSyncNow": "PC から同期",
@@ -337,6 +338,7 @@
     "themeRemoved": "テーマを削除しました",
     "trustAndImport": "信頼してインポート",
     "shellEnable": "オン",
+    "shellDoubleClickHint": "ダブルクリックでオン",
     "shellDisable": "オフ",
     "shellActiveBadge": "オン",
     "shellAppearance": "外観",
@@ -354,6 +356,11 @@
     "shellOuterGap": "外側の間隔",
     "shellInnerGap": "内側の間隔",
     "shellBlueLight": "ブルーライトフィルター",
+    "shellDockTitle": "アプリ ドック",
+    "shellShowDock": "アプリ ドックを表示",
+    "shellShowDockTitle": "画面下部にピン留めしたアプリと開いているウィンドウを表示します。アイコンを右クリックしてピン留め／解除します。",
+    "shellDockAutohide": "ドックを自動的に隠す",
+    "shellDockSmartHide": "ウィンドウが重なったらドックを隠す",
     "shellBlueLightTitle": "夕方に画面の色温度を暖かくします",
     "shellRestartNote": "変更はすぐに反映されます。実行中のシェルは一瞬再起動します。",
     "daemonOffline": "DiyarDesk が起動していません",
@@ -2567,6 +2574,76 @@
         "vertical-classic": "縦型クラシック",
         "midnight-slate": "ミッドナイトスレート",
         "warm-studio": "ウォームスタジオ"
+      }
+    },
+    "lavalamp": {
+      "name": "ネオンラバランプ · インタラクティブ (Rust)",
+      "desc": "Rust + OpenGL 3.3 のインタラクティブなネオンラバランプ壁紙。シアン・バイオレット・マゼンタ・エメラルドの4本のガラス管が輝き、カーソル移動で温めて引き寄せ、クリックで雫や衝撃波を発生させ、ドラッグでワックスを伸ばせます。",
+      "groups": [
+        "レイアウトと色",
+        "物理と発光",
+        "動きと操作"
+      ],
+      "params": {
+        "layout": {
+          "label": "レイアウト",
+          "hint": "4本カルテット、3本トリオ、ワイド1本、フルスクリーン流体",
+          "options": [
+            "カルテット (4本)",
+            "トリオ (3本)",
+            "シングルワイド",
+            "フルスクリーン流体"
+          ]
+        },
+        "palette": {
+          "label": "カラーパレット",
+          "hint": "発光ワックスの配色テーマ",
+          "options": [
+            "ネオンカルテット",
+            "サイバーサンセット",
+            "クラシックウォーム",
+            "バイオルミネセンス",
+            "フロストモノクロ"
+          ]
+        },
+        "blobCount": {
+          "label": "ワックス数",
+          "hint": "各ガラス管の主要なワックス塊の数"
+        },
+        "heat": {
+          "label": "ヒーター出力",
+          "hint": "下部の白熱光と対流の上昇力"
+        },
+        "viscosity": {
+          "label": "粘度",
+          "hint": "値を上げるとワックスが重く穏やかに動きます"
+        },
+        "glow": {
+          "label": "ネオングロー",
+          "hint": "オイル内の発光と周囲への光漏れ"
+        },
+        "glass": {
+          "label": "ガラス反射",
+          "hint": "ガラス管の輪郭光沢と縦のハイライト"
+        },
+        "speed": {
+          "label": "アニメーション速度",
+          "hint": "対流と揺らぎの全体速度"
+        },
+        "mouseMode": {
+          "label": "マウス操作",
+          "hint": "かき混ぜ＆吸引、ヒートフィンガー、反発、オフ",
+          "options": [
+            "かき混ぜ＆吸引",
+            "ヒートフィンガー",
+            "反発",
+            "オフ"
+          ]
+        },
+        "adaptive": {
+          "label": "アイコン視認性補正",
+          "hint": "デスクトップアイコンの下に柔らかな暗幕を追加します"
+        }
       }
     }
   }

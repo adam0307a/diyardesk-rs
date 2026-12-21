@@ -11,6 +11,7 @@ use crate::ipc::send_ipc_request;
 use crate::memory::{trim_working_set, IdleReclaim, ReclaimStep};
 use crate::profile::InstallProfile;
 use crate::settings::Settings;
+use crate::shells::app_dock::{AppDock, DockAction, DockConfig, DockStyle};
 use crate::shells::icons::{self, BongoCatVisual};
 use crate::shells::launcher::{
     activate_shell_window, capture_other_foreground, consume_quick_fkey, eval_math,
@@ -19,12 +20,15 @@ use crate::shells::launcher::{
 };
 use crate::shells::palettes::{CaelestiaPalette, CAELESTIA_SCHEMES};
 use crate::shells::panel::{self, PanelTheme, RofiLead};
+use crate::shells::radios::{QuickFlyout, RadioKind};
 use crate::shells::sys::{
     focus_window, list_running_windows, primary_monitor, run_power_action, system_drive_usage_pct,
     AppBarEdge, AppIndexer, HyprGapsManager, RegionPart, RunningWindow, ShellAudioController,
     ShellDock, ShellTaskbarController,
 };
-use crate::shells::workspace::{WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES};
+use crate::shells::workspace::{
+    pointer_over_rect, WorkspaceController, WS_HOTKEY_PRESETS, WS_TRANSITION_STYLES,
+};
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
@@ -232,6 +236,9 @@ struct CaelestiaShellApp {
     media_art_key: String,
     media_art_tex: Option<TextureHandle>,
     running_wins: Vec<RunningWindow>,
+    app_dock: AppDock,
+    /// Windows Wi-Fi quick settings flyout opened from the rail's Wi-Fi icon.
+    quick_flyout: QuickFlyout,
     last_telem: Instant,
     last_gaps: Instant,
     last_vp_size: Vec2,
@@ -259,6 +266,15 @@ impl CaelestiaShellApp {
         let outer_gap_px = extra_i32(&settings, "caelestiaHyprOuterGap", 14).clamp(0, 48);
         let inner_gap_px = extra_i32(&settings, "caelestiaHyprInnerGap", 10).clamp(0, 32);
         let hide_tb = extra_bool(&settings, "caelestiaHideTaskbar", false);
+        // Off by default: Caelestia lists open apps on its rail; the dock is optional.
+        let app_dock = AppDock::new(
+            DockConfig {
+                show: extra_bool(&settings, "caelestiaShowDock", false),
+                autohide: extra_bool(&settings, "caelestiaDockAutohide", false),
+                smart_hide: extra_bool(&settings, "caelestiaDockSmartHide", true),
+            },
+            &extra_str(&settings, "caelestiaPinnedApps", ""),
+        );
         let ws_hotkey = extra_str(&settings, "caelestiaWsHotkey", "alt");
         let ws_transition = extra_str(
             &settings,
@@ -323,6 +339,8 @@ impl CaelestiaShellApp {
             media_art_key: String::new(),
             media_art_tex: None,
             running_wins: Vec::new(),
+            app_dock,
+            quick_flyout: QuickFlyout::default(),
             last_telem: Instant::now() - Duration::from_secs(10),
             last_gaps: Instant::now() - Duration::from_secs(10),
             last_vp_size: initial_vp,
@@ -386,6 +404,10 @@ impl CaelestiaShellApp {
             self.last_vp_size = want;
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
         }
+        self.dock.keep_size(
+            (want.x * scale).round() as i32,
+            (want.y * scale).round() as i32,
+        );
     }
 
     fn poll_telemetry(&mut self, ctx: &egui::Context) {
@@ -417,7 +439,7 @@ impl CaelestiaShellApp {
                 .and_then(|b| panel::decode_media_art(b, 64, false))
                 .map(|img| ctx.load_texture("cae_media_art", img, TextureOptions::LINEAR));
         }
-        self.running_wins = list_running_windows(std::process::id(), 6);
+        self.running_wins = list_running_windows(std::process::id(), 10);
     }
 
     fn get_thumb(&mut self, ctx: &egui::Context, theme: &Value) -> Option<TextureHandle> {
@@ -460,6 +482,7 @@ impl eframe::App for CaelestiaShellApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.dock.tick(true, AppBarEdge::Left, RAIL_WIDTH);
+        self.quick_flyout.track();
         self.reclaim_memory(ctx, self.active_drawer != CaelestiaDrawer::None);
         let sh_hwnd = self.dock.hwnd();
         if self.ws.poll(sh_hwnd) {
@@ -681,6 +704,40 @@ impl eframe::App for CaelestiaShellApp {
                     }
                 }
             });
+
+        // Optional bottom app dock (pinned apps + open windows).
+        let dock_style = DockStyle {
+            bg: pal.surface_container,
+            border: pal.outline_variant.gamma_multiply(0.45),
+            hover: pal.surface_high,
+            accent: pal.primary,
+            text: pal.on_surface,
+            muted: pal.on_surface_variant,
+        };
+        let sh_dock = self.dock.hwnd();
+        let dock_frame = self.app_dock.show(
+            ctx,
+            sh_dock,
+            &self.running_wins,
+            &mut self.app_icons,
+            &dock_style,
+        );
+        for (r, radius) in &dock_frame.region {
+            rgn_parts.push(RegionPart::RoundRect(
+                r.left().floor() as i32,
+                r.top().floor() as i32,
+                r.width().ceil() as i32 + 1,
+                r.height().ceil() as i32 + 1,
+                *radius,
+            ));
+        }
+        match dock_frame.action {
+            Some(DockAction::OpenLauncher) => self.toggle_drawer(CaelestiaDrawer::Launcher),
+            Some(DockAction::PinnedChanged(list)) => {
+                self.save_extra("caelestiaPinnedApps", json!(list))
+            }
+            None => {}
+        }
         self.dock.set_region(&rgn_parts);
     }
 }
@@ -740,15 +797,13 @@ impl CaelestiaShellApp {
                     ui.allocate_exact_size(Vec2::new(34.0, ws_h), Sense::hover());
                 ui.painter()
                     .rect_filled(ws_rect, CornerRadius::same(17), pal.surface_container);
-                if ws_resp.hovered() {
-                    let scroll = ui.input(|i| i.raw_scroll_delta.y);
-                    let cur = self.ws.active();
-                    if scroll > 1.0 && cur > 0 {
-                        let sh = self.dock.hwnd();
-                        self.ws.switch_to(cur - 1, sh);
-                    } else if scroll < -1.0 && cur < 4 {
-                        let sh = self.dock.hwnd();
-                        self.ws.switch_to(cur + 1, sh);
+                // `contains_pointer`, not `hovered`: the pills drawn on top would otherwise
+                // swallow the hover and the wheel only worked between them.
+                let scroll = ui.input(|i| i.raw_scroll_delta.y);
+                if scroll != 0.0 {
+                    let sh = self.dock.hwnd();
+                    if pointer_over_rect(&ws_resp, ws_rect, sh) {
+                        self.ws.scroll(scroll, 5, sh);
                     }
                 }
                 let mut y = ws_rect.top() + 12.0;
@@ -786,7 +841,21 @@ impl CaelestiaShellApp {
 
         // ---- CENTER CLUSTER: Recognizable Vector Quick-Dock Capsule (BongoCat, Wallpapers, Windows) ----
         let center_y = inner.center().y - 52.0;
-        let dock_h = 114.0;
+        // The capsule grows with the open apps, as far as the room between the workspaces
+        // (top cluster) and the clock / status column (bottom cluster) allows.
+        let room =
+            2.0 * (center_y - (inner.top() + 180.0)).min((inner.bottom() - 375.0) - center_y);
+        let dock_h_for = |apps: usize| {
+            let n = 2 + apps.max(1);
+            16.0 + n as f32 * 28.0 + (n - 1) as f32 * 6.0
+        };
+        let mut shown_apps = self.running_wins.len().min(6);
+        while shown_apps > 1 && dock_h_for(shown_apps) > room {
+            shown_apps -= 1;
+        }
+        let dock_h = dock_h_for(shown_apps).max(114.0);
+        let open_apps: Vec<RunningWindow> =
+            self.running_wins.iter().take(shown_apps).cloned().collect();
         let center_rect = Rect::from_center_size(
             Pos2::new(inner.center().x, center_y),
             Vec2::new(38.0, dock_h),
@@ -840,46 +909,54 @@ impl CaelestiaShellApp {
                     self.toggle_drawer(CaelestiaDrawer::Launcher);
                 }
 
-                // 3. Running Windows icon with subtle count badge
-                let (wr, wresp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-                if wresp.hovered() {
-                    ui.painter()
-                        .circle_filled(wr.center(), 14.0, pal.surface_high);
-                }
-                icons::draw_icon(
-                    ui.painter(),
-                    Rect::from_center_size(
-                        Pos2::new(wr.center().x, wr.center().y - 1.0),
-                        Vec2::splat(14.5),
-                    ),
-                    "window",
-                    pal.tertiary,
-                );
-                if !self.running_wins.is_empty() {
-                    let badge_c = Pos2::new(wr.right() - 5.0, wr.bottom() - 5.0);
-                    ui.painter().circle_filled(badge_c, 6.0, pal.primary);
-                    ui.painter().text(
-                        badge_c,
-                        Align2::CENTER_CENTER,
-                        self.running_wins.len().min(9).to_string(),
-                        FontId::proportional(8.5),
-                        pal.on_primary,
-                    );
-                }
-                let win_tip = if let Some(fg) = self.running_wins.iter().find(|w| w.is_foreground) {
-                    format!("Active: {} ({} open)", fg.title, self.running_wins.len())
-                } else {
-                    format!("{} open windows", self.running_wins.len())
-                };
-                if wresp
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(win_tip)
+                // 3. Open apps: one icon per window (foreground highlighted, click to focus),
+                // like the taskbar module of a Linux bar. With none open, the window glyph opens
+                // the launcher.
+                if open_apps.is_empty()
+                    && icons::bar_icon_btn(
+                        ui,
+                        "window",
+                        28.0,
+                        14.5,
+                        pal.tertiary,
+                        pal.surface_high,
+                        None,
+                        14,
+                    )
+                    .on_hover_text("No open windows")
                     .clicked()
                 {
-                    if let Some(w) = self.running_wins.first() {
+                    self.toggle_drawer(CaelestiaDrawer::Launcher);
+                }
+                for w in &open_apps {
+                    let (wr, wresp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+                    if w.is_foreground {
+                        ui.painter()
+                            .circle_filled(wr.center(), 14.0, pal.primary_container);
+                        ui.painter().circle_filled(
+                            Pos2::new(wr.left() - 2.0, wr.center().y),
+                            2.0,
+                            pal.primary,
+                        );
+                    } else if wresp.hovered() {
+                        ui.painter()
+                            .circle_filled(wr.center(), 14.0, pal.surface_high);
+                    }
+                    let icon_rect = Rect::from_center_size(wr.center(), Vec2::splat(18.0));
+                    match w.exe.as_ref().and_then(|p| self.app_icons.get(ctx, p)) {
+                        Some(tex) => {
+                            egui::Image::from_texture(&tex)
+                                .fit_to_exact_size(icon_rect.size())
+                                .paint_at(ui, icon_rect);
+                        }
+                        None => icons::draw_icon(ui.painter(), icon_rect, "window", pal.tertiary),
+                    }
+                    if wresp
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(&w.title)
+                        .clicked()
+                    {
                         focus_window(w.hwnd);
-                    } else {
-                        self.toggle_drawer(CaelestiaDrawer::Launcher);
                     }
                 }
             },
@@ -1018,10 +1095,10 @@ impl CaelestiaShellApp {
                             None,
                             13,
                         )
-                        .on_hover_text("Network & Controls")
+                        .on_hover_text("Wi-Fi")
                         .clicked()
                         {
-                            self.toggle_drawer(CaelestiaDrawer::Utilities);
+                            self.quick_flyout.toggle(RadioKind::Wifi);
                         }
 
                         if icons::bar_icon_btn(

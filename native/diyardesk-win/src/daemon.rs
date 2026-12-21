@@ -3,6 +3,7 @@ use crate::bridges::{
     ResourceWatchdog, SystemBridge,
 };
 use crate::i18n::I18n;
+use crate::icons::parse_move_icons;
 use crate::icons::win_icons::{
     build_icons_message, read_desktop_icons, restore_icon_snapshot, save_icon_snapshot,
     OrbitalIconMover,
@@ -17,8 +18,8 @@ use crate::themes;
 use crate::tray::{InstanceGuards, TrayEvent, TrayHost};
 use crate::wallpaper::{
     check_auto_pause_reason, cursor_pos, enable_per_monitor_dpi, enumerate_monitors,
-    poll_windows_json, virtual_desktop_span, DesktopInputEvent, DesktopInputHook, MonitorRect,
-    WallpaperWindow,
+    monitor_work_insets, poll_windows_json, virtual_desktop_span, DesktopInputEvent,
+    DesktopInputHook, MonitorRect, WallpaperWindow,
 };
 
 use chrono::{Local, Timelike};
@@ -284,6 +285,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     let mut trim_theme = settings.theme.clone();
 
     let mut last_icons_json = String::new();
+    // Last `hostCaps` posted to each wallpaper engine (re-sent when language, work area or
+    // the wallpaper window changes).
+    let mut host_caps_sent: Vec<String> = Vec::new();
     let mut last_preview_icons_json = String::new();
     let mut save_due: Option<Instant> = None;
     let startup_time = Instant::now();
@@ -510,30 +514,26 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
         }
 
         // 7. Drain engine outbox events (orbital icon moves, audio toggle, media keys, text focus)
-        for w in &wallpapers {
+        for (wi, w) in wallpapers.iter().enumerate() {
             if let Some(ref gl) = w.gl {
                 for ev_json in gl.poll_events() {
                     if let Ok(v) = serde_json::from_str::<Value>(&ev_json) {
                         match v.get("t").and_then(|x| x.as_str()).unwrap_or("") {
-                            "moveIcons" => {
-                                if settings.theme.eq_ignore_ascii_case("solar-system") {
-                                    if let Some(arr) = v.get("pos").and_then(|x| x.as_array()) {
-                                        let targets: Vec<(usize, i32, i32)> = arr
-                                            .iter()
-                                            .filter_map(|p| {
-                                                let a = p.as_array()?;
-                                                Some((
-                                                    a.first()?.as_u64()? as usize,
-                                                    a.get(1)?.as_f64()? as i32,
-                                                    a.get(2)?.as_f64()? as i32,
-                                                ))
-                                            })
-                                            .collect();
-                                        orbital_mover.move_icons(&targets);
+                            // Only the first wallpaper (primary / span) drives the icons, as
+                            // `hostCaps` tells each engine.
+                            "moveIcons" if wi == 0 => {
+                                let orbit = settings.theme.eq_ignore_ascii_case("solar-system");
+                                match parse_move_icons(&v) {
+                                    Some(targets) if orbit => {
+                                        let m = &w.monitor;
+                                        orbital_mover.move_icons(
+                                            &targets,
+                                            (m.left, m.top, m.right, m.bottom),
+                                        );
                                     }
+                                    _ => orbital_mover.restore(),
                                 }
                             }
-                            "restoreIcons" => orbital_mover.restore(),
                             "uiTextFocus" => {
                                 let focused = v.get("v").and_then(|x| x.as_bool()).unwrap_or(false);
                                 input_hook.set_text_focused(focused);
@@ -607,7 +607,21 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
         // 10. Periodic desktop icon polling (~800 ms)
         if last_icon_poll.elapsed() >= Duration::from_millis(800) {
             last_icon_poll = Instant::now();
-            let (vis, icons) = read_desktop_icons();
+            let (vis, live_icons) = read_desktop_icons();
+            // While icons orbit, the engine keeps getting their home layout (see
+            // `OrbitalIconMover::frozen_icons`).
+            let icons = orbital_mover
+                .frozen_icons(vis, &live_icons)
+                .unwrap_or(live_icons);
+            for (idx, w) in wallpapers.iter().enumerate() {
+                let caps = host_caps_json(w, idx == 0, i18n.lang());
+                if host_caps_sent.get(idx) != Some(&caps) {
+                    w.post_json(&caps);
+                    host_caps_sent.resize(wallpapers.len(), String::new());
+                    host_caps_sent[idx] = caps;
+                }
+            }
+            host_caps_sent.truncate(wallpapers.len());
             let primary_origin = wallpapers.first().map(|w| (w.monitor.left, w.monitor.top));
             for (idx, w) in wallpapers.iter().enumerate() {
                 let dup = if w.duplicate_icons && idx > 0 {
@@ -842,6 +856,21 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     }
     log_write("DiyarDesk Rust Host exited cleanly");
     0
+}
+
+/// What this host lets the engine do: move desktop icons and show the in-wallpaper
+/// "Pause icons" button (first wallpaper only, which owns the desktop icons), the UI language,
+/// and the monitor's work-area insets (taskbar / docked shells) so the button stays visible.
+fn host_caps_json(w: &WallpaperWindow, owns_icons: bool, lang: &str) -> String {
+    json!({
+        "t": "hostCaps",
+        "moveIcons": owns_icons,
+        "orbitUi": owns_icons,
+        "lang": lang,
+        "workInsets": monitor_work_insets(&w.monitor),
+        "hwnd": w.hwnd.0 as isize,
+    })
+    .to_string()
 }
 
 fn spawn_wallpapers(settings: &Settings, themes_dir: &Path) -> Vec<WallpaperWindow> {

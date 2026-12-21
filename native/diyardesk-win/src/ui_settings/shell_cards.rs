@@ -73,6 +73,32 @@ pub(super) struct ShellSpec {
 
 const SEC_LOOK: ShellOpt = ShellOpt::Section("shellAppearance", "Appearance");
 const SEC_WINDOWS: ShellOpt = ShellOpt::Section("shellWindowsTitle", "Windows & taskbar");
+const SEC_DOCK: ShellOpt = ShellOpt::Section("shellDockTitle", "App dock");
+
+const fn show_dock(key: &'static str, default: bool) -> ShellOpt {
+    ShellOpt::Toggle {
+        key,
+        label: ("shellShowDock", "Show app dock"),
+        tip: "shellShowDockTitle",
+        default,
+    }
+}
+const fn dock_autohide(key: &'static str) -> ShellOpt {
+    ShellOpt::Toggle {
+        key,
+        label: ("shellDockAutohide", "Auto-hide dock"),
+        tip: "",
+        default: false,
+    }
+}
+const fn dock_smart_hide(key: &'static str) -> ShellOpt {
+    ShellOpt::Toggle {
+        key,
+        label: ("shellDockSmartHide", "Hide dock when a window covers it"),
+        tip: "",
+        default: true,
+    }
+}
 
 const fn hide_taskbar(key: &'static str) -> ShellOpt {
     ShellOpt::Toggle {
@@ -171,7 +197,7 @@ pub(super) const SHELLS: [ShellSpec; 3] = [
             ShellOpt::Percent {
                 key: "ambxstOpacity",
                 label: ("shellOpacity", "Bar opacity"),
-                min: 0.45,
+                min: 0.25,
                 max: 1.0,
                 default: 0.94,
             },
@@ -201,6 +227,10 @@ pub(super) const SHELLS: [ShellSpec; 3] = [
             hypr_gaps("ambxstHyprGaps"),
             auto_tile("ambxstHyprAutoTile"),
             blue_light("ambxstBlueLight"),
+            SEC_DOCK,
+            show_dock("ambxstShowDock", true),
+            dock_autohide("ambxstDockAutohide"),
+            dock_smart_hide("ambxstDockSmartHide"),
         ],
     },
     ShellSpec {
@@ -224,7 +254,7 @@ pub(super) const SHELLS: [ShellSpec; 3] = [
             ShellOpt::Percent {
                 key: "ml4wOpacity",
                 label: ("shellOpacity", "Bar opacity"),
-                min: 0.45,
+                min: 0.25,
                 max: 1.0,
                 default: 0.88,
             },
@@ -238,6 +268,10 @@ pub(super) const SHELLS: [ShellSpec; 3] = [
             outer_gap("ml4wHyprOuterGap"),
             inner_gap("ml4wHyprInnerGap"),
             blue_light("ml4wBlueLight"),
+            SEC_DOCK,
+            show_dock("ml4wShowDock", true),
+            dock_autohide("ml4wDockAutohide"),
+            dock_smart_hide("ml4wDockSmartHide"),
         ],
     },
     ShellSpec {
@@ -267,6 +301,10 @@ pub(super) const SHELLS: [ShellSpec; 3] = [
             auto_tile("caelestiaHyprAutoTile"),
             outer_gap("caelestiaHyprOuterGap"),
             inner_gap("caelestiaHyprInnerGap"),
+            SEC_DOCK,
+            show_dock("caelestiaShowDock", false),
+            dock_autohide("caelestiaDockAutohide"),
+            dock_smart_hide("caelestiaDockSmartHide"),
         ],
     },
 ];

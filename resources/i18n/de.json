@@ -141,6 +141,7 @@
     "lanPairTitle": "Lokale WLAN-Kopplung (Ohne Cloud)",
     "lanPairSubtitle": "Übertragen Sie aktive Themen und Einstellungen direkt über das lokale WLAN zwischen Desktop und Android-Tablet.",
     "lanStart": "Kopplung starten",
+    "lanFirewallHint": "Beim Start der Kopplung fragt Windows nach Netzwerkzugriff. Nur in privaten Netzwerken erlauben.",
     "lanStop": "Kopplung stoppen",
     "lanPairActive": "Wartet auf Tablet (läuft in ~{sec} Min. ab)",
     "lanSyncNow": "Vom Desktop synchronisieren",
@@ -337,6 +338,7 @@
     "themeRemoved": "Thema entfernt",
     "trustAndImport": "Vertrauen & importieren",
     "shellEnable": "Einschalten",
+    "shellDoubleClickHint": "Zum Einschalten doppelklicken",
     "shellDisable": "Ausschalten",
     "shellActiveBadge": "An",
     "shellAppearance": "Darstellung",
@@ -354,6 +356,11 @@
     "shellOuterGap": "Äußerer Abstand",
     "shellInnerGap": "Innerer Abstand",
     "shellBlueLight": "Blaulichtfilter",
+    "shellDockTitle": "App-Dock",
+    "shellShowDock": "App-Dock anzeigen",
+    "shellShowDockTitle": "Angeheftete Apps und offene Fenster am unteren Bildschirmrand. Rechtsklick auf ein Symbol zum An- oder Losheften.",
+    "shellDockAutohide": "Dock automatisch ausblenden",
+    "shellDockSmartHide": "Dock ausblenden, wenn ein Fenster es verdeckt",
     "shellBlueLightTitle": "Wärmt die Farbtemperatur des Bildschirms am Abend",
     "shellRestartNote": "Änderungen gelten sofort; eine laufende Shell startet kurz neu.",
     "daemonOffline": "DiyarDesk läuft nicht",
@@ -2567,6 +2574,76 @@
         "vertical-classic": "Vertikal Klassisch",
         "midnight-slate": "Mitternachts-Schiefer",
         "warm-studio": "Warmes Studio"
+      }
+    },
+    "lavalamp": {
+      "name": "Neon-Lavalampe · Interaktiv (Rust)",
+      "desc": "Interaktives Rust + OpenGL 3.3 Neon-Lavalampen-Hintergrundbild: vier leuchtende Glasröhren in Cyan, Violett, Magenta und Smaragd. Bewegen erwärmt und lenkt das Wachs, Klicken löst Perlen und Druckwellen aus, Ziehen dehnt flüssiges Wachs.",
+      "groups": [
+        "Layout & Farben",
+        "Physik & Leuchten",
+        "Bewegung & Interaktion"
+      ],
+      "params": {
+        "layout": {
+          "label": "Layout",
+          "hint": "Quartett (4 Röhren), Trio, Einzelröhre oder Vollbild-Fluid",
+          "options": [
+            "Quartett (4 Lampen)",
+            "Trio (3 Lampen)",
+            "Einzelröhre",
+            "Vollbild-Fluid"
+          ]
+        },
+        "palette": {
+          "label": "Farbpalette",
+          "hint": "Farbstimmung der leuchtenden Lavalampen",
+          "options": [
+            "Neon-Quartett",
+            "Cyber-Sonnenuntergang",
+            "Klassisch Warm",
+            "Biolumineszenz",
+            "Eis-Monochrom"
+          ]
+        },
+        "blobCount": {
+          "label": "Blasenanzahl",
+          "hint": "Anzahl der Hauptwachsblasen pro Röhre"
+        },
+        "heat": {
+          "label": "Heizleistung",
+          "hint": "Glühstärke am Boden und Auftriebskraft"
+        },
+        "viscosity": {
+          "label": "Viskosität",
+          "hint": "Höhere Werte machen das Wachs schwerer und ruhiger"
+        },
+        "glow": {
+          "label": "Neon-Glanz",
+          "hint": "Leuchthalo im Öl und Umgebungslicht"
+        },
+        "glass": {
+          "label": "Glasreflexion",
+          "hint": "Fresnel-Kanten und vertikale Lichtstreifen"
+        },
+        "speed": {
+          "label": "Animationsgeschwindigkeit",
+          "hint": "Tempo der Konvektionsströmung"
+        },
+        "mouseMode": {
+          "label": "Maus-Interaktion",
+          "hint": "Rühren & Anziehen, Wärmefinger, Abstoßen oder Aus",
+          "options": [
+            "Rühren & Anziehen",
+            "Wärmefinger",
+            "Abstoßen",
+            "Aus"
+          ]
+        },
+        "adaptive": {
+          "label": "Symbol-Anpassung",
+          "hint": "Dunkler weicher Hintergrund hinter Desktop-Symbolen"
+        }
       }
     }
   }

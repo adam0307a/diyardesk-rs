@@ -102,6 +102,7 @@
     "lanPairTitle": "Yerel Wi-Fi Eşleştirme (Bulutsuz)",
     "lanPairSubtitle": "Aktif temanızı ve ayarlarınızı bulut hesabı olmadan yerel Wi-Fi ağı üzerinden masaüstü ile Android tablet arasında doğrudan aktarın.",
     "lanStart": "Eşleştirmeyi başlat",
+    "lanFirewallHint": "Eşleştirme başlayınca Windows ağ izni isteyecek. Yalnızca özel ağlarda izin verin.",
     "lanStop": "Eşleştirmeyi durdur",
     "lanPairActive": "Eşleştirme {sec} dk boyunca etkin. Android tabletinizde adresi ve 4 haneli PIN'i girin.",
     "lanSyncNow": "Masaüstünden eşitle",
@@ -342,6 +343,7 @@
     "themeRemoved": "Tema kaldırıldı",
     "trustAndImport": "Güven ve içe aktar",
     "shellEnable": "Aç",
+    "shellDoubleClickHint": "Açmak için çift tıkla",
     "shellDisable": "Kapat",
     "shellActiveBadge": "Açık",
     "shellAppearance": "Görünüm",
@@ -359,6 +361,11 @@
     "shellOuterGap": "Dış boşluk",
     "shellInnerGap": "İç boşluk",
     "shellBlueLight": "Mavi ışık filtresi",
+    "shellDockTitle": "Uygulama dock'u",
+    "shellShowDock": "Uygulama dock'unu göster",
+    "shellShowDockTitle": "Ekranın altında sabitlenen uygulamalar ve açık pencereler. Sabitlemek ya da kaldırmak için simgeye sağ tıklayın.",
+    "shellDockAutohide": "Dock'u otomatik gizle",
+    "shellDockSmartHide": "Bir pencere örttüğünde dock'u gizle",
     "shellBlueLightTitle": "Akşamları ekran renk sıcaklığını ısıtır",
     "shellRestartNote": "Değişiklikler hemen uygulanır; açık kabuk kısa süreliğine yeniden başlar.",
     "daemonOffline": "DiyarDesk çalışmıyor",
@@ -2794,6 +2801,76 @@
         "adaptive": {
           "label": "Simge Uyarlaması",
           "hint": "Buketi simge yoğunluğundan uzaklaştırır ve simgelerin altına yumuşak koyu zemin ekler"
+        }
+      }
+    },
+    "lavalamp": {
+      "name": "Neon Lav Lambası · Etkileşimli (Rust)",
+      "desc": "Saf Rust + OpenGL 3.3 etkileşimli neon lav lambası duvar kağıdı: Camgöbeği, Mor, Magenta ve Zümrüt renklerinde 4 ışıldayan cam tüp. Fareyle gezindikçe baloncuklar ısınıp yönelir, hızlı savurunca çalkalanır; bir balona tıklayınca küçük damlacıklar saçılır, alt ısıtıcıya tıklayınca akkor dalga yükselir, sürükleyince erimiş mum uzar.",
+      "groups": [
+        "Lamba Düzeni ve Renkler",
+        "Fizik ve Parlama",
+        "Hareket ve Etkileşim"
+      ],
+      "params": {
+        "layout": {
+          "label": "Düzen",
+          "hint": "Dörtlü (4 neon tüp), Üçlü, Tek Geniş veya Tam Ekran Akışkan mod",
+          "options": [
+            "Dörtlü (4 Lamba)",
+            "Üçlü (3 Lamba)",
+            "Tek Geniş",
+            "Tam Ekran Akışkan"
+          ]
+        },
+        "palette": {
+          "label": "Renk Paleti",
+          "hint": "Neon Dörtlü (Camgöbeği · Mor · Magenta · Zümrüt), Siber Gün Batımı, Klasik Sıcak, Biyolüminesans veya Buz Monokrom",
+          "options": [
+            "Neon Dörtlü",
+            "Siber Gün Batımı",
+            "Klasik Sıcak",
+            "Biyolüminesans",
+            "Buz Monokrom"
+          ]
+        },
+        "blobCount": {
+          "label": "Baloncuk Sayısı",
+          "hint": "Her lamba tüpündeki ana lav mumu baloncuk sayısı"
+        },
+        "heat": {
+          "label": "Alt Isıtıcı Gücü",
+          "hint": "Alt ampulün parlaklığı ve lavların yükselme itkisi"
+        },
+        "viscosity": {
+          "label": "Akışkan Yoğunluğu",
+          "hint": "Yüksek değerler lav mumunu daha ağır, yumuşak ve dingin yapar"
+        },
+        "glow": {
+          "label": "Neon Parlama",
+          "hint": "Yağ içi ışıma ve dış karanlığa yansıyan ortam ışığı"
+        },
+        "glass": {
+          "label": "Cam Yansımaları",
+          "hint": "Silindir cam kenar parlaması ve dikey ışık şeritleri"
+        },
+        "speed": {
+          "label": "Animasyon Hızı",
+          "hint": "Konveksiyon akışının ve salınımların genel hızı"
+        },
+        "mouseMode": {
+          "label": "Fare Etkileşimi",
+          "hint": "Karıştır & Çek (sürükle, tıkla patlat, alt ısıtıcıya tıkla), Isıtıcı Parmak, İtme veya Kapalı",
+          "options": [
+            "Karıştır ve Çek",
+            "Isıtıcı Parmak",
+            "İt / Ayır",
+            "Kapalı"
+          ]
+        },
+        "adaptive": {
+          "label": "Simge Uyarlaması",
+          "hint": "Parlak neon lavların üzerinde masaüstü simgelerinin okunurluğu için yumuşak koyu zemin ekler"
         }
       }
     }

@@ -16,6 +16,7 @@ use crate::desert::{DesertParams, DesertState};
 use crate::eye_within_words::{EyeWithinWordsParams, EyeWithinWordsState};
 use crate::glade::{GladeParams, GladeState};
 use crate::istanbul::{IstanbulParams, IstanbulState};
+use crate::lavalamp::{LavaLampParams, LavaLampState};
 use crate::lily::{LilyParams, LilyState};
 use crate::liquidglass::{LgParams, LiquidGlassState};
 use crate::lull_focus::{LullFocusParams, LullFocusState};
@@ -516,6 +517,7 @@ pub struct AppState {
     pub turkish_flag: TurkishFlagState,
     pub lull_focus: LullFocusState,
     pub lily: LilyState,
+    pub lavalamp: LavaLampState,
     /// When true (headless/snapshot/tests), heavy CPU-baked themes block until
     /// their baked layers are ready on the first frame; interactive hosts leave
     /// this false so baking runs asynchronously off the UI/render thread.
@@ -699,6 +701,7 @@ impl AppState {
             turkish_flag: TurkishFlagState::default(),
             lull_focus: LullFocusState::default(),
             lily: LilyState::default(),
+            lavalamp: LavaLampState::default(),
             sync_bake: false,
             custom_gl: CustomGlSpec::default(),
             custom_plugin_inbox: VecDeque::new(),
@@ -923,6 +926,10 @@ impl AppState {
 
     pub fn is_lily_theme(&self) -> bool {
         self.theme_id == "lily"
+    }
+
+    pub fn is_lavalamp_theme(&self) -> bool {
+        self.theme_id == "lavalamp"
     }
 
     #[allow(dead_code)]
@@ -1227,6 +1234,13 @@ impl AppState {
                 self.lily.set_icons(&self.effective_icons, true);
             }
         }
+        if self.is_lavalamp_theme() {
+            self.lavalamp.set_low_mode(self.low_mode);
+            self.lavalamp.resize(self.css_w(), self.css_h(), self.dpi_scale);
+            if !self.effective_icons.is_empty() {
+                self.lavalamp.set_icons(&self.effective_icons, true);
+            }
+        }
         self.set_active_field(TextField::None);
         // Always clear cached uiRects signature because host clears uiRectGroups on every LoadPage/switch!
         self.last_ui_rects_sig.clear();
@@ -1475,6 +1489,9 @@ impl AppState {
         if self.is_lull_focus_theme() {
             self.lull_focus.resize(w, h, self.dpi_scale);
         }
+        if self.is_lavalamp_theme() {
+            self.lavalamp.resize(w, h, self.dpi_scale);
+        }
 
         self.emit_ui_rects();
     }
@@ -1649,6 +1666,7 @@ impl AppState {
                     self.turkish_flag.set_low_mode(b);
                     self.lull_focus.set_low_mode(b);
                     self.lily.set_low_mode(b);
+                    self.lavalamp.set_low_mode(b);
                 }
             }
             "settings" => {
@@ -1771,6 +1789,9 @@ impl AppState {
                 }
                 if self.is_lily_theme() {
                     self.lily.sync_params(LilyParams::default());
+                }
+                if self.is_lavalamp_theme() {
+                    self.lavalamp.sync_params(LavaLampParams::default());
                 }
                 if let Some(obj) = v.get("v").and_then(|x| x.as_object()) {
                     self.apply_params(obj);
@@ -2505,6 +2526,10 @@ impl AppState {
             self.lily
                 .sync_params(LilyParams::from_raw_params(&self.raw_params));
         }
+        if self.is_lavalamp_theme() {
+            self.lavalamp
+                .sync_params(LavaLampParams::from_raw_params(&self.raw_params));
+        }
         self.recompute_layout();
         if self.is_solar_system_theme() {
             self.emit_ui_rects();
@@ -2570,6 +2595,7 @@ impl AppState {
         self.turkish_flag.set_icons(&self.effective_icons, vis);
         self.lull_focus.set_icons(&self.effective_icons, vis);
         self.lily.set_icons(&self.effective_icons, vis);
+        self.lavalamp.set_icons(&self.effective_icons, vis);
         if self.is_lull_focus_theme() || self.is_solar_system_theme() {
             self.emit_ui_rects();
         }
@@ -2779,6 +2805,10 @@ impl AppState {
         if self.is_lily_theme() {
             self.lily.set_low_mode(self.low_mode);
             self.lily.step(dt);
+        }
+        if self.is_lavalamp_theme() {
+            self.lavalamp.set_low_mode(self.low_mode);
+            self.lavalamp.step(dt);
         }
     }
 
@@ -3002,6 +3032,7 @@ impl AppState {
             self.turkish_flag.handle_mouse(3, 0.0, 0.0);
             self.lull_focus.handle_mouse(3, 0.0, 0.0, self.media.active);
             self.lily.handle_mouse(3, 0.0, 0.0);
+            self.lavalamp.handle_mouse(3, 0.0, 0.0);
             return false;
         }
         self.pointer_x = x;
@@ -3186,6 +3217,9 @@ impl AppState {
         }
         if self.is_lily_theme() {
             return self.lily.handle_mouse(kind, x, y);
+        }
+        if self.is_lavalamp_theme() {
+            return self.lavalamp.handle_mouse(kind, x, y);
         }
 
         if kind == 0 {
