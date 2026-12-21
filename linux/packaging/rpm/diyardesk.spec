@@ -33,6 +33,7 @@ Obsoletes:      deskland-preview < %{version}-%{release}
 Requires:       python3 >= 3.10
 Requires:       python3-gobject
 Requires:       python3-cairo
+Requires:       python3-cryptography
 Requires:       gtk3
 Requires:       libglvnd-opengl
 Requires:       libayatana-appindicator-gtk3

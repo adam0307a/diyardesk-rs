@@ -15,6 +15,7 @@ depends=(
   'python'
   'python-gobject'
   'python-cairo'
+  'python-cryptography'
   'gtk3'
   'libayatana-appindicator'
   'xdg-utils'

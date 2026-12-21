@@ -22,16 +22,28 @@ from deskland_linux.displays import (
     parse_xrandr_monitors,
 )
 from deskland_linux.importer import import_theme_file
-from deskland_linux.lan_sync import MAX_FAILED_ATTEMPTS, MAX_HANDOFF_BYTES, LanPairingServer
+from deskland_linux.lan_sync import (
+    LAN_ENC_HEADER,
+    LAN_ENC_VALUE,
+    MAX_FAILED_ATTEMPTS,
+    MAX_HANDOFF_WIRE_BYTES,
+    LanPairingServer,
+    aead_open,
+    aead_seal,
+    auth_resp_aad,
+    derive_session_keys,
+    req_aad,
+    resp_aad,
+)
 
 
-def _handshake_v3(base: str, secret: str) -> tuple[str, bytes]:
+def _handshake_v4(base: str, secret: str) -> tuple[str, bytes, bytes]:
     with urllib.request.urlopen(f"{base}/pair/challenge") as resp:
         chal = json.loads(resp.read().decode("utf-8"))
-    assert chal["v"] == 3
+    assert chal["v"] == 4
     nonce = chal["nonce"]
     client_nonce = secrets.token_hex(16)
-    secret_key = f"diyardesk-lan-v3:{secret}".encode("utf-8")
+    secret_key = f"diyardesk-lan-v4:{secret}".encode("utf-8")
     proof = hmac.new(secret_key, f"{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).hexdigest()
     auth_body = json.dumps({"nonce": nonce, "clientNonce": client_nonce, "proof": proof}).encode("utf-8")
     req = urllib.request.Request(
@@ -41,26 +53,32 @@ def _handshake_v3(base: str, secret: str) -> tuple[str, bytes]:
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req) as resp:
-        auth_resp = json.loads(resp.read().decode("utf-8"))
-    assert auth_resp["v"] == 3
-    session_key = hmac.new(secret_key, f"session:{nonce}:{client_nonce}".encode("utf-8"), hashlib.sha256).digest()
-    return auth_resp["sessionId"], session_key
+        assert resp.headers.get(LAN_ENC_HEADER) == LAN_ENC_VALUE
+        wire = resp.read()
+    mac_key, enc_key = derive_session_keys(secret, nonce, client_nonce)
+    auth_resp = json.loads(aead_open(enc_key, wire, auth_resp_aad(nonce, client_nonce)).decode("utf-8"))
+    assert auth_resp["v"] == 4
+    return auth_resp["sessionId"], mac_key, enc_key
 
 
 def _signed_headers(
-    method: str, path: str, session_id: str, session_key: bytes, body: bytes = b"", req_nonce: str | None = None
-) -> dict[str, str]:
+    method: str, path: str, session_id: str, mac_key: bytes, body: bytes = b"", req_nonce: str | None = None
+) -> tuple[dict[str, str], str, str]:
     ts = str(int(time.time()))
     rn = req_nonce or secrets.token_hex(16)
     body_hash = hashlib.sha256(body).hexdigest()
     canonical = f"{method}\n{path}\n{ts}\n{rn}\n{body_hash}".encode("utf-8")
-    sig = hmac.new(session_key, canonical, hashlib.sha256).hexdigest()
-    return {
-        "X-Diyar-Session": session_id,
-        "X-Diyar-Ts": ts,
-        "X-Diyar-ReqNonce": rn,
-        "X-Diyar-Sig": sig,
-    }
+    sig = hmac.new(mac_key, canonical, hashlib.sha256).hexdigest()
+    return (
+        {
+            "X-Diyar-Session": session_id,
+            "X-Diyar-Ts": ts,
+            "X-Diyar-ReqNonce": rn,
+            "X-Diyar-Sig": sig,
+        },
+        ts,
+        rn,
+    )
 
 
 def test_parse_hyprland_sway_xrandr_and_fractional_scaling() -> None:
@@ -137,9 +155,10 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
     info = srv.start()
     try:
         assert info["active"] is True
-        assert info["protocol"] == 3
+        assert info["protocol"] == 4
         assert len(info["secret"]) == 32 and int(info["secret"], 16) >= 0
         assert f"&secret={info['secret']}" in info["uri"]
+        assert "&v=4" in info["uri"]
         base = f"http://127.0.0.1:{info['port']}"
 
         # 0. Unexpected query strings return 400; legacy X-Diyar-Pin header returns 403
@@ -163,24 +182,23 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         else:
             raise AssertionError("Expected 403 for legacy plaintext PIN header")
 
-        # 1. Challenge-response v3 handshake + signed /pair/info
-        session_id, session_key = _handshake_v3(base, info["secret"])
+        # 1. Challenge-response v4 handshake + encrypted signed /pair/info
+        session_id, mac_key, enc_key = _handshake_v4(base, info["secret"])
         replay_nonce = secrets.token_hex(16)
-        req = urllib.request.Request(
-            f"{base}/pair/info",
-            headers=_signed_headers("GET", "/pair/info", session_id, session_key, req_nonce=replay_nonce),
-        )
+        hdrs, ts_s, rn_s = _signed_headers("GET", "/pair/info", session_id, mac_key, req_nonce=replay_nonce)
+        req = urllib.request.Request(f"{base}/pair/info", headers=hdrs)
         with urllib.request.urlopen(req) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
+            assert resp.headers.get(LAN_ENC_HEADER) == LAN_ENC_VALUE
+            payload = json.loads(
+                aead_open(enc_key, resp.read(), resp_aad("GET", "/pair/info", session_id, ts_s, rn_s)).decode("utf-8")
+            )
         assert payload["activeTheme"] == imported["id"]
         assert payload["params"]["speed"] == 1.25
         assert payload["customThemes"][0]["id"] == imported["id"]
 
         # 1b. Reusing the exact same X-Diyar-ReqNonce is blocked (replay protection)
-        replay_req = urllib.request.Request(
-            f"{base}/pair/info",
-            headers=_signed_headers("GET", "/pair/info", session_id, session_key, req_nonce=replay_nonce),
-        )
+        replay_hdrs, _, _ = _signed_headers("GET", "/pair/info", session_id, mac_key, req_nonce=replay_nonce)
+        replay_req = urllib.request.Request(f"{base}/pair/info", headers=replay_hdrs)
         try:
             urllib.request.urlopen(replay_req)
         except urllib.error.HTTPError as err:
@@ -195,10 +213,8 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         with srv._lock:
             srv._sessions[session_id]["seen_nonces"][expired_nonce] = now_unix - 1
             srv._sessions[session_id]["seen_nonces"][valid_nonce] = now_unix + 60
-        prune_req = urllib.request.Request(
-            f"{base}/pair/info",
-            headers=_signed_headers("GET", "/pair/info", session_id, session_key),
-        )
+        prune_hdrs, _, _ = _signed_headers("GET", "/pair/info", session_id, mac_key)
+        prune_req = urllib.request.Request(f"{base}/pair/info", headers=prune_hdrs)
         with urllib.request.urlopen(prune_req) as resp:
             assert resp.status == 200
         with srv._lock:
@@ -206,14 +222,13 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
             assert expired_nonce not in seen_after
             assert valid_nonce in seen_after
 
-        # 2. Signed request downloads .deskland archive of custom theme
+        # 2. Signed request downloads encrypted .deskland archive of custom theme
         dl_path = f"/pair/theme/{imported['id']}.deskland"
-        dl_req = urllib.request.Request(
-            f"{base}{dl_path}",
-            headers=_signed_headers("GET", dl_path, session_id, session_key),
-        )
+        dl_hdrs, dl_ts, dl_rn = _signed_headers("GET", dl_path, session_id, mac_key)
+        dl_req = urllib.request.Request(f"{base}{dl_path}", headers=dl_hdrs)
         with urllib.request.urlopen(dl_req) as resp:
-            raw_zip = resp.read()
+            assert resp.headers.get(LAN_ENC_HEADER) == LAN_ENC_VALUE
+            raw_zip = aead_open(enc_key, resp.read(), resp_aad("GET", dl_path, session_id, dl_ts, dl_rn))
         with zipfile.ZipFile(io.BytesIO(raw_zip), "r") as zf:
             assert "main.frag" in zf.namelist()
 
@@ -223,7 +238,7 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         remaining_to_lockout = MAX_FAILED_ATTEMPTS - already_failed
         for _ in range(remaining_to_lockout):
             try:
-                _handshake_v3(base, "0" * 32)
+                _handshake_v4(base, "0" * 32)
             except urllib.error.HTTPError as err:
                 assert err.code == 403
             else:
@@ -243,7 +258,7 @@ def test_lan_pairing_server_auth_transfer_and_lockout(tmp_path: Path) -> None:
         srv.stop()
 
 
-def test_lan_pairing_server_accepts_v3_signed_tablet_handoff(tmp_path: Path) -> None:
+def test_lan_pairing_server_accepts_v4_encrypted_tablet_handoff(tmp_path: Path) -> None:
     received: list[tuple[str, dict]] = []
 
     def _handoff(theme_id: str, params: dict) -> bool:
@@ -270,51 +285,76 @@ def test_lan_pairing_server_accepts_v3_signed_tablet_handoff(tmp_path: Path) -> 
         return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     try:
-        session_id, session_key = _handshake_v3(base, info["secret"])
+        session_id, mac_key, enc_key = _handshake_v4(base, info["secret"])
 
-        def _post_signed(
-            body: bytes,
+        def _post_encrypted(
+            plain: bytes,
             path: str = "/pair/handoff",
             key_override: bytes | None = None,
             req_nonce: str | None = None,
+            encrypt: bool = True,
         ) -> int:
             req_path = path.split("?", 1)[0]
-            hdrs = _signed_headers(
-                "POST",
-                req_path,
-                session_id,
-                key_override or session_key,
-                body=body,
-                req_nonce=req_nonce,
-            )
-            hdrs["Content-Type"] = "application/json; charset=utf-8"
-            req = urllib.request.Request(f"{base}{path}", data=body, method="POST", headers=hdrs)
+            ts = str(int(time.time()))
+            rn = req_nonce or secrets.token_hex(16)
+            wire = aead_seal(enc_key, plain, req_aad("POST", req_path, session_id, ts, rn)) if encrypt else plain
+            body_hash = hashlib.sha256(wire).hexdigest()
+            canonical = f"POST\n{req_path}\n{ts}\n{rn}\n{body_hash}".encode("utf-8")
+            sig = hmac.new(key_override or mac_key, canonical, hashlib.sha256).hexdigest()
+            hdrs = {
+                "X-Diyar-Session": session_id,
+                "X-Diyar-Ts": ts,
+                "X-Diyar-ReqNonce": rn,
+                "X-Diyar-Sig": sig,
+                "Content-Type": "application/octet-stream",
+            }
+            if encrypt:
+                hdrs[LAN_ENC_HEADER] = LAN_ENC_VALUE
+            req = urllib.request.Request(f"{base}{path}", data=wire, method="POST", headers=hdrs)
             try:
                 with urllib.request.urlopen(req, timeout=5) as resp:
-                    assert json.loads(resp.read()) == {"ok": True}
+                    assert resp.headers.get(LAN_ENC_HEADER) == LAN_ENC_VALUE
+                    ack = aead_open(enc_key, resp.read(), resp_aad("POST", req_path, session_id, ts, rn))
+                    assert json.loads(ack) == {"ok": True}
                     return resp.status
             except urllib.error.HTTPError as err:
                 return err.code
 
         replay_nonce = secrets.token_hex(16)
-        assert _post_signed(_body("aurora"), req_nonce=replay_nonce) == 200
+        assert _post_encrypted(_body("aurora"), req_nonce=replay_nonce) == 200
         assert received == [("aurora", {"speed": 1.5, "label": "Ağrı Dağı"})]
-        assert _post_signed(_body("aurora"), req_nonce=replay_nonce) == 403
-        assert _post_signed(_body("custom-not-here")) == 404
-        assert _post_signed(b"not json") == 400
-        assert _post_signed(b"[1, 2]") == 400
-        assert _post_signed(b'{"params": {}}') == 400
-        assert _post_signed(_body("aurora"), path="/pair/handoff?x=1") == 400
-        assert _post_signed(_body("aurora"), path="/pair/other") == 404
+        assert _post_encrypted(_body("aurora"), req_nonce=replay_nonce) == 403
+        assert _post_encrypted(_body("aurora"), encrypt=False) == 403
+        assert _post_encrypted(_body("custom-not-here")) == 404
+        assert _post_encrypted(b"not json") == 400
+        assert _post_encrypted(b"[1, 2]") == 400
+        assert _post_encrypted(b'{"params": {}}') == 400
+        assert _post_encrypted(_body("aurora"), path="/pair/handoff?x=1") == 400
+        assert _post_encrypted(_body("aurora"), path="/pair/other") == 404
 
         conn = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=5)
         conn.putrequest("POST", "/pair/handoff")
-        conn.putheader("Content-Length", str(MAX_HANDOFF_BYTES + 1))
+        conn.putheader("Content-Length", str(MAX_HANDOFF_WIRE_BYTES + 1))
         conn.endheaders()
         assert conn.getresponse().status == 413
         conn.close()
 
-        assert _post_signed(_body("aurora"), key_override=b"0" * 32) == 403
+        assert _post_encrypted(_body("aurora"), key_override=b"0" * 32) == 403
         assert len(received) == 1
     finally:
         srv.stop()
+
+
+def test_canonical_v4_aead_vector_matches_windows_and_android() -> None:
+    secret = "0123456789abcdef0123456789abcdef"
+    nonce = "aabbccddeeff00112233445566778899"
+    client_nonce = "0102030405060708090a0b0c0d0e0f10"
+    mac_key, enc_key = derive_session_keys(secret, nonce, client_nonce)
+    assert mac_key.hex() == "421aa29f79b66f99417c6f71ed239a61c066619ac6247639666c86e026706503"
+    assert enc_key.hex() == "81c2e1e337ba4a633d8ab4056ec38564b6411a01c3c27589d3ab763ebc64887e"
+    iv = bytes(range(1, 13))
+    aad = auth_resp_aad(nonce, client_nonce)
+    pt = b'{"ok":true,"v":4}'
+    wire = aead_seal(enc_key, pt, aad, iv=iv)
+    assert wire.hex() == "0102030405060708090a0b0c2d49fb4267f9f7ba1028516808a769ec03d2ed7128ea5782b8413b58512c6bbe50"
+    assert aead_open(enc_key, wire, aad) == pt

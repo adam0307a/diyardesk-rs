@@ -71,7 +71,7 @@ Architecture: $ARCH
 Replaces: deskland-preview
 Conflicts: deskland-preview
 Maintainer: DiyarDesk contributors
-Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, libayatana-appindicator3-1 | libappindicator3-1, xdg-utils, libgl1
+Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-cryptography, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, libayatana-appindicator3-1 | libappindicator3-1, xdg-utils, libgl1
 Recommends: gir1.2-gtklayershell-0.1, xdotool, gstreamer1.0-plugins-good, libmpv2 | libmpv1
 Description: Native Rust + OpenGL 3.3 adaptive wallpaper that follows desktop icons
  DiyarDesk renders a pure native Rust + OpenGL 3.3 Core scene behind the

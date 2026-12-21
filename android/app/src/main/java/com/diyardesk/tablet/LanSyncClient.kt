@@ -1,26 +1,39 @@
 package com.diyardesk.tablet
 
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Cipher
 import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
  * Cloud-free local Wi-Fi (LAN) companion client.
  * Connects strictly to user-entered RFC1918 private LAN addresses using a
- * 128-bit pairing secret and challenge-response + HMAC-SHA256 sessions (protocol v3).
+ * 128-bit pairing secret, challenge-response + domain-separated HMAC-SHA256 signing,
+ * and AES-256-GCM payload encryption (protocol v4).
  */
 object LanSyncClient {
+
+    internal const val LAN_PROTOCOL_VERSION = 4
+    internal const val LAN_ENC_HEADER = "X-Diyar-Enc"
+    internal const val LAN_ENC_VALUE = "aes256gcm-v4"
+    internal const val GCM_IV_BYTES = 12
+    internal const val GCM_TAG_BITS = 128
+    internal const val GCM_OVERHEAD_BYTES = 28
+    private const val MAX_HANDOFF_BYTES = 262_144
+    private const val MAX_THEME_ARCHIVE_WIRE_BYTES = 150 * 1024 * 1024 + GCM_OVERHEAD_BYTES
 
     data class PairingTarget(val host: String, val port: Int, val secret: String) {
         val pin: String get() = secret
     }
-    data class LanSession(val sessionId: String, val sessionKey: ByteArray)
+    data class LanSession(val sessionId: String, val macKey: ByteArray, val encKey: ByteArray)
 
     private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
     private val SECRET_REGEX = Regex("^[0-9a-f]{32,64}$")
@@ -104,13 +117,52 @@ object LanSyncClient {
     }
 
     internal fun computeAuthProof(secret: String, nonce: String, clientNonce: String): String {
-        val secretKey = "diyardesk-lan-v3:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
+        val secretKey = "diyardesk-lan-v4:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
         return hmacSha256Hex(secretKey, "$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
     }
 
-    internal fun deriveSessionKey(secret: String, nonce: String, clientNonce: String): ByteArray {
-        val secretKey = "diyardesk-lan-v3:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
-        return hmacSha256Bytes(secretKey, "session:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+    internal fun deriveSessionKeys(secret: String, nonce: String, clientNonce: String): Pair<ByteArray, ByteArray> {
+        val secretKey = "diyardesk-lan-v4:${normalizeSecret(secret)}".toByteArray(Charsets.UTF_8)
+        val macKey = hmacSha256Bytes(secretKey, "mac:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+        val encKey = hmacSha256Bytes(secretKey, "enc:$nonce:$clientNonce".toByteArray(Charsets.UTF_8))
+        return macKey to encKey
+    }
+
+    internal fun authRespAad(nonce: String, clientNonce: String): ByteArray =
+        "diyardesk-lan-v4\nAUTH_RESP\n$nonce\n$clientNonce".toByteArray(Charsets.UTF_8)
+
+    internal fun reqAad(method: String, path: String, sessionId: String, ts: String, reqNonce: String): ByteArray =
+        "diyardesk-lan-v4\nREQ\n$method\n$path\n$sessionId\n$ts\n$reqNonce".toByteArray(Charsets.UTF_8)
+
+    internal fun respAad(method: String, path: String, sessionId: String, ts: String, reqNonce: String): ByteArray =
+        "diyardesk-lan-v4\nRESP\n$method\n$path\n$sessionId\n$ts\n$reqNonce".toByteArray(Charsets.UTF_8)
+
+    internal fun aeadSealWithIv(encKey: ByteArray, iv: ByteArray, plaintext: ByteArray, aad: ByteArray): ByteArray {
+        require(iv.size == GCM_IV_BYTES) { "IV must be 12 bytes" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(encKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+        if (aad.isNotEmpty()) cipher.updateAAD(aad)
+        val ctAndTag = cipher.doFinal(plaintext)
+        return ByteArray(GCM_IV_BYTES + ctAndTag.size).also { out ->
+            System.arraycopy(iv, 0, out, 0, GCM_IV_BYTES)
+            System.arraycopy(ctAndTag, 0, out, GCM_IV_BYTES, ctAndTag.size)
+        }
+    }
+
+    internal fun aeadSeal(encKey: ByteArray, plaintext: ByteArray, aad: ByteArray): ByteArray {
+        val iv = ByteArray(GCM_IV_BYTES)
+        rng.nextBytes(iv)
+        return aeadSealWithIv(encKey, iv, plaintext, aad)
+    }
+
+    internal fun aeadOpen(encKey: ByteArray, wire: ByteArray, aad: ByteArray): ByteArray {
+        require(wire.size >= GCM_OVERHEAD_BYTES) { "Ciphertext too short" }
+        val iv = wire.copyOfRange(0, GCM_IV_BYTES)
+        val ctAndTag = wire.copyOfRange(GCM_IV_BYTES, wire.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(encKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+        if (aad.isNotEmpty()) cipher.updateAAD(aad)
+        return cipher.doFinal(ctAndTag)
     }
 
     internal fun signRequest(
@@ -119,11 +171,11 @@ object LanSyncClient {
         timestampSec: Long,
         reqNonce: String,
         bodyBytes: ByteArray,
-        sessionKey: ByteArray
+        macKey: ByteArray
     ): String {
         val bodyHash = sha256Hex(bodyBytes)
         val canonical = "$method\n$path\n$timestampSec\n$reqNonce\n$bodyHash".toByteArray(Charsets.UTF_8)
-        return hmacSha256Hex(sessionKey, canonical)
+        return hmacSha256Hex(macKey, canonical)
     }
 
     private fun randomHex(byteCount: Int): String {
@@ -133,6 +185,32 @@ object LanSyncClient {
     }
 
     private fun cacheKey(target: PairingTarget): String = "${target.host}:${target.port}:${target.secret}"
+
+    private fun readEncryptedResponse(
+        conn: HttpURLConnection,
+        encKey: ByteArray,
+        aad: ByteArray,
+        maxWireBytes: Int = 4 * 1024 * 1024
+    ): ByteArray {
+        val encHdr = conn.getHeaderField(LAN_ENC_HEADER) ?: ""
+        if (encHdr != LAN_ENC_VALUE) {
+            throw SecurityException("Desktop response was not encrypted with LAN Sync v4")
+        }
+        val wire = conn.inputStream.use { stream ->
+            val buf = java.io.ByteArrayOutputStream()
+            val tmp = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val n = stream.read(tmp)
+                if (n <= 0) break
+                total += n
+                if (total > maxWireBytes) throw IllegalStateException("Response exceeds size limit")
+                buf.write(tmp, 0, n)
+            }
+            buf.toByteArray()
+        }
+        return aeadOpen(encKey, wire, aad)
+    }
 
     private fun authenticate(target: PairingTarget, forceRefresh: Boolean = false): LanSession {
         val key = cacheKey(target)
@@ -150,13 +228,18 @@ object LanSyncClient {
             if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
             if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
             val body = chalConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            JSONObject(body).getString("nonce")
+            val obj = JSONObject(body)
+            if (obj.optInt("v", 0) != LAN_PROTOCOL_VERSION) {
+                throw SecurityException("Desktop does not support LAN Sync v4")
+            }
+            obj.getString("nonce")
         } finally {
             chalConn.disconnect()
         }
 
         val clientNonce = randomHex(16)
         val proof = computeAuthProof(target.secret, serverNonce, clientNonce)
+        val (macKey, encKey) = deriveSessionKeys(target.secret, serverNonce, clientNonce)
         val authBytes = JSONObject().apply {
             put("nonce", serverNonce)
             put("clientNonce", clientNonce)
@@ -178,14 +261,13 @@ object LanSyncClient {
             if (code == 403) throw SecurityException("Invalid pairing PIN")
             if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
             if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
-            val body = authConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            JSONObject(body).getString("sessionId")
+            val plain = readEncryptedResponse(authConn, encKey, authRespAad(serverNonce, clientNonce), 16 * 1024)
+            JSONObject(String(plain, Charsets.UTF_8)).getString("sessionId")
         } finally {
             authConn.disconnect()
         }
 
-        val sessionKey = deriveSessionKey(target.secret, serverNonce, clientNonce)
-        val session = LanSession(sessionId, sessionKey)
+        val session = LanSession(sessionId, macKey, encKey)
         sessionCache[key] = session
         return session
     }
@@ -196,14 +278,16 @@ object LanSyncClient {
         path: String,
         bodyBytes: ByteArray,
         session: LanSession
-    ) {
+    ): Pair<String, String> {
         val ts = System.currentTimeMillis() / 1000L
+        val tsStr = ts.toString()
         val reqNonce = randomHex(16)
-        val sig = signRequest(method, path, ts, reqNonce, bodyBytes, session.sessionKey)
+        val sig = signRequest(method, path, ts, reqNonce, bodyBytes, session.macKey)
         conn.setRequestProperty("X-Diyar-Session", session.sessionId)
-        conn.setRequestProperty("X-Diyar-Ts", ts.toString())
+        conn.setRequestProperty("X-Diyar-Ts", tsStr)
         conn.setRequestProperty("X-Diyar-ReqNonce", reqNonce)
         conn.setRequestProperty("X-Diyar-Sig", sig)
+        return tsStr to reqNonce
     }
 
     fun fetchPairInfo(target: PairingTarget): JSONObject {
@@ -216,8 +300,8 @@ object LanSyncClient {
                 requestMethod = "GET"
                 connectTimeout = 4000
                 readTimeout = 8000
-                applySignedHeaders(this, "GET", path, ByteArray(0), session)
             }
+            val (tsStr, reqNonce) = applySignedHeaders(conn, "GET", path, ByteArray(0), session)
             try {
                 val code = conn.responseCode
                 if (code == 403 && attempt == 0) {
@@ -227,8 +311,12 @@ object LanSyncClient {
                 if (code == 403) throw SecurityException("Invalid pairing PIN")
                 if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
                 if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
-                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                return JSONObject(body)
+                val plain = readEncryptedResponse(
+                    conn,
+                    session.encKey,
+                    respAad("GET", path, session.sessionId, tsStr, reqNonce)
+                )
+                return JSONObject(String(plain, Charsets.UTF_8))
             } finally {
                 conn.disconnect()
             }
@@ -253,8 +341,8 @@ object LanSyncClient {
                 requestMethod = "GET"
                 connectTimeout = 4000
                 readTimeout = 30000
-                applySignedHeaders(this, "GET", path, ByteArray(0), session)
             }
+            val (tsStr, reqNonce) = applySignedHeaders(conn, "GET", path, ByteArray(0), session)
             try {
                 val code = conn.responseCode
                 if (code == 403 && attempt == 0) {
@@ -264,7 +352,13 @@ object LanSyncClient {
                 if (code == 403) throw SecurityException("Invalid pairing PIN")
                 if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
                 if (code != 200) throw IllegalStateException("Theme download failed (HTTP $code)")
-                return conn.inputStream.use { stream ->
+                val plainZip = readEncryptedResponse(
+                    conn,
+                    session.encKey,
+                    respAad("GET", path, session.sessionId, tsStr, reqNonce),
+                    maxWireBytes = MAX_THEME_ARCHIVE_WIRE_BYTES
+                )
+                return ByteArrayInputStream(plainZip).use { stream ->
                     importer.importStream(stream, "$themeId.deskland")
                 }
             } finally {
@@ -286,23 +380,36 @@ object LanSyncClient {
             if (params != null) put("params", params)
             if (impulseState != null) put("impulseState", impulseState)
         }
-        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= 262_144) { "Handoff payload too large" }
+        val plainBytes = payload.toString().toByteArray(Charsets.UTF_8)
+        require(plainBytes.size <= MAX_HANDOFF_BYTES) { "Handoff payload too large" }
         val path = "/pair/handoff"
         for (attempt in 0..1) {
             val session = authenticate(target, forceRefresh = attempt > 0)
+            val ts = System.currentTimeMillis() / 1000L
+            val tsStr = ts.toString()
+            val reqNonce = randomHex(16)
+            val wireBytes = aeadSeal(
+                session.encKey,
+                plainBytes,
+                reqAad("POST", path, session.sessionId, tsStr, reqNonce)
+            )
+            val sig = signRequest("POST", path, ts, reqNonce, wireBytes, session.macKey)
             val url = URL("http://${target.host}:${target.port}$path")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 4000
                 readTimeout = 8000
-                applySignedHeaders(this, "POST", path, bytes, session)
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setFixedLengthStreamingMode(bytes.size)
+                setRequestProperty("X-Diyar-Session", session.sessionId)
+                setRequestProperty("X-Diyar-Ts", tsStr)
+                setRequestProperty("X-Diyar-ReqNonce", reqNonce)
+                setRequestProperty("X-Diyar-Sig", sig)
+                setRequestProperty(LAN_ENC_HEADER, LAN_ENC_VALUE)
+                setRequestProperty("Content-Type", "application/octet-stream")
+                setFixedLengthStreamingMode(wireBytes.size)
             }
             try {
-                conn.outputStream.use { it.write(bytes) }
+                conn.outputStream.use { it.write(wireBytes) }
                 val code = conn.responseCode
                 if (code == 403 && attempt == 0) {
                     sessionCache.remove(cacheKey(target))
@@ -311,8 +418,13 @@ object LanSyncClient {
                 if (code == 403) throw SecurityException("Invalid pairing PIN")
                 if (code == 410) throw IllegalStateException("Pairing session expired on desktop")
                 if (code != 200) throw IllegalStateException("Desktop returned HTTP $code")
-                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                return JSONObject(body)
+                val plainAck = readEncryptedResponse(
+                    conn,
+                    session.encKey,
+                    respAad("POST", path, session.sessionId, tsStr, reqNonce),
+                    maxWireBytes = 16 * 1024
+                )
+                return JSONObject(String(plainAck, Charsets.UTF_8))
             } finally {
                 conn.disconnect()
             }

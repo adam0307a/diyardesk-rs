@@ -13,15 +13,30 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::core::PCWSTR;
+use windows::Win32::Security::Cryptography::{
+    BCryptCloseAlgorithmProvider, BCryptDecrypt, BCryptDestroyKey, BCryptEncrypt,
+    BCryptGenerateSymmetricKey, BCryptOpenAlgorithmProvider, BCryptSetProperty,
+    BCRYPT_AES_ALGORITHM, BCRYPT_ALG_HANDLE, BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO,
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION, BCRYPT_CHAINING_MODE, BCRYPT_FLAGS,
+    BCRYPT_KEY_HANDLE, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS,
+};
 
 type HmacSha256 = Hmac<Sha256>;
 
+pub const LAN_PROTOCOL_VERSION: u32 = 4;
+pub const LAN_ENC_HEADER: &str = "X-Diyar-Enc";
+pub const LAN_ENC_VALUE: &str = "aes256gcm-v4";
+const GCM_IV_BYTES: usize = 12;
+const GCM_TAG_BYTES: usize = 16;
+const GCM_OVERHEAD_BYTES: usize = GCM_IV_BYTES + GCM_TAG_BYTES;
 const SESSION_TTL_SECS: u64 = 600; // 10 minutes
 const CHALLENGE_TTL_SECS: u64 = 60;
 const MAX_CLOCK_SKEW_SECS: i64 = 120;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_AUTH_BODY_BYTES: usize = 4 * 1024;
 const MAX_HANDOFF_BYTES: usize = 262_144;
+const MAX_HANDOFF_WIRE_BYTES: usize = MAX_HANDOFF_BYTES + GCM_OVERHEAD_BYTES;
 const MAX_FAILS_PER_IP: u32 = 5;
 const MAX_GLOBAL_FAILS: u32 = 50;
 const MAX_TRACKED_FAILED_IPS: usize = 64;
@@ -49,7 +64,8 @@ pub struct LanHandoffPayload {
 }
 
 struct LanSession {
-    key: [u8; 32],
+    mac_key: [u8; 32],
+    enc_key: [u8; 32],
     expires_at: Instant,
     /// Maps lowercase request nonce -> Unix expiry timestamp (`ts + MAX_CLOCK_SKEW_SECS`).
     seen_nonces: HashMap<String, i64>,
@@ -186,7 +202,7 @@ impl LanSyncServer {
             .map_err(|e| e.to_string())?;
 
         log_write(&format!(
-            "LAN Sync v3 listening on http://{}:{}",
+            "LAN Sync v4 (AES-256-GCM) listening on http://{}:{}",
             host_ip, port
         ));
         Ok((
@@ -217,13 +233,13 @@ impl LanSyncServer {
             let active = running && rem > 0 && st.global_fails < MAX_GLOBAL_FAILS;
             let url = format!("http://{}:{}", st.host_ip, st.port);
             let pair_uri = format!(
-                "diyardesk://pair?host={}&port={}&secret={}",
-                st.host_ip, st.port, st.secret
+                "diyardesk://pair?host={}&port={}&secret={}&v={}",
+                st.host_ip, st.port, st.secret, LAN_PROTOCOL_VERSION
             );
             LanSyncSnapshot {
                 active,
                 url,
-                // Matches Linux/Android v3: `pin` carries the 128-bit hex pairing secret.
+                // Matches Linux/Android v4: `pin` carries the 128-bit hex pairing secret.
                 pin: st.secret.clone(),
                 secret: st.secret.clone(),
                 pair_uri,
@@ -323,7 +339,7 @@ fn accept_loop(
             }
         }
     }
-    log_write("LAN Sync v3 stopped");
+    log_write("LAN Sync v4 stopped");
 }
 
 fn handle_http_conn(
@@ -373,7 +389,11 @@ fn handle_http_conn(
             Ok(())
         });
         match res {
-            Ok(Ok(())) => write_json_resp(stream, 200, &json!({ "v": 3, "nonce": nonce_hex })),
+            Ok(Ok(())) => write_json_resp(
+                stream,
+                200,
+                &json!({ "v": LAN_PROTOCOL_VERSION, "nonce": nonce_hex }),
+            ),
             Ok(Err(410)) => {
                 write_json_resp(stream, 410, &json!({ "error": "pairing session expired" }));
             }
@@ -429,7 +449,7 @@ fn handle_http_conn(
                 return Err((403u16, "invalid pairing proof"));
             }
 
-            let session_key = derive_session_key(&st.secret, nonce, client_nonce);
+            let (mac_key, enc_key) = derive_session_keys(&st.secret, nonce, client_nonce);
             st.sessions.retain(|_, s| now < s.expires_at);
             while st.sessions.len() >= MAX_ACTIVE_SESSIONS {
                 if let Some(oldest_sid) = st
@@ -450,37 +470,61 @@ fn handle_http_conn(
             st.sessions.insert(
                 session_id.clone(),
                 LanSession {
-                    key: session_key,
+                    mac_key,
+                    enc_key,
                     expires_at,
                     seen_nonces: HashMap::new(),
                 },
             );
             let rem = expires_at.saturating_duration_since(now).as_secs();
-            Ok((session_id, rem))
+            Ok((session_id, enc_key, rem))
         });
 
         match result {
-            Ok(Ok((session_id, rem))) => write_json_resp(
-                stream,
-                200,
-                &json!({ "ok": true, "v": 3, "sessionId": session_id, "expiresIn": rem }),
-            ),
+            Ok(Ok((session_id, enc_key, rem))) => {
+                let pt = json!({
+                    "ok": true,
+                    "v": LAN_PROTOCOL_VERSION,
+                    "sessionId": session_id,
+                    "expiresIn": rem
+                })
+                .to_string();
+                let aad = auth_resp_aad(nonce, client_nonce);
+                write_encrypted_resp(stream, 200, &enc_key, pt.as_bytes(), aad.as_bytes(), None);
+            }
             Ok(Err((code, msg))) => write_json_resp(stream, code, &json!({ "error": msg })),
             Err(_) => write_json_resp(stream, 500, &json!({ "error": "internal error" })),
         }
         return;
     }
 
-    // All remaining endpoints require valid LAN Sync v3 signed headers over method/path/ts/nonce/bodyHash.
-    if let Err(code) = verify_signed(&method, &raw_path, &body, &headers, peer_ip, state) {
-        let msg = if code == 410 {
-            "pairing session expired"
-        } else {
-            "invalid or expired session signature"
-        };
-        write_json_resp(stream, code, &json!({ "error": msg }));
-        return;
-    }
+    // All remaining endpoints require valid LAN Sync v4 signed headers + AES-256-GCM payloads.
+    let verified = match verify_signed(&method, &raw_path, &body, &headers, peer_ip, state) {
+        Ok(ctx) => ctx,
+        Err(code) => {
+            let msg = if code == 410 {
+                "pairing session expired"
+            } else {
+                "invalid or expired session signature"
+            };
+            write_json_resp(stream, code, &json!({ "error": msg }));
+            return;
+        }
+    };
+    let req_aad_bytes = req_aad(
+        &method,
+        &raw_path,
+        &verified.session_id,
+        &verified.ts_str,
+        &verified.req_nonce,
+    );
+    let resp_aad_bytes = resp_aad(
+        &method,
+        &raw_path,
+        &verified.session_id,
+        &verified.ts_str,
+        &verified.req_nonce,
+    );
 
     if method == "GET" && raw_path == "/pair/info" {
         let payload = state
@@ -509,7 +553,15 @@ fn handle_http_conn(
                 })
             })
             .unwrap_or_else(|_| json!({}));
-        write_json_resp(stream, 200, &payload);
+        let pt = payload.to_string();
+        write_encrypted_resp(
+            stream,
+            200,
+            &verified.enc_key,
+            pt.as_bytes(),
+            resp_aad_bytes.as_bytes(),
+            None,
+        );
         return;
     }
 
@@ -518,7 +570,26 @@ fn handle_http_conn(
             write_json_resp(stream, 400, &json!({ "error": "invalid payload size" }));
             return;
         }
-        let Ok(req) = serde_json::from_slice::<Value>(&body) else {
+        let enc_hdr = headers
+            .get(&LAN_ENC_HEADER.to_ascii_lowercase())
+            .map(|s| s.as_str())
+            .unwrap_or("");
+        if enc_hdr != LAN_ENC_VALUE {
+            write_json_resp(stream, 403, &json!({ "error": "encryption required" }));
+            return;
+        }
+        let Ok(plain_body) = aead_open(&verified.enc_key, &body, req_aad_bytes.as_bytes()) else {
+            if let Ok(mut st) = state.lock() {
+                st.record_failure(peer_ip);
+            }
+            write_json_resp(stream, 403, &json!({ "error": "decryption failed" }));
+            return;
+        };
+        if plain_body.is_empty() || plain_body.len() > MAX_HANDOFF_BYTES {
+            write_json_resp(stream, 400, &json!({ "error": "invalid payload size" }));
+            return;
+        }
+        let Ok(req) = serde_json::from_slice::<Value>(&plain_body) else {
             write_json_resp(stream, 400, &json!({ "error": "invalid json" }));
             return;
         };
@@ -550,7 +621,14 @@ fn handle_http_conn(
             active_theme,
             params,
         });
-        write_json_resp(stream, 200, &json!({ "ok": true }));
+        write_encrypted_resp(
+            stream,
+            200,
+            &verified.enc_key,
+            br#"{"ok":true}"#,
+            resp_aad_bytes.as_bytes(),
+            None,
+        );
         return;
     }
 
@@ -560,11 +638,12 @@ fn handle_http_conn(
         if let Some(base_dir) = themes_dir {
             if let Ok(zip_bytes) = build_theme_deskland_bytes(&base_dir, tid) {
                 let disp = format!("attachment; filename=\"{}.deskland\"", tid);
-                write_binary_resp(
+                write_encrypted_resp(
                     stream,
                     200,
-                    "application/zip",
+                    &verified.enc_key,
                     &zip_bytes,
+                    resp_aad_bytes.as_bytes(),
                     Some(("Content-Disposition", &disp)),
                 );
                 return;
@@ -577,6 +656,13 @@ fn handle_http_conn(
     write_json_resp(stream, 404, &json!({ "error": "not found" }));
 }
 
+struct VerifiedRequest {
+    session_id: String,
+    ts_str: String,
+    req_nonce: String,
+    enc_key: [u8; 32],
+}
+
 fn verify_signed(
     method: &str,
     path: &str,
@@ -584,7 +670,7 @@ fn verify_signed(
     headers: &HashMap<String, String>,
     peer_ip: &str,
     state: &Arc<Mutex<LanState>>,
-) -> Result<(), u16> {
+) -> Result<VerifiedRequest, u16> {
     let body_hash = sha256_hex(body);
     let mut st = state.lock().map_err(|_| 403u16)?;
     let now = Instant::now();
@@ -640,7 +726,7 @@ fn verify_signed(
         req_nonce,
         body_hash
     );
-    let expected = hmac_sha256_hex(&sess.key, canonical.as_bytes());
+    let expected = hmac_sha256_hex(&sess.mac_key, canonical.as_bytes());
     if !const_time_eq(expected.as_bytes(), sig_hex.to_ascii_lowercase().as_bytes()) {
         st.record_failure(peer_ip);
         return Err(403);
@@ -661,7 +747,12 @@ fn verify_signed(
     }
     sess.seen_nonces
         .insert(nonce_low, ts_val.saturating_add(MAX_CLOCK_SKEW_SECS));
-    Ok(())
+    Ok(VerifiedRequest {
+        session_id: session_id.clone(),
+        ts_str: ts_str.trim().to_string(),
+        req_nonce: req_nonce.clone(),
+        enc_key: sess.enc_key,
+    })
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -684,19 +775,202 @@ pub fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
 }
 
 pub fn compute_auth_proof(secret: &str, nonce: &str, client_nonce: &str) -> String {
-    let key = format!("diyardesk-lan-v3:{}", secret.trim().to_ascii_lowercase());
+    let key = format!("diyardesk-lan-v4:{}", secret.trim().to_ascii_lowercase());
     hmac_sha256_hex(
         key.as_bytes(),
         format!("{}:{}", nonce, client_nonce).as_bytes(),
     )
 }
 
-pub fn derive_session_key(secret: &str, nonce: &str, client_nonce: &str) -> [u8; 32] {
-    let key = format!("diyardesk-lan-v3:{}", secret.trim().to_ascii_lowercase());
-    hmac_sha256_bytes(
+/// Derives domain-separated `(mac_key, enc_key)` from the pairing secret and challenge nonces.
+pub fn derive_session_keys(secret: &str, nonce: &str, client_nonce: &str) -> ([u8; 32], [u8; 32]) {
+    let key = format!("diyardesk-lan-v4:{}", secret.trim().to_ascii_lowercase());
+    let mac_key = hmac_sha256_bytes(
         key.as_bytes(),
-        format!("session:{}:{}", nonce, client_nonce).as_bytes(),
+        format!("mac:{}:{}", nonce, client_nonce).as_bytes(),
+    );
+    let enc_key = hmac_sha256_bytes(
+        key.as_bytes(),
+        format!("enc:{}:{}", nonce, client_nonce).as_bytes(),
+    );
+    (mac_key, enc_key)
+}
+
+pub fn auth_resp_aad(nonce: &str, client_nonce: &str) -> String {
+    format!("diyardesk-lan-v4\nAUTH_RESP\n{}\n{}", nonce, client_nonce)
+}
+
+pub fn req_aad(method: &str, path: &str, session_id: &str, ts: &str, req_nonce: &str) -> String {
+    format!(
+        "diyardesk-lan-v4\nREQ\n{}\n{}\n{}\n{}\n{}",
+        method, path, session_id, ts, req_nonce
     )
+}
+
+pub fn resp_aad(method: &str, path: &str, session_id: &str, ts: &str, req_nonce: &str) -> String {
+    format!(
+        "diyardesk-lan-v4\nRESP\n{}\n{}\n{}\n{}\n{}",
+        method, path, session_id, ts, req_nonce
+    )
+}
+
+struct BcryptAlgGuard(BCRYPT_ALG_HANDLE);
+impl Drop for BcryptAlgGuard {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = BCryptCloseAlgorithmProvider(self.0, 0);
+            }
+        }
+    }
+}
+
+struct BcryptKeyGuard(BCRYPT_KEY_HANDLE);
+impl Drop for BcryptKeyGuard {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = BCryptDestroyKey(self.0);
+            }
+        }
+    }
+}
+
+fn open_aes_gcm_key(key: &[u8; 32]) -> Result<(BcryptAlgGuard, BcryptKeyGuard), String> {
+    let mut alg = BCRYPT_ALG_HANDLE::default();
+    let status = unsafe {
+        BCryptOpenAlgorithmProvider(
+            &mut alg,
+            BCRYPT_AES_ALGORITHM,
+            PCWSTR::null(),
+            BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0),
+        )
+    };
+    if status.is_err() {
+        return Err(format!("BCryptOpenAlgorithmProvider failed: {status:?}"));
+    }
+    let alg_guard = BcryptAlgGuard(alg);
+
+    let mode_utf16: Vec<u16> = "ChainingModeGCM\0".encode_utf16().collect();
+    let mode_bytes = unsafe {
+        std::slice::from_raw_parts(mode_utf16.as_ptr() as *const u8, mode_utf16.len() * 2)
+    };
+    let status = unsafe { BCryptSetProperty(alg.into(), BCRYPT_CHAINING_MODE, mode_bytes, 0) };
+    if status.is_err() {
+        return Err(format!("BCryptSetProperty(GCM) failed: {status:?}"));
+    }
+
+    let mut kh = BCRYPT_KEY_HANDLE::default();
+    let status = unsafe { BCryptGenerateSymmetricKey(alg, &mut kh, None, key, 0) };
+    if status.is_err() {
+        return Err(format!("BCryptGenerateSymmetricKey failed: {status:?}"));
+    }
+    Ok((alg_guard, BcryptKeyGuard(kh)))
+}
+
+/// Encrypts `plaintext` with AES-256-GCM using a fresh random 12-byte IV.
+/// Wire format: `IV (12B) || CIPHERTEXT || TAG (16B)`.
+pub fn aead_seal(key: &[u8; 32], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, String> {
+    let mut iv = [0u8; GCM_IV_BYTES];
+    rand::thread_rng().fill_bytes(&mut iv);
+    aead_seal_with_iv(key, &iv, plaintext, aad)
+}
+
+pub fn aead_seal_with_iv(
+    key: &[u8; 32],
+    iv: &[u8; GCM_IV_BYTES],
+    plaintext: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, String> {
+    let (_alg, kh) = open_aes_gcm_key(key)?;
+    let mut iv_buf = *iv;
+    let mut tag = [0u8; GCM_TAG_BYTES];
+    let mut aad_copy = aad.to_vec();
+    let mut info = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
+        cbSize: std::mem::size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
+        dwInfoVersion: BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION,
+        pbNonce: iv_buf.as_mut_ptr(),
+        cbNonce: iv_buf.len() as u32,
+        pbAuthData: if aad_copy.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            aad_copy.as_mut_ptr()
+        },
+        cbAuthData: aad_copy.len() as u32,
+        pbTag: tag.as_mut_ptr(),
+        cbTag: tag.len() as u32,
+        ..Default::default()
+    };
+    let mut ct = vec![0u8; plaintext.len()];
+    let mut out_len = 0u32;
+    let status = unsafe {
+        BCryptEncrypt(
+            kh.0,
+            Some(plaintext),
+            Some(&mut info as *mut _ as *const _),
+            None,
+            Some(&mut ct),
+            &mut out_len,
+            BCRYPT_FLAGS(0),
+        )
+    };
+    if status.is_err() {
+        return Err(format!("BCryptEncrypt(GCM) failed: {status:?}"));
+    }
+    ct.truncate(out_len as usize);
+    let mut out = Vec::with_capacity(GCM_IV_BYTES + ct.len() + GCM_TAG_BYTES);
+    out.extend_from_slice(iv);
+    out.extend_from_slice(&ct);
+    out.extend_from_slice(&tag);
+    Ok(out)
+}
+
+/// Decrypts `IV (12B) || CIPHERTEXT || TAG (16B)` using AES-256-GCM and verifies the 128-bit tag.
+pub fn aead_open(key: &[u8; 32], wire: &[u8], aad: &[u8]) -> Result<Vec<u8>, String> {
+    if wire.len() < GCM_OVERHEAD_BYTES {
+        return Err("ciphertext too short".into());
+    }
+    let (_alg, kh) = open_aes_gcm_key(key)?;
+    let mut iv_buf = [0u8; GCM_IV_BYTES];
+    iv_buf.copy_from_slice(&wire[..GCM_IV_BYTES]);
+    let ct_end = wire.len() - GCM_TAG_BYTES;
+    let ct = &wire[GCM_IV_BYTES..ct_end];
+    let mut tag = [0u8; GCM_TAG_BYTES];
+    tag.copy_from_slice(&wire[ct_end..]);
+    let mut aad_copy = aad.to_vec();
+    let mut info = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
+        cbSize: std::mem::size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
+        dwInfoVersion: BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION,
+        pbNonce: iv_buf.as_mut_ptr(),
+        cbNonce: iv_buf.len() as u32,
+        pbAuthData: if aad_copy.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            aad_copy.as_mut_ptr()
+        },
+        cbAuthData: aad_copy.len() as u32,
+        pbTag: tag.as_mut_ptr(),
+        cbTag: tag.len() as u32,
+        ..Default::default()
+    };
+    let mut pt = vec![0u8; ct.len()];
+    let mut out_len = 0u32;
+    let status = unsafe {
+        BCryptDecrypt(
+            kh.0,
+            Some(ct),
+            Some(&mut info as *mut _ as *const _),
+            None,
+            Some(&mut pt),
+            &mut out_len,
+            BCRYPT_FLAGS(0),
+        )
+    };
+    if status.is_err() {
+        return Err(format!("BCryptDecrypt(GCM) failed: {status:?}"));
+    }
+    pt.truncate(out_len as usize);
+    Ok(pt)
 }
 
 pub fn sign_request(
@@ -815,7 +1089,7 @@ fn read_bounded_http(
     let max_body = if path == "/pair/auth" {
         MAX_AUTH_BODY_BYTES
     } else {
-        MAX_HANDOFF_BYTES
+        MAX_HANDOFF_WIRE_BYTES
     };
     let content_len: usize = match headers.get("content-length") {
         None => 0,
@@ -849,6 +1123,28 @@ fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
+fn write_encrypted_resp(
+    stream: &mut TcpStream,
+    code: u16,
+    enc_key: &[u8; 32],
+    plaintext: &[u8],
+    aad: &[u8],
+    extra_header: Option<(&str, &str)>,
+) {
+    let Ok(wire) = aead_seal(enc_key, plaintext, aad) else {
+        write_json_resp(stream, 500, &json!({ "error": "encryption failed" }));
+        return;
+    };
+    write_binary_resp(
+        stream,
+        code,
+        "application/octet-stream",
+        &wire,
+        extra_header,
+        Some((LAN_ENC_HEADER, LAN_ENC_VALUE)),
+    );
+}
+
 fn write_json_resp(stream: &mut TcpStream, code: u16, body: &Value) {
     let bytes = body.to_string().into_bytes();
     write_binary_resp(
@@ -856,6 +1152,7 @@ fn write_json_resp(stream: &mut TcpStream, code: u16, body: &Value) {
         code,
         "application/json; charset=utf-8",
         &bytes,
+        None,
         None,
     );
 }
@@ -866,6 +1163,7 @@ fn write_binary_resp(
     content_type: &str,
     body: &[u8],
     extra_header: Option<(&str, &str)>,
+    enc_header: Option<(&str, &str)>,
 ) {
     let status = match code {
         200 => "OK",
@@ -885,6 +1183,9 @@ fn write_binary_resp(
         content_type,
         body.len()
     );
+    if let Some((k, v)) = enc_header {
+        head.push_str(&format!("{}: {}\r\n", k, v));
+    }
     if let Some((k, v)) = extra_header {
         head.push_str(&format!("{}: {}\r\n", k, v));
     }
@@ -993,23 +1294,55 @@ pub(crate) fn build_theme_deskland_bytes(
 mod tests {
     use super::*;
 
-    fn http_call(port: u16, req: &str) -> (u16, String) {
+    fn http_call_bytes(port: u16, req: &[u8]) -> (u16, String, Vec<u8>) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s.write_all(req.as_bytes()).unwrap();
-        let mut resp = String::new();
-        s.read_to_string(&mut resp).unwrap();
-        let status: u16 = resp
+        s.write_all(req).unwrap();
+        let mut resp = Vec::new();
+        s.read_to_end(&mut resp).unwrap();
+        let split = find_subslice(&resp, b"\r\n\r\n").unwrap_or(resp.len());
+        let head = String::from_utf8_lossy(&resp[..split]).to_string();
+        let status: u16 = head
             .lines()
             .next()
             .and_then(|l| l.split_whitespace().nth(1))
             .and_then(|c| c.parse().ok())
             .unwrap_or(0);
-        let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-        (status, body)
+        let body = if split + 4 <= resp.len() {
+            resp[split + 4..].to_vec()
+        } else {
+            Vec::new()
+        };
+        (status, head, body)
     }
 
     #[test]
-    fn lan_sync_v3_matches_linux_android_contract_and_filters_handoff() {
+    fn canonical_v4_aead_vector_round_trips_and_detects_tampering() {
+        let secret = "0123456789abcdef0123456789abcdef";
+        let nonce = "aabbccddeeff00112233445566778899";
+        let client_nonce = "0102030405060708090a0b0c0d0e0f10";
+        let (mac_key, enc_key) = derive_session_keys(secret, nonce, client_nonce);
+        assert_ne!(mac_key, enc_key);
+        let iv: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let aad = auth_resp_aad(nonce, client_nonce);
+        let pt = br#"{"ok":true,"v":4}"#;
+        let wire = aead_seal_with_iv(&enc_key, &iv, pt, aad.as_bytes()).expect("seal");
+        assert_eq!(wire.len(), 12 + pt.len() + 16);
+        assert_eq!(aead_open(&enc_key, &wire, aad.as_bytes()).unwrap(), pt);
+        // Wrong AAD and bit-flip must both fail closed.
+        assert!(aead_open(&enc_key, &wire, b"wrong-aad").is_err());
+        let mut flipped = wire.clone();
+        flipped[15] ^= 1;
+        assert!(aead_open(&enc_key, &flipped, aad.as_bytes()).is_err());
+        println!(
+            "VEC_V4 mac={} enc={} wire={}",
+            hex_lower(&mac_key),
+            hex_lower(&enc_key),
+            hex_lower(&wire)
+        );
+    }
+
+    #[test]
+    fn lan_sync_v4_encrypts_session_and_filters_handoff() {
         let (srv, rx) = LanSyncServer::start_loopback(
             "papercut".into(),
             json!({ "speed": 1.0 }),
@@ -1022,27 +1355,30 @@ mod tests {
         assert_eq!(snap.pin, snap.secret);
         assert!(snap.pair_uri.starts_with("diyardesk://pair?host="));
         assert!(snap.pair_uri.contains(&format!("&secret={}", snap.secret)));
+        assert!(snap.pair_uri.contains("&v=4"));
         assert!(!snap.pair_uri.contains("&pin="));
         let port = srv.port();
 
         // 1. Unauthenticated /pair/info is rejected (403).
-        let (code, _) = http_call(port, "GET /pair/info HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        let (code, _, _) =
+            http_call_bytes(port, b"GET /pair/info HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert_eq!(code, 403);
 
         // 2. Query string is rejected (400).
-        let (code, _) = http_call(
+        let (code, _, _) = http_call_bytes(
             port,
-            "GET /pair/challenge?foo=bar HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            b"GET /pair/challenge?foo=bar HTTP/1.1\r\nHost: localhost\r\n\r\n",
         );
         assert_eq!(code, 400);
 
-        // 3. Challenge + v3 auth proof + derived session key.
-        let (code, body) = http_call(
+        // 3. Challenge + v4 auth proof -> encrypted auth response containing sessionId.
+        let (code, _, body) = http_call_bytes(
             port,
-            "GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            b"GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n",
         );
         assert_eq!(code, 200);
-        let chal: Value = serde_json::from_str(&body).unwrap();
+        let chal: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(chal["v"], 4);
         let nonce = chal["nonce"].as_str().unwrap();
         let client_nonce = "0123456789abcdef0123456789abcdef";
         let proof = compute_auth_proof(&snap.secret, nonce, client_nonce);
@@ -1053,73 +1389,116 @@ mod tests {
             auth_body.len(),
             auth_body
         );
-        let (code, body) = http_call(port, &auth_req);
+        let (code, head, wire) = http_call_bytes(port, auth_req.as_bytes());
         assert_eq!(code, 200);
-        let auth_v: Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(auth_v["v"], 3);
+        assert!(head.contains("X-Diyar-Enc: aes256gcm-v4"));
+        assert!(serde_json::from_slice::<Value>(&wire).is_err());
+        let (mac_key, enc_key) = derive_session_keys(&snap.secret, nonce, client_nonce);
+        let auth_plain = aead_open(
+            &enc_key,
+            &wire,
+            auth_resp_aad(nonce, client_nonce).as_bytes(),
+        )
+        .expect("decrypt auth resp");
+        let auth_v: Value = serde_json::from_slice(&auth_plain).unwrap();
+        assert_eq!(auth_v["v"], 4);
         let session_id = auth_v["sessionId"].as_str().unwrap();
-        let session_key = derive_session_key(&snap.secret, nonce, client_nonce);
 
-        // 4. Signed GET /pair/info works with v3 headers.
+        // 4. Signed GET /pair/info returns AES-256-GCM encrypted payload.
         let ts = unix_secs() as i64;
+        let ts_s = ts.to_string();
         let info_nonce = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let info_sig = sign_request("GET", "/pair/info", ts, info_nonce, b"", &session_key);
+        let info_sig = sign_request("GET", "/pair/info", ts, info_nonce, b"", &mac_key);
         let info_req = format!(
             "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\n\r\n",
             session_id, ts, info_nonce, info_sig
         );
-        let (code, body) = http_call(port, &info_req);
+        let (code, head, info_wire) = http_call_bytes(port, info_req.as_bytes());
         assert_eq!(code, 200);
-        let info_v: Value = serde_json::from_str(&body).unwrap();
+        assert!(head.contains("X-Diyar-Enc: aes256gcm-v4"));
+        let info_plain = aead_open(
+            &enc_key,
+            &info_wire,
+            resp_aad("GET", "/pair/info", session_id, &ts_s, info_nonce).as_bytes(),
+        )
+        .expect("decrypt info");
+        let info_v: Value = serde_json::from_slice(&info_plain).unwrap();
         assert_eq!(info_v["activeTheme"], "papercut");
         assert!(info_v["customThemes"].is_array());
 
-        // 5. Bearer token alone is rejected (no legacy bypass).
+        // 5. Bearer token alone is rejected.
         let bearer_req = format!(
             "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\n\r\n",
             session_id
         );
-        let (code, _) = http_call(port, &bearer_req);
-        assert_eq!(code, 403);
+        assert_eq!(http_call_bytes(port, bearer_req.as_bytes()).0, 403);
 
-        // 6. Body tampering invalidates HMAC signature (403).
-        let orig_body =
+        // 6. Unencrypted signed POST /pair/handoff is rejected (no plaintext downgrade).
+        let orig_json =
             json!({ "activeTheme": "aurora", "params": { "intensity": 0.9, "audioFile": "C:/x.mp3" } })
                 .to_string();
-        let ho_nonce = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-        let ho_sig = sign_request(
+        let plain_nonce = "dddddddddddddddddddddddddddddddd";
+        let plain_sig = sign_request(
             "POST",
             "/pair/handoff",
             ts,
-            ho_nonce,
-            orig_body.as_bytes(),
-            &session_key,
+            plain_nonce,
+            orig_json.as_bytes(),
+            &mac_key,
         );
-        let tampered_body =
-            json!({ "activeTheme": "istanbul", "params": { "intensity": 0.1 } }).to_string();
-        let tampered_req = format!(
+        let plain_req = format!(
             "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nContent-Length: {}\r\n\r\n{}",
-            session_id, ts, ho_nonce, ho_sig, tampered_body.len(), tampered_body
+            session_id, ts, plain_nonce, plain_sig, orig_json.len(), orig_json
         );
-        let (code, _) = http_call(port, &tampered_req);
-        assert_eq!(code, 403);
+        assert_eq!(http_call_bytes(port, plain_req.as_bytes()).0, 403);
 
-        // 7. Valid signed handoff delivers payload and strips device-local audioFile.
+        // 7. Tampered ciphertext fails HMAC verification (403).
+        let ho_nonce = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let ho_wire = aead_seal(
+            &enc_key,
+            orig_json.as_bytes(),
+            req_aad("POST", "/pair/handoff", session_id, &ts_s, ho_nonce).as_bytes(),
+        )
+        .unwrap();
+        let ho_sig = sign_request("POST", "/pair/handoff", ts, ho_nonce, &ho_wire, &mac_key);
+        let mut tampered_wire = ho_wire.clone();
+        tampered_wire[14] ^= 0x55;
+        let mut tampered_req = format!(
+            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nX-Diyar-Enc: aes256gcm-v4\r\nContent-Length: {}\r\n\r\n",
+            session_id, ts, ho_nonce, ho_sig, tampered_wire.len()
+        )
+        .into_bytes();
+        tampered_req.extend_from_slice(&tampered_wire);
+        assert_eq!(http_call_bytes(port, &tampered_req).0, 403);
+
+        // 8. Valid encrypted + signed handoff succeeds, returns encrypted ack, and strips audioFile.
         let ok_nonce = "cccccccccccccccccccccccccccccccc";
-        let ok_sig = sign_request(
-            "POST",
-            "/pair/handoff",
-            ts,
-            ok_nonce,
-            orig_body.as_bytes(),
-            &session_key,
-        );
-        let ok_req = format!(
-            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nContent-Length: {}\r\n\r\n{}",
-            session_id, ts, ok_nonce, ok_sig, orig_body.len(), orig_body
-        );
-        let (code, _) = http_call(port, &ok_req);
+        let ok_wire = aead_seal(
+            &enc_key,
+            orig_json.as_bytes(),
+            req_aad("POST", "/pair/handoff", session_id, &ts_s, ok_nonce).as_bytes(),
+        )
+        .unwrap();
+        let ok_sig = sign_request("POST", "/pair/handoff", ts, ok_nonce, &ok_wire, &mac_key);
+        let mut ok_req = format!(
+            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nX-Diyar-Enc: aes256gcm-v4\r\nContent-Length: {}\r\n\r\n",
+            session_id, ts, ok_nonce, ok_sig, ok_wire.len()
+        )
+        .into_bytes();
+        ok_req.extend_from_slice(&ok_wire);
+        let (code, head, ack_wire) = http_call_bytes(port, &ok_req);
         assert_eq!(code, 200);
+        assert!(head.contains("X-Diyar-Enc: aes256gcm-v4"));
+        let ack_plain = aead_open(
+            &enc_key,
+            &ack_wire,
+            resp_aad("POST", "/pair/handoff", session_id, &ts_s, ok_nonce).as_bytes(),
+        )
+        .expect("decrypt ack");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&ack_plain).unwrap(),
+            json!({ "ok": true })
+        );
 
         let payload = rx
             .recv_timeout(Duration::from_secs(2))

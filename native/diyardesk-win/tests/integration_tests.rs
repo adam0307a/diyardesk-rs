@@ -4,7 +4,7 @@ use diyardesk_win::icons::win_icons::build_icons_message;
 use diyardesk_win::icons::{IconRect, IconSnapshot, IconSnapshotStore, SavedIconPos};
 use diyardesk_win::ipc::{send_ipc_request, IpcServer};
 use diyardesk_win::lan_sync::{
-    compute_auth_proof, derive_session_key, sign_request, LanSyncServer,
+    aead_open, auth_resp_aad, compute_auth_proof, derive_session_keys, sign_request, LanSyncServer,
 };
 use diyardesk_win::profile::{export_diagnostics_zip, InstallProfile};
 use diyardesk_win::settings::Settings;
@@ -138,32 +138,42 @@ fn importer_handles_unicode_names_and_rejects_symlink_and_zip_slip() {
 }
 
 #[test]
-fn lan_sync_v3_enforces_replay_protection_and_brute_force_lockout() {
+fn lan_sync_v4_enforces_encryption_replay_protection_and_lockout() {
     let (srv, _rx) =
         LanSyncServer::start_loopback("istanbul".into(), json!({}), std::env::temp_dir())
             .expect("start lan sync");
     let snap = srv.snapshot();
     let port = srv.port();
 
-    let send_raw = |req: &str| -> (u16, String) {
+    let send_raw = |req: &str| -> (u16, Vec<u8>) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(req.as_bytes()).unwrap();
-        let mut resp = String::new();
-        let _ = s.read_to_string(&mut resp);
-        let code = resp
+        let mut resp = Vec::new();
+        let _ = s.read_to_end(&mut resp);
+        let split = resp
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .unwrap_or(resp.len());
+        let head = String::from_utf8_lossy(&resp[..split]);
+        let code = head
             .lines()
             .next()
             .and_then(|l| l.split_whitespace().nth(1))
             .and_then(|c| c.parse().ok())
             .unwrap_or(0);
-        let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        let body = if split + 4 <= resp.len() {
+            resp[split + 4..].to_vec()
+        } else {
+            Vec::new()
+        };
         (code, body)
     };
 
-    // 1. Obtain challenge nonce and authenticate with LAN Sync v3 proof.
+    // 1. Obtain challenge nonce and authenticate with LAN Sync v4 proof (encrypted response).
     let (code, chal_body) = send_raw("GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n");
     assert_eq!(code, 200);
-    let chal: Value = serde_json::from_str(&chal_body).unwrap();
+    let chal: Value = serde_json::from_slice(&chal_body).unwrap();
+    assert_eq!(chal["v"], 4);
     let nonce = chal["nonce"].as_str().unwrap();
     let client_nonce = "00112233445566778899aabbccddeeff";
     let proof = compute_auth_proof(&snap.secret, nonce, client_nonce);
@@ -174,11 +184,18 @@ fn lan_sync_v3_enforces_replay_protection_and_brute_force_lockout() {
         auth_body.len(),
         auth_body
     );
-    let (code, auth_resp_body) = send_raw(&auth_req);
+    let (code, auth_wire) = send_raw(&auth_req);
     assert_eq!(code, 200);
-    let auth_v: Value = serde_json::from_str(&auth_resp_body).unwrap();
+    let (mac_key, enc_key) = derive_session_keys(&snap.secret, nonce, client_nonce);
+    let auth_plain = aead_open(
+        &enc_key,
+        &auth_wire,
+        auth_resp_aad(nonce, client_nonce).as_bytes(),
+    )
+    .expect("decrypt auth response");
+    let auth_v: Value = serde_json::from_slice(&auth_plain).unwrap();
+    assert_eq!(auth_v["v"], 4);
     let session_id = auth_v["sessionId"].as_str().unwrap();
-    let session_key = derive_session_key(&snap.secret, nonce, client_nonce);
 
     // 2. Send 515 unique signed requests (> MAX_SEEN_REQ_NONCES = 512) and verify the newest
     // nonce is still rejected on replay (proving single-entry eviction, not full cache clear).
@@ -189,7 +206,7 @@ fn lan_sync_v3_enforces_replay_protection_and_brute_force_lockout() {
     let mut last_req = String::new();
     for i in 0..515u64 {
         let req_nonce = format!("{:032x}", i + 1);
-        let sig = sign_request("GET", "/pair/info", ts, &req_nonce, b"", &session_key);
+        let sig = sign_request("GET", "/pair/info", ts, &req_nonce, b"", &mac_key);
         let req = format!(
             "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\n\r\n",
             session_id, ts, req_nonce, sig
