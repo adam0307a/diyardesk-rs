@@ -57,6 +57,15 @@ impl FboTex {
     }
 }
 
+fn hash_shader_source(src: &str) -> u64 {
+    let mut h: u64 = 1469598103934665603;
+    for &b in src.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(1099511628211);
+    }
+    h
+}
+
 pub struct Renderer {
     dummy_vao: GLuint,
     prog_bg: GLuint,
@@ -73,7 +82,7 @@ pub struct Renderer {
     custom_glsl_renderer: Option<CustomGlslRenderer>,
     custom_plugin_renderer: Option<CustomPluginRenderer>,
     active_theme_id: String,
-    theme_progs: HashMap<String, GLuint>,
+    theme_progs: HashMap<String, (u64, GLuint)>,
     transition: TransitionPass,
 }
 
@@ -125,7 +134,7 @@ impl Renderer {
     }
 
     pub unsafe fn destroy(&mut self, gl: &GlFns) {
-        for (_, prog) in self.theme_progs.drain() {
+        for (_, (_, prog)) in self.theme_progs.drain() {
             if prog != 0 { (gl.DeleteProgram)(prog); }
         }
         self.registry.destroy_all(gl);
@@ -294,15 +303,23 @@ impl Renderer {
 
     unsafe fn render_shader_theme(&mut self, gl: &GlFns, st: &AppState) {
         let (frag_src, packed) = resolve_shader_and_params(st);
-        let prog = if let Some(&p) = self.theme_progs.get(&st.theme_id) {
-            p
-        } else {
-            match gl.compile_program(FULLSCREEN_VERT, &frag_src) {
-                Ok(p) => {
-                    self.theme_progs.insert(st.theme_id.clone(), p);
-                    p
+        let src_hash = hash_shader_source(&frag_src);
+        let prog = match self.theme_progs.get(&st.theme_id).copied() {
+            Some((cached_hash, p)) if cached_hash == src_hash => p,
+            stale => {
+                if let Some((_, old_p)) = stale {
+                    if old_p != 0 {
+                        (gl.DeleteProgram)(old_p);
+                    }
+                    self.theme_progs.remove(&st.theme_id);
                 }
-                Err(_) => self.prog_bg,
+                match gl.compile_program(FULLSCREEN_VERT, &frag_src) {
+                    Ok(p) => {
+                        self.theme_progs.insert(st.theme_id.clone(), (src_hash, p));
+                        p
+                    }
+                    Err(_) => self.prog_bg,
+                }
             }
         };
 
@@ -380,7 +397,7 @@ impl Renderer {
             }
 
             let keep_id = st.theme_id.as_str();
-            self.theme_progs.retain(|k, prog| {
+            self.theme_progs.retain(|k, (_, prog)| {
                 if k == keep_id {
                     true
                 } else {

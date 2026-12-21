@@ -534,7 +534,7 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                                     _ => orbital_mover.restore(),
                                 }
                             }
-                            "uiTextFocus" => {
+                            "textFocus" | "uiTextFocus" => {
                                 let focused = v.get("v").and_then(|x| x.as_bool()).unwrap_or(false);
                                 input_hook.set_text_focused(focused);
                             }

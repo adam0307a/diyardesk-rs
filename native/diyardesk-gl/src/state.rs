@@ -47,8 +47,8 @@ use chrono::{Datelike, Local, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Default)]
 pub struct Rect {
@@ -294,12 +294,107 @@ pub struct TaskItem {
     pub star: bool,
 }
 
+const PERSIST_SCHEMA_VERSION: u32 = 1;
+const MAX_STATE_FILE_BYTES: u64 = 1024 * 1024;
+const MAX_PERSIST_EVENTS: usize = 256;
+const MAX_PERSIST_TASKS: usize = 256;
+const MAX_PERSIST_NOTE_BYTES: usize = 64 * 1024;
+const MAX_PERSIST_ITEM_BYTES: usize = 512;
+const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+
 #[derive(Serialize, Deserialize)]
 struct PersistedImpulse {
+    #[serde(default)]
+    schema_version: u32,
+    #[serde(default)]
     events: Vec<CalEvent>,
+    #[serde(default)]
     tasks: Vec<TaskItem>,
+    #[serde(default)]
     note: String,
+    #[serde(default)]
     custom_pos: [Option<(f32, f32)>; 5],
+}
+
+fn truncate_utf8(s: &mut String, max_bytes: usize) {
+    if s.len() <= max_bytes {
+        return;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+}
+
+fn sanitize_persisted(mut saved: PersistedImpulse) -> PersistedImpulse {
+    saved.schema_version = PERSIST_SCHEMA_VERSION;
+    saved.events.truncate(MAX_PERSIST_EVENTS);
+    for ev in &mut saved.events {
+        truncate_utf8(&mut ev.title, MAX_PERSIST_ITEM_BYTES);
+        truncate_utf8(&mut ev.time, 32);
+    }
+    saved.tasks.truncate(MAX_PERSIST_TASKS);
+    for t in &mut saved.tasks {
+        truncate_utf8(&mut t.text, MAX_PERSIST_ITEM_BYTES);
+    }
+    truncate_utf8(&mut saved.note, MAX_PERSIST_NOTE_BYTES);
+    for pos in &mut saved.custom_pos {
+        if let Some((x, y)) = *pos {
+            if !x.is_finite() || !y.is_finite() {
+                *pos = None;
+            }
+        }
+    }
+    saved
+}
+
+fn persisted_bak_path(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+fn load_persisted_file(path: &Path) -> Option<PersistedImpulse> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_STATE_FILE_BYTES {
+        return None;
+    }
+    let raw = std::fs::read_to_string(path).ok()?;
+    let saved: PersistedImpulse = serde_json::from_str(&raw).ok()?;
+    if saved.schema_version > PERSIST_SCHEMA_VERSION {
+        return None;
+    }
+    Some(sanitize_persisted(saved))
+}
+
+fn load_persisted_from(path: &Path) -> Option<PersistedImpulse> {
+    load_persisted_file(path).or_else(|| load_persisted_file(&persisted_bak_path(path)))
+}
+
+fn save_persisted_to(path: &Path, payload: &PersistedImpulse) -> Result<(), String> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(payload).map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_STATE_FILE_BYTES {
+        return Err("persisted state exceeds size limit".into());
+    }
+    let tmp = path.with_extension("json.tmp");
+    let bak = persisted_bak_path(path);
+    {
+        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        f.flush().map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+    }
+    if path.exists() {
+        let _ = std::fs::copy(path, &bak);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
 }
 
 pub struct DecodedArt {
@@ -537,6 +632,15 @@ pub struct AppState {
     pub prev_theme_id: String,
     pub prev_raw_params: HashMap<String, Value>,
     pub prev_custom_gl: Option<CustomGlSpec>,
+    save_due: Option<Instant>,
+}
+
+impl Drop for AppState {
+    fn drop(&mut self) {
+        if self.save_due.take().is_some() {
+            self.save_persisted();
+        }
+    }
 }
 
 fn state_save_path() -> Option<PathBuf> {
@@ -568,13 +672,11 @@ impl AppState {
         let mut custom_pos = [None; 5];
 
         if let Some(path) = state_save_path() {
-            if let Ok(raw) = std::fs::read_to_string(path) {
-                if let Ok(saved) = serde_json::from_str::<PersistedImpulse>(&raw) {
-                    events = saved.events;
-                    tasks = saved.tasks;
-                    note_text = saved.note;
-                    custom_pos = saved.custom_pos;
-                }
+            if let Some(saved) = load_persisted_from(&path) {
+                events = saved.events;
+                tasks = saved.tasks;
+                note_text = saved.note;
+                custom_pos = saved.custom_pos;
             }
         }
 
@@ -722,31 +824,37 @@ impl AppState {
             prev_theme_id: String::new(),
             prev_raw_params: HashMap::new(),
             prev_custom_gl: None,
+            save_due: None,
         };
         st.recompute_layout();
         st
     }
 
+    fn schedule_save(&mut self) {
+        self.save_due = Some(Instant::now() + SAVE_DEBOUNCE);
+    }
+
     pub fn save_persisted(&self) {
         if let Some(path) = state_save_path() {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let payload = PersistedImpulse {
+            let payload = sanitize_persisted(PersistedImpulse {
+                schema_version: PERSIST_SCHEMA_VERSION,
                 events: self.events.clone(),
                 tasks: self.tasks.clone(),
                 note: self.note_text.clone(),
                 custom_pos: self.custom_pos,
-            };
-            if let Ok(json) = serde_json::to_string_pretty(&payload) {
-                let _ = std::fs::write(path, json);
-            }
+            });
+            let _ = save_persisted_to(&path, &payload);
         }
     }
 
     pub fn set_active_field(&mut self, next: TextField) {
         let was_focused = self.active_field != TextField::None;
         let is_focused = next != TextField::None;
+        if self.active_field == TextField::Note && next != TextField::Note {
+            if self.save_due.take().is_some() {
+                self.save_persisted();
+            }
+        }
         self.active_field = next;
         self.caret_blink = 0.0;
         if is_focused || was_focused != is_focused {
@@ -2606,6 +2714,12 @@ impl AppState {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if let Some(due) = self.save_due {
+            if Instant::now() >= due {
+                self.save_due = None;
+                self.save_persisted();
+            }
+        }
         self.last_dt = dt.clamp(0.0, 0.08);
         self.sim_time += dt * self.params.motion;
         self.caret_blink = (self.caret_blink + dt) % 1.06;
@@ -2919,7 +3033,7 @@ impl AppState {
                 0x08 | 0x2E => {
                     match self.active_field {
                         TextField::Cmd => { self.cmd_input.pop(); self.eval_cmd(); }
-                        TextField::Note => { self.note_text.pop(); self.save_persisted(); }
+                        TextField::Note => { self.note_text.pop(); self.schedule_save(); }
                         TextField::TaskNew => { self.task_input.pop(); }
                         TextField::EventTime => { self.ev_time_input.pop(); }
                         TextField::EventTitle => { self.ev_title_input.pop(); }
@@ -2930,7 +3044,7 @@ impl AppState {
                     // Ctrl+A: clear active field for quick replacement
                     match self.active_field {
                         TextField::Cmd => { self.cmd_input.clear(); self.eval_cmd(); }
-                        TextField::Note => { self.note_text.clear(); self.save_persisted(); }
+                        TextField::Note => { self.note_text.clear(); self.schedule_save(); }
                         TextField::TaskNew => { self.task_input.clear(); }
                         TextField::EventTime => { self.ev_time_input.clear(); }
                         TextField::EventTitle => { self.ev_title_input.clear(); }
@@ -2945,7 +3059,7 @@ impl AppState {
                         TextField::Note => {
                             if self.note_text.chars().count() < 260 {
                                 self.note_text.push('\n');
-                                self.save_persisted();
+                                self.schedule_save();
                             }
                         }
                         TextField::TaskNew => {
@@ -2982,7 +3096,7 @@ impl AppState {
                             self.note_text.push(ch);
                         }
                     }
-                    self.save_persisted();
+                    self.schedule_save();
                 }
                 TextField::TaskNew => {
                     for ch in text.chars() {
@@ -3615,4 +3729,75 @@ fn decode_data_url_image(data_url: &str) -> Option<DecodedArt> {
         height,
         rgba: rgba.into_raw(),
     })
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn atomic_save_backup_fallback_and_caps_work() {
+        let dir = std::env::temp_dir().join(format!("dd_state_persist_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("impulse-gl-state.json");
+
+        // 1. Legacy unversioned file (schema_version omitted -> 0) loads cleanly.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"events":[],"tasks":[],"note":"legacy","custom_pos":[null,null,null,null,null]}"#,
+        )
+        .unwrap();
+        let legacy = load_persisted_from(&path).expect("legacy json loads");
+        assert_eq!(legacy.schema_version, PERSIST_SCHEMA_VERSION);
+        assert_eq!(legacy.note, "legacy");
+
+        // 2. Atomic save writes schema_version=1 and rotates previous file into .bak.
+        let payload = sanitize_persisted(PersistedImpulse {
+            schema_version: PERSIST_SCHEMA_VERSION,
+            events: (0..(MAX_PERSIST_EVENTS + 10))
+                .map(|i| CalEvent {
+                    day: 1,
+                    month: 1,
+                    year: 2026,
+                    time: "12:00".into(),
+                    title: format!("ev-{}-{}", i, "ş".repeat(400)),
+                    color_idx: 0,
+                })
+                .collect(),
+            tasks: (0..(MAX_PERSIST_TASKS + 5))
+                .map(|i| TaskItem {
+                    text: format!("t-{}", i),
+                    done: false,
+                    star: false,
+                })
+                .collect(),
+            note: "merhaba dünya".into(),
+            custom_pos: [Some((10.0, 20.0)), Some((f32::NAN, 5.0)), None, None, None],
+        });
+        assert_eq!(payload.events.len(), MAX_PERSIST_EVENTS);
+        assert_eq!(payload.tasks.len(), MAX_PERSIST_TASKS);
+        assert!(payload.events[0].title.len() <= MAX_PERSIST_ITEM_BYTES);
+        assert_eq!(payload.custom_pos[1], None);
+
+        save_persisted_to(&path, &payload).expect("atomic save succeeds");
+        assert!(!path.with_extension("json.tmp").exists());
+        assert!(persisted_bak_path(&path).is_file());
+
+        // 3. Corrupt primary falls back to valid .bak (the legacy note).
+        std::fs::write(&path, "{broken json").unwrap();
+        let recovered = load_persisted_from(&path).expect("falls back to .bak");
+        assert_eq!(recovered.note, "legacy");
+
+        // 4. Future schema_version and oversized files are rejected cleanly.
+        let mut oversized = String::from(r#"{"schema_version":1,"note":""#);
+        oversized.push_str(&"a".repeat(MAX_STATE_FILE_BYTES as usize + 64));
+        oversized.push_str(r#""}"#);
+        std::fs::write(&path, oversized).unwrap();
+        assert!(load_persisted_file(&path).is_none());
+        std::fs::write(&path, r#"{"schema_version":999,"note":"future"}"#).unwrap();
+        assert!(load_persisted_file(&path).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
