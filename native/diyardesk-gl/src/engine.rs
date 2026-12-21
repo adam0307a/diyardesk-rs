@@ -381,6 +381,7 @@ pub struct GlEmbeddedEngine {
     pub(crate) gl: GlFns,
     pub(crate) renderer: Renderer,
     pub(crate) state: AppState,
+    pub(crate) plugin_frame: Arc<PluginFrameSlot>,
     pub(crate) destroyed_gl: bool,
 }
 
@@ -396,10 +397,12 @@ pub(crate) unsafe fn create_embedded_engine_checked(
     let gl = GlFns::load()?;
     let renderer = Renderer::new(&gl)?;
     let state = AppState::new(width, height, dpi_scale);
+    let plugin_frame = Arc::new(PluginFrameSlot::new());
     Ok(Box::into_raw(Box::new(GlEmbeddedEngine {
         gl,
         renderer,
         state,
+        plugin_frame,
         destroyed_gl: false,
     })))
 }

@@ -213,6 +213,17 @@ mod engine_loop_tests {
         assert!(!shutdown);
         assert_eq!(st.theme_id, "istanbul");
     }
+
+    #[test]
+    fn embedded_plugin_frame_ffi_rejects_null_and_invalid_inputs() {
+        unsafe {
+            assert_eq!(
+                ddgl_embedded_submit_plugin_frame(std::ptr::null_mut(), 64, 64, std::ptr::null(), 0),
+                0
+            );
+            ddgl_embedded_clear_plugin_frame(std::ptr::null_mut());
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "windows"))]

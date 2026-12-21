@@ -14,6 +14,9 @@ final class NativeGlLibrary {
     typealias RenderFn = @convention(c) (UnsafeMutableRawPointer?, Float, UInt32) -> Int32
     typealias RenderPngFn = @convention(c) (UnsafeMutableRawPointer?, UInt32, UnsafePointer<CChar>?) -> Int32
     typealias PollEventFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<CChar>?, Int32) -> Int32
+    typealias SetInProcessPluginsAllowedFn = @convention(c) (Int32) -> Void
+    typealias SubmitPluginFrameFn = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UnsafePointer<UInt8>?, Int) -> Int32
+    typealias ClearPluginFrameFn = @convention(c) (UnsafeMutableRawPointer?) -> Void
 
     static let shared: NativeGlLibrary? = NativeGlLibrary()
     static var isAvailable: Bool { return shared != nil }
@@ -28,6 +31,9 @@ final class NativeGlLibrary {
     let render: RenderFn
     let renderPng: RenderPngFn?
     let pollEvent: PollEventFn
+    let setInProcessPluginsAllowed: SetInProcessPluginsAllowedFn?
+    let submitPluginFrame: SubmitPluginFrameFn?
+    let clearPluginFrame: ClearPluginFrameFn?
 
     private init?() {
         let candidates = NativeGlLibrary.candidateDylibPaths()
@@ -67,6 +73,9 @@ final class NativeGlLibrary {
         self.render = fRender
         self.renderPng = sym("ddgl_embedded_render_png", as: RenderPngFn.self)
         self.pollEvent = fPollEvent
+        self.setInProcessPluginsAllowed = sym("ddgl_set_in_process_plugins_allowed", as: SetInProcessPluginsAllowedFn.self)
+        self.submitPluginFrame = sym("ddgl_embedded_submit_plugin_frame", as: SubmitPluginFrameFn.self)
+        self.clearPluginFrame = sym("ddgl_embedded_clear_plugin_frame", as: ClearPluginFrameFn.self)
     }
 
     private static func candidateDylibPaths() -> [String] {

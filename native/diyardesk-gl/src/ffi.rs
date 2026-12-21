@@ -568,6 +568,150 @@ pub unsafe extern "C" fn ddgl_embedded_render_png(
     }
 }
 
+/// Submits an RGBA8 frame from an out-of-process `PluginHost` into the embedded engine.
+/// Attaches the isolated frame slot on first use so hosts that run plugins out-of-process
+/// never fall back to in-process `dlopen`.
+/// Returns 1 on success, 0 on invalid arguments or bounds violation.
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_embedded_submit_plugin_frame(
+    engine: *mut GlEmbeddedEngine,
+    width: i32,
+    height: i32,
+    rgba_ptr: *const u8,
+    rgba_len: usize,
+) -> i32 {
+    if engine.is_null() || rgba_ptr.is_null() {
+        return 0;
+    }
+    let Ok((w, h)) = validate_dimensions(width, height) else {
+        return 0;
+    };
+    let Some(expected) = checked_rgba_len(w, h) else {
+        return 0;
+    };
+    if rgba_len != expected {
+        return 0;
+    }
+    let eng = &mut *engine;
+    let slice = std::slice::from_raw_parts(rgba_ptr, expected);
+    if eng.plugin_frame.submit(w, h, slice.to_vec()).is_ok() {
+        eng.state.plugin_frame = Some(Arc::clone(&eng.plugin_frame));
+        1
+    } else {
+        0
+    }
+}
+
+/// Clears any staged out-of-process plugin frame on the embedded engine.
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_embedded_clear_plugin_frame(engine: *mut GlEmbeddedEngine) {
+    if engine.is_null() {
+        return;
+    }
+    let eng = &mut *engine;
+    eng.plugin_frame.clear();
+    eng.state.plugin_frame = None;
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_plugin_session_create(
+    theme_dir_utf8: *const c_char,
+    entry_utf8: *const c_char,
+    width: i32,
+    height: i32,
+    dpr: f32,
+) -> *mut custom_plugin::StandalonePluginSession {
+    if theme_dir_utf8.is_null() || entry_utf8.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (Ok(dir_s), Ok(entry_s)) = (
+        CStr::from_ptr(theme_dir_utf8).to_str(),
+        CStr::from_ptr(entry_utf8).to_str(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    match custom_plugin::StandalonePluginSession::new(
+        std::path::Path::new(dir_s),
+        entry_s,
+        width,
+        height,
+        dpr,
+    ) {
+        Ok(sess) => Box::into_raw(Box::new(sess)),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_plugin_session_resize(
+    session: *mut custom_plugin::StandalonePluginSession,
+    width: i32,
+    height: i32,
+    dpr: f32,
+) -> i32 {
+    if session.is_null() {
+        return 0;
+    }
+    if (&mut *session).resize(width, height, dpr).is_ok() {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_plugin_session_post_json(
+    session: *mut custom_plugin::StandalonePluginSession,
+    json_utf8: *const c_char,
+) {
+    if session.is_null() || json_utf8.is_null() {
+        return;
+    }
+    if let Ok(msg) = CStr::from_ptr(json_utf8).to_str() {
+        (&*session).post_json(msg);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_plugin_session_render_rgba(
+    session: *mut custom_plugin::StandalonePluginSession,
+    dt: f32,
+    out_rgba: *mut u8,
+    buf_len: usize,
+) -> i32 {
+    if session.is_null() || out_rgba.is_null() {
+        return 0;
+    }
+    let sess = &mut *session;
+    let (w, h) = sess.size();
+    let Some(expected) = checked_rgba_len(w, h) else {
+        return 0;
+    };
+    if buf_len < expected {
+        return 0;
+    }
+    let dst = std::slice::from_raw_parts_mut(out_rgba, expected);
+    if sess.render_rgba(dt, dst).is_ok() {
+        expected as i32
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_plugin_session_destroy(
+    session: *mut custom_plugin::StandalonePluginSession,
+) {
+    if !session.is_null() {
+        drop(Box::from_raw(session));
+    }
+}
+
 #[cfg(not(target_os = "windows"))]
 #[no_mangle]
 pub unsafe extern "C" fn ddgl_headless_create(

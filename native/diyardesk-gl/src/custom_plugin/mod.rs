@@ -30,7 +30,9 @@ const GL_PACK_ALIGNMENT: GLenum = 0x0D05;
 
 /// In-process native plugin loading gate.
 /// Defaults to `false` on Windows (where the host isolates `opengl-rust` plugins via
-/// `--plugin-host` + Job Object) and `true` on Linux/macOS until out-of-process hosts ship there.
+/// `--plugin-host` + restricted Low-integrity token + Job Object). Linux `NativeGlArea`
+/// sets this to `false` at startup and spawns `deskland_linux.plugin_host`. macOS keeps
+/// this `true` until an out-of-process CGL helper ships.
 static IN_PROCESS_PLUGINS_ALLOWED: AtomicBool = AtomicBool::new(!cfg!(target_os = "windows"));
 
 pub fn set_in_process_plugins_allowed(allowed: bool) {
@@ -467,7 +469,7 @@ impl Drop for StandalonePluginSession {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 unsafe fn create_offscreen_fbo(gl: &GlFns, w: u32, h: u32) -> Result<(GLuint, GLuint), String> {
     let mut tex = 0;
     (gl.GenTextures)(1, &mut tex);
@@ -501,6 +503,193 @@ unsafe fn create_offscreen_fbo(gl: &GlFns, w: u32, h: u32) -> Result<(GLuint, GL
         return Err(format!("Offscreen plugin FBO incomplete: 0x{status:x}"));
     }
     Ok((fbo, tex))
+}
+
+/// Isolated Linux runner executing one `opengl-rust` `cdylib` inside `deskland_linux.plugin_host`
+/// over a headless EGL OpenGL 3.3 Core context, redirecting FBO 0 into an offscreen RGBA8 FBO.
+#[cfg(target_os = "linux")]
+pub struct StandalonePluginSession {
+    ctx: crate::gl::EglHeadlessContext,
+    gl: GlFns,
+    plugin: Option<LoadedPlugin>,
+    fbo: GLuint,
+    color_tex: GLuint,
+    width: u32,
+    height: u32,
+}
+
+#[cfg(target_os = "linux")]
+impl StandalonePluginSession {
+    /// # Safety
+    /// Must only be called inside an isolated plugin host process.
+    pub unsafe fn new(
+        theme_dir: &Path,
+        entry_rel: &str,
+        width: i32,
+        height: i32,
+        dpr: f32,
+    ) -> Result<Self, String> {
+        let (w, h) = validate_dimensions(width, height)?;
+        let so_path = resolve_inside_dir(theme_dir, entry_rel)?;
+        let ctx = crate::gl::EglHeadlessContext::create()?;
+        if !ctx.make_current() {
+            return Err("EglHeadlessContext::make_current failed".into());
+        }
+        let gl = match GlFns::load() {
+            Ok(g) => g,
+            Err(e) => {
+                ctx.release_current();
+                return Err(e);
+            }
+        };
+        let (fbo, color_tex) = match create_offscreen_fbo(&gl, w, h) {
+            Ok(pair) => pair,
+            Err(e) => {
+                ctx.release_current();
+                return Err(e);
+            }
+        };
+        let safe_dpr = crate::sanitize_dpi_scale(dpr);
+        let plugin = {
+            let _guard = DefaultFboGuard::new(fbo);
+            (gl.BindFramebuffer)(GL_FRAMEBUFFER, fbo);
+            (gl.Viewport)(0, 0, w as GLsizei, h as GLsizei);
+            LoadedPlugin::load(&so_path, theme_dir, w as i32, h as i32, safe_dpr)
+        };
+        ctx.release_current();
+        match plugin {
+            Ok(p) => Ok(Self {
+                ctx,
+                gl,
+                plugin: Some(p),
+                fbo,
+                color_tex,
+                width: w,
+                height: h,
+            }),
+            Err(e) => {
+                if ctx.make_current() {
+                    (gl.DeleteFramebuffers)(1, &fbo);
+                    (gl.DeleteTextures)(1, &color_tex);
+                    ctx.release_current();
+                }
+                Err(e)
+            }
+        }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// # Safety
+    /// Must be called on the thread that created this session.
+    pub unsafe fn resize(&mut self, width: i32, height: i32, dpr: f32) -> Result<(), String> {
+        let (w, h) = validate_dimensions(width, height)?;
+        let safe_dpr = crate::sanitize_dpi_scale(dpr);
+        if !self.ctx.make_current() {
+            return Err("EglHeadlessContext::make_current failed".into());
+        }
+        if w != self.width || h != self.height {
+            (self.gl.BindTexture)(GL_TEXTURE_2D, self.color_tex);
+            (self.gl.TexImage2D)(
+                GL_TEXTURE_2D,
+                0,
+                GL_RGBA8 as GLint,
+                w as GLsizei,
+                h as GLsizei,
+                0,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                std::ptr::null(),
+            );
+            (self.gl.BindTexture)(GL_TEXTURE_2D, 0);
+            self.width = w;
+            self.height = h;
+        }
+        if let Some(plug) = self.plugin.as_mut() {
+            plug.last_w = w as i32;
+            plug.last_h = h as i32;
+            plug.last_dpr = safe_dpr;
+            if let Some(rf) = plug.resize_fn {
+                let _guard = DefaultFboGuard::new(self.fbo);
+                (self.gl.BindFramebuffer)(GL_FRAMEBUFFER, self.fbo);
+                (self.gl.Viewport)(0, 0, w as GLsizei, h as GLsizei);
+                rf(plug.ctx, w as i32, h as i32, safe_dpr);
+            }
+        }
+        self.ctx.release_current();
+        Ok(())
+    }
+
+    /// # Safety
+    /// Must be called on the thread that created this session.
+    pub unsafe fn post_json(&self, msg: &str) {
+        if let Some(plug) = self.plugin.as_ref() {
+            plug.post_json(msg);
+        }
+    }
+
+    /// # Safety
+    /// Must be called on the thread that created this session.
+    pub unsafe fn render_rgba(&mut self, dt: f32, out_rgba: &mut [u8]) -> Result<(), String> {
+        let expected = checked_rgba_len(self.width, self.height)
+            .ok_or_else(|| format!("plugin frame too large: {}x{}", self.width, self.height))?;
+        if out_rgba.len() < expected {
+            return Err(format!(
+                "output buffer too small: got {}, need {expected}",
+                out_rgba.len()
+            ));
+        }
+        let Some(plug) = self.plugin.as_mut() else {
+            return Err("plugin not loaded".into());
+        };
+        if !self.ctx.make_current() {
+            return Err("EglHeadlessContext::make_current failed".into());
+        }
+        let _guard = DefaultFboGuard::new(self.fbo);
+        (self.gl.BindFramebuffer)(GL_FRAMEBUFFER, self.fbo);
+        (self.gl.Viewport)(0, 0, self.width as GLsizei, self.height as GLsizei);
+        (plug.render_fn)(plug.ctx, dt.clamp(0.0, 0.25));
+        (self.gl.BindFramebuffer)(GL_FRAMEBUFFER, self.fbo);
+        (self.gl.PixelStorei)(GL_PACK_ALIGNMENT, 1);
+        (self.gl.ReadPixels)(
+            0,
+            0,
+            self.width as GLsizei,
+            self.height as GLsizei,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            out_rgba.as_mut_ptr() as *mut c_void,
+        );
+        (self.gl.PixelStorei)(GL_PACK_ALIGNMENT, 4);
+        self.ctx.release_current();
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for StandalonePluginSession {
+    fn drop(&mut self) {
+        unsafe {
+            if self.ctx.make_current() {
+                if let Some(plug) = self.plugin.take() {
+                    plug.destroy();
+                }
+                if self.fbo != 0 {
+                    (self.gl.DeleteFramebuffers)(1, &self.fbo);
+                    self.fbo = 0;
+                }
+                if self.color_tex != 0 {
+                    (self.gl.DeleteTextures)(1, &self.color_tex);
+                    self.color_tex = 0;
+                }
+                self.ctx.release_current();
+            } else if let Some(plug) = self.plugin.take() {
+                plug.destroy();
+            }
+        }
+    }
 }
 
 const PLUGIN_FALLBACK_FRAG: &str = r#"#version 330 core

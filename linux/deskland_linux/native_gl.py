@@ -269,6 +269,39 @@ class NativeGlLibrary:
         lib.ddgl_headless_render_png.argtypes = [c_void_p, c_float, c_char_p]
         lib.ddgl_headless_render_png.restype = c_int
 
+        # Optional out-of-process `opengl-rust` plugin isolation ABI
+        if hasattr(lib, "ddgl_set_in_process_plugins_allowed"):
+            lib.ddgl_set_in_process_plugins_allowed.argtypes = [c_int]
+            lib.ddgl_set_in_process_plugins_allowed.restype = None
+        if hasattr(lib, "ddgl_embedded_submit_plugin_frame"):
+            lib.ddgl_embedded_submit_plugin_frame.argtypes = [
+                c_void_p,
+                c_int,
+                c_int,
+                c_void_p,
+                ctypes.c_size_t,
+            ]
+            lib.ddgl_embedded_submit_plugin_frame.restype = c_int
+        if hasattr(lib, "ddgl_embedded_clear_plugin_frame"):
+            lib.ddgl_embedded_clear_plugin_frame.argtypes = [c_void_p]
+            lib.ddgl_embedded_clear_plugin_frame.restype = None
+        if hasattr(lib, "ddgl_plugin_session_create"):
+            lib.ddgl_plugin_session_create.argtypes = [c_char_p, c_char_p, c_int, c_int, c_float]
+            lib.ddgl_plugin_session_create.restype = c_void_p
+            lib.ddgl_plugin_session_resize.argtypes = [c_void_p, c_int, c_int, c_float]
+            lib.ddgl_plugin_session_resize.restype = c_int
+            lib.ddgl_plugin_session_post_json.argtypes = [c_void_p, c_char_p]
+            lib.ddgl_plugin_session_post_json.restype = None
+            lib.ddgl_plugin_session_render_rgba.argtypes = [
+                c_void_p,
+                c_float,
+                c_void_p,
+                ctypes.c_size_t,
+            ]
+            lib.ddgl_plugin_session_render_rgba.restype = c_int
+            lib.ddgl_plugin_session_destroy.argtypes = [c_void_p]
+            lib.ddgl_plugin_session_destroy.restype = None
+
     @classmethod
     def get(cls, *, force_reload: bool = False) -> "NativeGlLibrary | None":
         if os.environ.get("DESKLAND_DISABLE_NATIVE_GL") == "1":
@@ -402,6 +435,10 @@ class NativeGlArea:
         self._last_frame_ts = time.monotonic()
         self._poll_buf = ctypes.create_string_buffer(16384)
         self._pending_snapshot_cb: Callable[[str | None, str | None, str | None], None] | None = None
+        self._plugin_host: Any = None
+        self._last_settings_raw: str | None = None
+        if hasattr(self._lib.raw, "ddgl_set_in_process_plugins_allowed"):
+            self._lib.raw.ddgl_set_in_process_plugins_allowed(0)
 
         area = Gtk.GLArea()
         area.set_required_version(3, 3)
@@ -471,8 +508,20 @@ class NativeGlArea:
         self._reschedule_tick()
         area.queue_render()
 
+    def _stop_plugin_host(self) -> None:
+        host = self._plugin_host
+        self._plugin_host = None
+        if host is not None:
+            try:
+                host.shutdown()
+            except Exception:
+                pass
+        if self._engine is not None and hasattr(self._lib.raw, "ddgl_embedded_clear_plugin_frame"):
+            self._lib.raw.ddgl_embedded_clear_plugin_frame(self._engine)
+
     def _on_unrealize(self, area: Any) -> None:
         self._stop_tick()
+        self._stop_plugin_host()
         if self._engine is not None:
             try:
                 area.make_current()
@@ -488,6 +537,8 @@ class NativeGlArea:
             self._lib.raw.ddgl_embedded_resize(
                 self._engine, self._width_px, self._height_px, float(self._scale)
             )
+            if self._plugin_host is not None:
+                self._plugin_host.resize(self._width_px, self._height_px, float(self._scale))
             self.widget.queue_render()
 
     def _on_render(self, _area: Any, _gl_context: Any) -> bool:
@@ -496,6 +547,16 @@ class NativeGlArea:
         now = time.monotonic()
         dt = self._pacer.on_render_complete(now)
         self._last_frame_ts = now
+        if (
+            self._plugin_host is not None
+            and hasattr(self._lib.raw, "ddgl_embedded_submit_plugin_frame")
+        ):
+            frame = self._plugin_host.poll_frame()
+            if frame is not None:
+                fw, fh, rgba = frame
+                self._lib.raw.ddgl_embedded_submit_plugin_frame(
+                    self._engine, int(fw), int(fh), rgba, len(rgba)
+                )
         # 0xFFFFFFFF tells Rust to auto-detect Gtk.GLArea's currently bound FBO.
         self._lib.raw.ddgl_embedded_render(self._engine, float(dt), 0xFFFFFFFF)
         if self._pending_snapshot_cb is not None:
@@ -633,6 +694,51 @@ class NativeGlArea:
         if self._destroyed:
             return
         raw = _to_utf8_bytes(payload)
+        text = raw.decode("utf-8", errors="ignore")
+        try:
+            obj = json.loads(text)
+        except Exception:
+            obj = None
+        if isinstance(obj, dict):
+            msg_t = obj.get("t")
+            if msg_t == "settings":
+                self._last_settings_raw = text
+            elif msg_t == "theme":
+                self._stop_plugin_host()
+            elif msg_t == "customGl":
+                if obj.get("engine") == "opengl-rust":
+                    tdir = str(obj.get("dir") or "")
+                    entry = str(obj.get("entry") or "")
+                    reuse = (
+                        self._plugin_host is not None
+                        and self._plugin_host.matches(tdir, entry)
+                        and self._plugin_host.is_alive()
+                    )
+                    if not reuse:
+                        self._stop_plugin_host()
+                        if tdir and entry:
+                            try:
+                                from .plugin_host import IsolatedPluginHost
+
+                                host = IsolatedPluginHost(
+                                    tdir, entry, self._width_px, self._height_px, self._scale
+                                )
+                                host.set_low_mode(self._low_mode)
+                                host.set_paused(self._paused)
+                                if self._last_settings_raw:
+                                    host.send_json(self._last_settings_raw)
+                                self._plugin_host = host
+                                self._log_write(
+                                    f"Linux izole plugin host başlatıldı: {entry}"
+                                )
+                            except Exception as exc:
+                                self._log_write(
+                                    f"Linux izole plugin host başlatılamadı: {exc}"
+                                )
+                else:
+                    self._stop_plugin_host()
+            elif self._plugin_host is not None:
+                self._plugin_host.send_json(text)
         if self._engine is None:
             if len(self._pending_json) < 128:
                 self._pending_json.append(raw)
@@ -644,6 +750,8 @@ class NativeGlArea:
     def set_paused(self, paused: bool) -> None:
         val = bool(paused)
         self._paused = val
+        if self._plugin_host is not None:
+            self._plugin_host.set_paused(val)
         if self._engine is not None:
             self._lib.raw.ddgl_embedded_set_paused(self._engine, 1 if val else 0)
         now = time.monotonic()
@@ -656,6 +764,8 @@ class NativeGlArea:
     def set_low_mode(self, low: bool) -> None:
         val = bool(low)
         self._low_mode = val
+        if self._plugin_host is not None:
+            self._plugin_host.set_low_mode(val)
         if self._engine is not None:
             self._lib.raw.ddgl_embedded_set_low_mode(self._engine, 1 if val else 0)
         self._reschedule_tick()
@@ -682,6 +792,7 @@ class NativeGlArea:
             return
         self._destroyed = True
         self._stop_tick()
+        self._stop_plugin_host()
         if self._engine is not None:
             try:
                 self.widget.make_current()

@@ -12,7 +12,7 @@ mod cosmic_eye;
 mod custom_glsl;
 mod custom_plugin;
 pub use custom_plugin::{PluginFrameData, PluginFrameSlot};
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub use custom_plugin::StandalonePluginSession;
 mod desert;
 mod eye_within_words;
