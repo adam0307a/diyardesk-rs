@@ -14,7 +14,7 @@ use crate::gl::*;
 use crate::shaders::FULLSCREEN_VERT;
 use crate::state::{AppState, Rect};
 use crate::text::TextRenderer;
-use chrono::{Datelike, Duration, Local, Timelike};
+use jiff::{Span, Zoned};
 use layout::{compute_layout, hit_test, morph_cards, HitTarget, LullLayout};
 use serde_json::Value;
 use shaders::LULL_SURFACE_FRAG;
@@ -863,12 +863,14 @@ impl LullFocusRenderer {
             let hy_s = hr.h / 314.0;
             let hs = hx_s.min(hy_s);
 
-            let now = Local::now();
+            let now = Zoned::now();
             let date_str = format!("{:02}/{:02}", now.day(), now.month());
             let time_str = if lf.params.clock_24 {
                 format!("{:02}:{:02}", now.hour(), now.minute())
             } else {
-                let (is_pm, h12) = now.hour12();
+                let h24 = now.hour() as u32;
+                let is_pm = h24 >= 12;
+                let h12 = if h24 % 12 == 0 { 12 } else { h24 % 12 };
                 format!("{}:{:02} {}", h12, now.minute(), if is_pm { "PM" } else { "AM" })
             };
 
@@ -1115,7 +1117,11 @@ impl LullFocusRenderer {
                     Some(dc.w - 20.0 * sc),
                 );
                 let rem_mins = ((timer_total - lf.timer_elapsed_sec).max(60.0) / 60.0).ceil() as i64;
-                let until_dt = now + Duration::minutes(rem_mins);
+                let until_dt = Span::new()
+                    .try_minutes(rem_mins)
+                    .ok()
+                    .and_then(|s| now.checked_add(s).ok())
+                    .unwrap_or_else(|| now.clone());
                 let dnd_sub = if lf.dnd_on {
                     format!("until {:02}:{:02}", until_dt.hour(), until_dt.minute())
                 } else {

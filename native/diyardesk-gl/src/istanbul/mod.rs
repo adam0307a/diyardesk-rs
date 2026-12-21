@@ -8,7 +8,7 @@ use atlas::{
     build_tile_pattern, build_wave_pattern, ist_hash, pal, qb, IstanbulGeo, Mulberry32,
     WaterGlint,
 };
-use chrono::{Local, Timelike};
+use jiff::Zoned;
 use serde_json::Value;
 use shaders::*;
 use std::collections::HashMap;
@@ -330,7 +330,7 @@ impl Default for IstanbulState {
 
 impl IstanbulState {
     pub fn new() -> Self {
-        let now = Local::now();
+        let now = Zoned::now();
         let env_hour = now.hour() as f32 + now.minute() as f32 / 60.0;
         let params = IstanbulParams::default();
         let t_idx = params.resolved_time_index(env_hour);

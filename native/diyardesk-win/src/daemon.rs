@@ -22,7 +22,7 @@ use crate::wallpaper::{
     DesktopInputHook, MonitorRect, WallpaperWindow,
 };
 
-use chrono::{Local, Timelike};
+use jiff::Zoned;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::os::windows::io::AsRawHandle;
@@ -803,7 +803,7 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
         // 13. Playlist / Smart Day Routine
         if settings.playlist_enabled && !manual_pause {
             if settings.playlist_interval_min == -1 {
-                let target = smart_day_theme(Local::now().hour());
+                let target = smart_day_theme(Zoned::now().hour() as u32);
                 if !settings.theme.eq_ignore_ascii_case(target)
                     && themes::theme_allowed(&opts.resources_dir, &themes_dir, target)
                 {
@@ -1739,7 +1739,10 @@ fn show_welcome_once(profile: &InstallProfile, tray: &TrayHost, i18n: &I18n) {
     let title = i18n.host("welcomeTitle");
     let body = i18n.fmt_host("welcomeBody", &[("hotkey", &hotkey_str)]);
     tray.show_balloon(&title, &body);
-    let _ = std::fs::write(&flag, Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
+    let _ = std::fs::write(
+        &flag,
+        Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
+    );
 }
 
 #[cfg(test)]

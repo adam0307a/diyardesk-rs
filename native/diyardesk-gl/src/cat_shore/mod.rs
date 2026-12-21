@@ -3,7 +3,8 @@ pub mod shaders;
 use crate::gl::*;
 use crate::state::{AppState, Rect};
 use crate::text::TextRenderer;
-use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate, Timelike};
+use jiff::civil::{Date, Weekday};
+use jiff::{Span, Zoned};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shaders::{CAT_SHORE_FRAG, CAT_SHORE_VERT, NOTCH_UI_FRAG, NOTCH_UI_VERT};
@@ -569,8 +570,8 @@ impl Default for CatShoreState {
 
 impl CatShoreState {
     pub fn new(w: f32, h: f32, dpi: f32) -> Self {
-        let today = Local::now().date_naive();
-        let today_str = today.format("%Y-%m-%d").to_string();
+        let today = Zoned::now().date();
+        let today_str = format!("{:04}-{:02}-{:02}", today.year(), today.month(), today.day());
         let mut tasks = vec![
             NotchTask {
                 title: "Prep slides for design".into(),
@@ -708,8 +709,13 @@ impl CatShoreState {
         self.pending_events.drain(..).collect()
     }
 
-    pub fn selected_date(&self) -> NaiveDate {
-        Local::now().date_naive() + ChronoDuration::days(self.cal_selected_day_off)
+    pub fn selected_date(&self) -> Date {
+        let today = Zoned::now().date();
+        Span::new()
+            .try_days(self.cal_selected_day_off)
+            .ok()
+            .and_then(|s| today.checked_add(s).ok())
+            .unwrap_or(today)
     }
 
     pub fn visible_task_indices(&self) -> Vec<usize> {
@@ -723,7 +729,8 @@ impl CatShoreState {
     }
 
     pub fn selected_day_event_indices(&self) -> Vec<usize> {
-        let key = self.selected_date().format("%Y-%m-%d").to_string();
+        let sd = self.selected_date();
+        let key = format!("{:04}-{:02}-{:02}", sd.year(), sd.month(), sd.day());
         self.events
             .iter()
             .enumerate()
@@ -776,7 +783,10 @@ impl CatShoreState {
                     .and_then(|x| x.as_str())
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| self.selected_date().format("%Y-%m-%d").to_string());
+                    .unwrap_or_else(|| {
+                        let sd = self.selected_date();
+                        format!("{:04}-{:02}-{:02}", sd.year(), sd.month(), sd.day())
+                    });
                 let time = v.get("time").and_then(|x| x.as_str()).unwrap_or("12:00").trim();
                 let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("").trim();
                 let meta = v.get("meta").and_then(|x| x.as_str()).unwrap_or("").trim();
@@ -803,7 +813,7 @@ impl CatShoreState {
                     } else {
                         body.lines().next().unwrap_or("Clip").chars().take(24).collect()
                     };
-                    let now = Local::now();
+                    let now = Zoned::now();
                     let time_str = format!("{:02}:{:02}", now.hour(), now.minute());
                     let color_idx = (self.clips.len() % 3) as u8;
                     self.clips.insert(
@@ -1368,7 +1378,8 @@ impl CatShoreState {
                     }
                 }
                 if self.hits.btn_add_event.contains(x, y) {
-                    let date_str = self.selected_date().format("%Y-%m-%d").to_string();
+                    let sd = self.selected_date();
+                    let date_str = format!("{:04}-{:02}-{:02}", sd.year(), sd.month(), sd.day());
                     if let Ok(payload) = serde_json::to_string(&serde_json::json!({
                         "t": "catShorePrompt",
                         "kind": "addEvent",
@@ -1954,7 +1965,7 @@ impl CatShoreRenderer {
                 0,
                 Some(tr.w - 102.0),
             );
-            let now = Local::now();
+            let now = Zoned::now();
             let sub = format!("{:02}:{:02}", now.hour(), now.minute());
             text.push(
                 gl,
@@ -2085,7 +2096,7 @@ impl CatShoreRenderer {
             let pill_text = if cs.timer_running {
                 timer_str.clone()
             } else {
-                let now = Local::now();
+                let now = Zoned::now();
                 format!("{:02}:{:02}", now.hour(), now.minute())
             };
             text.push(
@@ -2225,7 +2236,7 @@ impl CatShoreRenderer {
             None,
         );
 
-        let now = Local::now();
+        let now = Zoned::now();
         let clock_str = format!("{:02}:{:02}", now.hour(), now.minute());
         text.push(
             gl,
@@ -2419,7 +2430,7 @@ impl CatShoreRenderer {
             0,
             None,
         );
-        let date_short = format!("{} {}", now.day(), month_short(now.month()));
+        let date_short = format!("{} {}", now.day(), month_short(now.month() as u32));
         text.push(
             gl,
             &date_short,
@@ -2747,7 +2758,7 @@ impl CatShoreRenderer {
             2,
             None,
         );
-        let full_date = format!("{} {} {}", now.day(), month_short(now.month()), now.year());
+        let full_date = format!("{} {} {}", now.day(), month_short(now.month() as u32), now.year());
         text.push(
             gl,
             &full_date,
@@ -2809,10 +2820,14 @@ impl CatShoreRenderer {
         // Week nav arrows (< / >) + interactive 7-day strip
         text.push(gl, "<", cs.hits.cal_prev.x + 8.0, cards_y + 36.0, 11.0, dpi, true, [0.16, 0.24, 0.32, 0.88 * alpha], 1, None);
         text.push(gl, ">", cs.hits.cal_next.x + 8.0, cards_y + 36.0, 11.0, dpi, true, [0.16, 0.24, 0.32, 0.88 * alpha], 1, None);
-        let today = now.date_naive();
+        let today = now.date();
         for d_idx in 0..7usize {
             let d_off = cs.cal_week_offset + d_idx as i64;
-            let d = today + ChronoDuration::days(d_off);
+            let d = Span::new()
+                .try_days(d_off)
+                .ok()
+                .and_then(|s| today.checked_add(s).ok())
+                .unwrap_or(today);
             let r_day = cs.hits.cal_days[d_idx];
             let dx = r_day.x + r_day.w * 0.5;
             let is_sel = d_off == cs.cal_selected_day_off;
@@ -2942,7 +2957,7 @@ impl CatShoreRenderer {
         let sel_d = cs.selected_date();
         text.push(
             gl,
-            &format!("{} {}", sel_d.day(), month_short(sel_d.month())),
+            &format!("{} {}", sel_d.day(), month_short(sel_d.month() as u32)),
             x3 + 12.0,
             cards_y + cards_h - 13.0,
             10.0,
@@ -3047,15 +3062,15 @@ fn month_short(m: u32) -> &'static str {
     }
 }
 
-fn weekday_letter(w: chrono::Weekday) -> &'static str {
+fn weekday_letter(w: Weekday) -> &'static str {
     match w {
-        chrono::Weekday::Mon => "M",
-        chrono::Weekday::Tue => "T",
-        chrono::Weekday::Wed => "W",
-        chrono::Weekday::Thu => "T",
-        chrono::Weekday::Fri => "F",
-        chrono::Weekday::Sat => "S",
-        chrono::Weekday::Sun => "S",
+        Weekday::Monday => "M",
+        Weekday::Tuesday => "T",
+        Weekday::Wednesday => "W",
+        Weekday::Thursday => "T",
+        Weekday::Friday => "F",
+        Weekday::Saturday => "S",
+        Weekday::Sunday => "S",
     }
 }
 

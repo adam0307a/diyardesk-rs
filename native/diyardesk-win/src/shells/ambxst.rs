@@ -31,11 +31,11 @@ use crate::shells::workspace::{
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
-use chrono::{Datelike, Local, Timelike};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Frame, Key, Layout, Pos2, Rect, RichText,
     Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
 };
+use jiff::Zoned;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -409,11 +409,11 @@ impl AmbxstShellApp {
     }
 
     fn format_clock(&self) -> String {
-        let now = Local::now();
+        let now = Zoned::now();
         if self.use_12h {
-            now.format("%I:%M %p").to_string()
+            now.strftime("%I:%M %p").to_string()
         } else {
-            now.format("%H:%M").to_string()
+            now.strftime("%H:%M").to_string()
         }
     }
 }
@@ -1503,9 +1503,15 @@ impl AmbxstShellApp {
                 }
             });
 
-            let now = Local::now();
-            panel::section(ui, &now.format("%B %Y").to_string(), t);
-            panel::month_grid(ui, now.year(), now.month(), now.day(), t);
+            let now = Zoned::now();
+            panel::section(ui, &now.strftime("%B %Y").to_string(), t);
+            panel::month_grid(
+                ui,
+                now.year() as i32,
+                now.month() as u32,
+                now.day() as u32,
+                t,
+            );
 
             // Column 2: Pomodoro Focus Timer + Solar Arc
             let ui = &mut cols[2];
@@ -1578,7 +1584,7 @@ impl AmbxstShellApp {
             painter.circle_filled(sun_pos, 5.5, pal.warn);
             ui.add_space(6.0);
             ui.label(
-                RichText::new(now.format("%A, %d %B %Y").to_string())
+                RichText::new(now.strftime("%A, %d %B %Y").to_string())
                     .size(11.5)
                     .color(t.muted),
             );

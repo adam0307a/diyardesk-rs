@@ -7,7 +7,8 @@ use crate::text::TextRenderer;
 use crate::theme_registry::{ThemeRenderCtx, ThemeRegistry};
 use crate::themes::resolve_shader_and_params;
 use crate::transition::{TransitionKind, TransitionPass};
-use chrono::{DateTime, Datelike, Local, NaiveDate, Timelike};
+use jiff::civil::Date;
+use jiff::Zoned;
 use std::collections::HashMap;
 use std::ffi::c_void;
 
@@ -733,10 +734,10 @@ impl Renderer {
         (gl.Enable)(GL_BLEND);
         (gl.BlendFunc)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-        let now = Local::now();
-        let h24 = now.hour();
-        let min = now.minute();
-        let sec = now.second();
+        let now = Zoned::now();
+        let h24 = now.hour() as u32;
+        let min = now.minute() as u32;
+        let sec = now.second() as u32;
         let rad = st.params.corner_radius * s;
         let op = st.params.card_opacity;
         let on_surf = [pal.on_surface[0], pal.on_surface[1], pal.on_surface[2], 1.0];
@@ -895,7 +896,7 @@ impl Renderer {
                     else if (12..18).contains(&h24) { "İyi günler" }
                     else if (18..22).contains(&h24) { "İyi akşamlar" }
                     else { "İyi geceler" };
-                let date_str = format!("{}, {} {}", weekday_tr(now.weekday().num_days_from_sunday()), now.day(), month_tr(now.month()));
+                let date_str = format!("{}, {} {}", weekday_tr(now.weekday().to_sunday_zero_offset() as u32), now.day(), month_tr(now.month() as u32));
 
                 self.text.begin();
                 self.text.push(gl, "DiyarDesk Bakış", rc.x + 56.0 * s, rc.y + 23.0 * s, 12.0 * s, dpi, true, on_surf, 0, None);
@@ -1041,8 +1042,8 @@ impl Renderer {
             self.draw_icon(gl, css_w, css_h, 9.0, inset(prev_r, 5.5 * s), on_surf, 0.0, blur_tex);
             self.draw_icon(gl, css_w, css_h, 10.0, inset(next_r, 5.5 * s), on_surf, 0.0, blur_tex);
 
-            let first = NaiveDate::from_ymd_opt(st.view_year, st.view_month, 1).unwrap_or_else(|| now.date_naive());
-            let start_dow = first.weekday().num_days_from_monday() as usize;
+            let first = Date::new(st.view_year as i16, st.view_month as i8, 1).unwrap_or_else(|_| now.date());
+            let start_dow = first.weekday().to_monday_zero_offset() as usize;
             let days_in_month = days_in_ym(st.view_year, st.view_month);
             let cell_w = (rcal.w - 28.0 * s) / 7.0;
             let cell_h = 24.0 * s;
@@ -1060,7 +1061,7 @@ impl Renderer {
                 let cell_r = Rect { x: cx, y: cy, w: cell_w, h: cell_h };
                 st.hit_cal_days.push((d, cell_r));
 
-                let is_today = st.view_year == now.year() && st.view_month == now.month() && d == now.day();
+                let is_today = st.view_year == now.year() as i32 && st.view_month == now.month() as u32 && d == now.day() as u32;
                 let is_sel = d == st.selected_day;
                 let pill_r = Rect { x: cx + 3.0 * s, y: cy + 1.0 * s, w: cell_w - 6.0 * s, h: cell_h - 2.0 * s };
                 if is_today {
@@ -1615,11 +1616,11 @@ fn parse_hhmm(s: &str) -> Option<i32> {
     }
 }
 
-fn next_event_summary(events: &[CalEvent], now: &DateTime<Local>) -> (String, String, usize) {
-    let y = now.year();
-    let m = now.month();
-    let d = now.day();
-    let now_min = (now.hour() * 60 + now.minute()) as i32;
+fn next_event_summary(events: &[CalEvent], now: &Zoned) -> (String, String, usize) {
+    let y = now.year() as i32;
+    let m = now.month() as u32;
+    let d = now.day() as u32;
+    let now_min = (now.hour() as i32) * 60 + (now.minute() as i32);
 
     let mut best_upcoming: Option<(i32, &CalEvent)> = None;
     let mut first_today: Option<&CalEvent> = None;
@@ -1670,13 +1671,9 @@ fn fmt_mmss(sec: f64) -> String {
 }
 
 fn days_in_ym(year: i32, month: u32) -> u32 {
-    let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
-    let start = NaiveDate::from_ymd_opt(year, month, 1);
-    let end = NaiveDate::from_ymd_opt(ny, nm, 1);
-    match (start, end) {
-        (Some(a), Some(b)) => (b - a).num_days().clamp(28, 31) as u32,
-        _ => 30,
-    }
+    Date::new(year as i16, month as i8, 1)
+        .map(|d| (d.days_in_month() as u32).clamp(28, 31))
+        .unwrap_or(30)
 }
 
 fn month_tr(m: u32) -> &'static str {

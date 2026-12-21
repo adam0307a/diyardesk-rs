@@ -1117,7 +1117,7 @@ fn unique_id(name: &str, existing: &HashSet<String>) -> String {
             return cand;
         }
     }
-    format!("{}-{}", base, chrono::Utc::now().timestamp())
+    format!("{}-{}", base, jiff::Timestamp::now().as_second())
 }
 
 fn pretty_title(stem: &str) -> String {

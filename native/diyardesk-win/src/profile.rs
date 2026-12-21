@@ -1,4 +1,4 @@
-use chrono::Local;
+use jiff::{Timestamp, Zoned};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
@@ -215,7 +215,17 @@ pub fn log_write(msg: &str) {
             let _ = fs::rename(&path, &backup);
         }
     }
-    let stamp = Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+    let now = Zoned::now();
+    let stamp = format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+        now.year(),
+        now.month(),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second(),
+        now.millisecond()
+    );
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "[{}] {}", stamp, msg);
     }
@@ -241,7 +251,7 @@ impl StartupCrashSentinel {
     /// Marks startup begin. Returns `true` if safe mode should be entered due to rapid consecutive crashes.
     pub fn mark_starting_in(data_dir: &Path) -> bool {
         let path = Self::path_in(data_dir);
-        let now = chrono::Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let mut st: SentinelState = fs::read_to_string(&path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -269,7 +279,7 @@ impl StartupCrashSentinel {
         let path = Self::path_in(data_dir);
         let st = SentinelState {
             streak: 0,
-            last_start_unix: chrono::Utc::now().timestamp(),
+            last_start_unix: Timestamp::now().as_second(),
             stable: true,
         };
         let _ = fs::create_dir_all(data_dir);
@@ -324,7 +334,7 @@ pub fn export_diagnostics_zip(
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "isolated": profile.isolated,
-        "timestamp": Local::now().to_rfc3339(),
+        "timestamp": Zoned::now().strftime("%Y-%m-%dT%H:%M:%S%:z").to_string(),
     });
     zip.start_file("system-info.json", opts)
         .map_err(|e| e.to_string())?;

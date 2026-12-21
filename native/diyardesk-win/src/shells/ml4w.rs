@@ -32,11 +32,11 @@ use crate::shells::workspace::{
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
-use chrono::{Datelike, Local};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Frame, Key, Layout, Pos2, Rect, RichText,
     Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
 };
+use jiff::Zoned;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -405,8 +405,12 @@ impl eframe::App for Ml4wShellApp {
         let screen = ctx.screen_rect();
 
         // Signature ML4W 3 Separated Floating Waybar Pill Islands (Left / Center Clock / Right)
-        let now = Local::now();
-        let clock_label = format!("{}  ·  {}", now.format("%H:%M"), now.format("%a, %d %b"));
+        let now = Zoned::now();
+        let clock_label = format!(
+            "{}  ·  {}",
+            now.strftime("%H:%M"),
+            now.strftime("%a, %d %b")
+        );
         let clock_galley = ctx
             .fonts(|f| f.layout_no_wrap(clock_label.clone(), FontId::proportional(12.0), pal.text));
         let left_w = self
@@ -1744,13 +1748,19 @@ impl Ml4wShellApp {
     }
 
     fn render_calendar(&mut self, ui: &mut egui::Ui, t: &PanelTheme) {
-        let now = Local::now();
-        let title = now.format("%B %Y").to_string();
-        let sub = now.format("%A, %d %B · %H:%M").to_string();
+        let now = Zoned::now();
+        let title = now.strftime("%B %Y").to_string();
+        let sub = now.strftime("%A, %d %B · %H:%M").to_string();
         if panel::header(ui, &title, &sub, t) {
             self.active_panel = Ml4wPanel::None;
         }
-        panel::month_grid(ui, now.year(), now.month(), now.day(), t);
+        panel::month_grid(
+            ui,
+            now.year() as i32,
+            now.month() as u32,
+            now.day() as u32,
+            t,
+        );
     }
 
     fn render_power(&mut self, ui: &mut egui::Ui, t: &PanelTheme) {

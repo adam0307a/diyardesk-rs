@@ -826,7 +826,9 @@ pub mod win_icons {
         store.snapshots.insert(
             screen_key.to_string(),
             IconSnapshot {
-                saved_at: chrono::Local::now().to_rfc3339(),
+                saved_at: jiff::Zoned::now()
+                    .strftime("%Y-%m-%dT%H:%M:%S%:z")
+                    .to_string(),
                 screen_key: screen_key.to_string(),
                 icons: saved,
             },

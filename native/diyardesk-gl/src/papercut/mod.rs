@@ -4,7 +4,7 @@ use crate::gl::*;
 use crate::quiet_snow::Mulberry32;
 use crate::shaders::FULLSCREEN_VERT;
 use crate::state::{AppState, Rect};
-use chrono::{Local, Timelike};
+use jiff::Zoned;
 use shaders::*;
 use std::f32::consts::{PI, TAU};
 use std::ffi::c_void;
@@ -275,7 +275,7 @@ impl PapercutState {
         if self.p.time > 0 {
             (self.p.time as usize).clamp(1, 4)
         } else {
-            let h = Local::now().hour();
+            let h = Zoned::now().hour() as u32;
             if (5..10).contains(&h) {
                 1
             } else if (10..17).contains(&h) {

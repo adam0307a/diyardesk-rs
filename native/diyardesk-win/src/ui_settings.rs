@@ -1840,7 +1840,7 @@ impl SettingsApp {
                                 let safe_name = format!(
                                     "{}_{}.{}",
                                     tid,
-                                    chrono::Utc::now().timestamp_millis(),
+                                    jiff::Timestamp::now().as_millisecond(),
                                     ext
                                 );
                                 let orig = audio_src
@@ -2432,7 +2432,7 @@ impl SettingsApp {
         {
             let fname = format!(
                 "diyardesk-diagnostics-{}.zip",
-                chrono::Local::now().format("%Y%m%d-%H%M%S")
+                jiff::Zoned::now().strftime("%Y%m%d-%H%M%S")
             );
             if let Some(dest) = rfd::FileDialog::new()
                 .set_file_name(&fname)

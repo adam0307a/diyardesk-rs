@@ -43,7 +43,7 @@ use crate::voxelcraft::{VoxelcraftParams, VoxelcraftState};
 use crate::winter::{WinterParams, WinterState};
 use crate::themes::common::str_index;
 use base64::Engine;
-use chrono::{Datelike, Local, Timelike};
+use jiff::Zoned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -654,10 +654,10 @@ fn state_save_path() -> Option<PathBuf> {
 
 impl AppState {
     pub fn new(w: i32, h: i32, dpi: f32) -> Self {
-        let now = Local::now();
-        let y = now.year();
-        let m = now.month();
-        let d = now.day();
+        let now = Zoned::now();
+        let y = now.year() as i32;
+        let m = now.month() as u32;
+        let d = now.day() as u32;
 
         let mut events = vec![
             CalEvent { day: d, month: m, year: y, time: "10:30".into(), title: "Tasarım & Sprint Kontrolü".into(), color_idx: 0 },

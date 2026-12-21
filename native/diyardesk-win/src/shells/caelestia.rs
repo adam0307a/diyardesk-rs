@@ -32,11 +32,11 @@ use crate::shells::workspace::{
 use crate::themes;
 use crate::ui_settings::{decode_thumb_image, install_system_fonts};
 
-use chrono::Local;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Frame, Key, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
 };
+use jiff::Zoned;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1123,7 +1123,7 @@ impl CaelestiaShellApp {
                 );
 
                 // 40px Stacked HH / MM Clock Capsule (click opens Dashboard + BongoCat!)
-                let now = Local::now();
+                let now = Zoned::now();
                 let dash_open = self.active_drawer == CaelestiaDrawer::Dashboard;
                 let (clk_rect, clk_resp) =
                     ui.allocate_exact_size(Vec2::new(40.0, 48.0), Sense::click());
@@ -1139,14 +1139,14 @@ impl CaelestiaShellApp {
                 ui.painter().text(
                     Pos2::new(clk_rect.center().x, clk_rect.center().y - 9.0),
                     Align2::CENTER_CENTER,
-                    now.format("%H").to_string(),
+                    now.strftime("%H").to_string(),
                     FontId::proportional(14.5),
                     pal.primary,
                 );
                 ui.painter().text(
                     Pos2::new(clk_rect.center().x, clk_rect.center().y + 9.0),
                     Align2::CENTER_CENTER,
-                    now.format("%M").to_string(),
+                    now.strftime("%M").to_string(),
                     FontId::proportional(14.5),
                     pal.on_surface,
                 );
@@ -1163,7 +1163,7 @@ impl CaelestiaShellApp {
 
     fn render_dashboard(&mut self, ui: &mut egui::Ui, t: &PanelTheme) {
         let pal = self.pal.clone();
-        let sub = Local::now().format("%A, %d %B · %H:%M").to_string();
+        let sub = Zoned::now().strftime("%A, %d %B · %H:%M").to_string();
         if panel::header(ui, "Dashboard", &sub, t) {
             self.active_drawer = CaelestiaDrawer::None;
         }
@@ -1353,16 +1353,21 @@ impl CaelestiaShellApp {
                         });
                     });
 
-                let now = Local::now();
-                panel::section(ui, &now.format("%B %Y").to_string(), t);
+                let now = Zoned::now();
+                panel::section(ui, &now.strftime("%B %Y").to_string(), t);
                 Frame::new()
                     .fill(t.control)
                     .corner_radius(CornerRadius::same(14))
                     .inner_margin(Margin::symmetric(10, 6))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        use chrono::Datelike;
-                        panel::month_grid(ui, now.year(), now.month(), now.day(), t);
+                        panel::month_grid(
+                            ui,
+                            now.year() as i32,
+                            now.month() as u32,
+                            now.day() as u32,
+                            t,
+                        );
                     });
 
                 ui.add_space(10.0);

@@ -890,19 +890,13 @@ pub fn thumb_tile(
 
 /// Days shown before the 1st (Monday-first week) and the month's length.
 pub fn month_layout(year: i32, month: u32) -> (u32, u32) {
-    use chrono::{Datelike, NaiveDate};
-    let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else {
+    let Ok(first) = jiff::civil::Date::new(year as i16, month as i8, 1) else {
         return (0, 30);
     };
-    let next = if month == 12 {
-        NaiveDate::from_ymd_opt(year + 1, 1, 1)
-    } else {
-        NaiveDate::from_ymd_opt(year, month + 1, 1)
-    };
-    let len = next
-        .map(|n| n.signed_duration_since(first).num_days() as u32)
-        .unwrap_or(30);
-    (first.weekday().num_days_from_monday(), len)
+    (
+        first.weekday().to_monday_zero_offset() as u32,
+        first.days_in_month() as u32,
+    )
 }
 
 /// Monday-first month calendar with today highlighted.

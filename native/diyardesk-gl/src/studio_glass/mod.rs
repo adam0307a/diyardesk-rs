@@ -4,7 +4,7 @@ use crate::gl::*;
 use crate::shaders::FULLSCREEN_VERT;
 use crate::state::{AppState, Rect};
 use crate::text::TextRenderer;
-use chrono::{Local, Timelike};
+use jiff::Zoned;
 use shaders::*;
 use std::ffi::c_void;
 
@@ -509,7 +509,7 @@ fn lerpf(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn auto_preset_index() -> usize {
-    let h = Local::now().hour();
+    let h = Zoned::now().hour() as u32;
     if (6..11).contains(&h) { 0 }
     else if (11..17).contains(&h) { 2 }
     else if (17..20).contains(&h) { 3 }

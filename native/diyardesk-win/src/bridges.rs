@@ -1,4 +1,4 @@
-use chrono::{Local, Timelike};
+use jiff::Zoned;
 use serde_json::json;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -877,7 +877,7 @@ pub fn is_windows_dark_mode() -> bool {
 }
 
 pub fn environment_json(solar_sync: bool) -> String {
-    let now = Local::now();
+    let now = Zoned::now();
     let hour = now.hour() as f64 + (now.minute() as f64) / 60.0;
     // Smooth solar day curve peaking at 13:00 (0 = midnight, 1 = midday)
     let solar = (0.5 - 0.5 * ((hour - 1.0) / 24.0 * std::f64::consts::TAU).cos()).clamp(0.0, 1.0);
