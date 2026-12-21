@@ -1,0 +1,40 @@
+name: Security & Supply-Chain Audit
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/*"
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    name: Cargo Deny (Advisories, Licenses, Sources)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Audit native/diyardesk-gl
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: native/diyardesk-gl/Cargo.toml
+          arguments: --locked --config deny.toml
+          command: check
+          command-arguments: advisories licenses sources
+
+      - name: Audit native/diyardesk-win
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: native/diyardesk-win/Cargo.toml
+          arguments: --locked --config deny.toml
+          command: check
+          command-arguments: advisories licenses sources

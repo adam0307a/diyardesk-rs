@@ -304,6 +304,7 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     let mut last_playlist_switch = Instant::now();
     let mut last_z_guard = Instant::now();
     let mut last_video_tick = Instant::now();
+    let mut last_blocked_ev_log: Option<Instant> = None;
 
     // Show welcome balloon once on first interactive run
     if !opts.autostart_launch {
@@ -513,37 +514,45 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
             }
         }
 
-        // 7. Drain engine outbox events (orbital icon moves, audio toggle, media keys, text focus)
+        // 7. Drain engine outbox events (scoped by per-theme host capabilities)
         for (wi, w) in wallpapers.iter().enumerate() {
             if let Some(ref gl) = w.gl {
+                let caps = ThemeCapabilities::for_theme(&settings.theme, wi == 0);
                 for ev_json in gl.poll_events() {
                     if let Ok(v) = serde_json::from_str::<Value>(&ev_json) {
-                        match v.get("t").and_then(|x| x.as_str()).unwrap_or("") {
-                            // Only the first wallpaper (primary / span) drives the icons, as
-                            // `hostCaps` tells each engine.
-                            "moveIcons" if wi == 0 => {
-                                let orbit = settings.theme.eq_ignore_ascii_case("solar-system");
-                                match parse_move_icons(&v) {
-                                    Some(targets) if orbit => {
-                                        let m = &w.monitor;
-                                        orbital_mover.move_icons(
-                                            &targets,
-                                            (m.left, m.top, m.right, m.bottom),
-                                        );
-                                    }
-                                    _ => orbital_mover.restore(),
+                        let ev_type = v.get("t").and_then(|x| x.as_str()).unwrap_or("");
+                        match classify_outbox_event(ev_type, caps, wi == 0) {
+                            OutboxAction::MoveIcons => match parse_move_icons(&v) {
+                                Some(targets) => {
+                                    let m = &w.monitor;
+                                    orbital_mover
+                                        .move_icons(&targets, (m.left, m.top, m.right, m.bottom));
+                                }
+                                None => orbital_mover.restore(),
+                            },
+                            OutboxAction::RestoreIcons => {
+                                orbital_mover.restore();
+                                if !themes::is_builtin_gl_theme(&settings.theme)
+                                    && last_blocked_ev_log
+                                        .is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+                                {
+                                    last_blocked_ev_log = Some(Instant::now());
+                                    log_write(&format!(
+                                        "[THEME] Blocked 'moveIcons' from restricted theme '{}'",
+                                        settings.theme
+                                    ));
                                 }
                             }
-                            "textFocus" | "uiTextFocus" => {
+                            OutboxAction::TextFocus => {
                                 let focused = v.get("v").and_then(|x| x.as_bool()).unwrap_or(false);
                                 input_hook.set_text_focused(focused);
                             }
-                            "mediaCmd" => {
+                            OutboxAction::MediaCmd => {
                                 if let Some(act) = v.get("action").and_then(|x| x.as_str()) {
                                     MediaBridge::send_media_command(act);
                                 }
                             }
-                            "audioPlay" => {
+                            OutboxAction::AudioPlay => {
                                 let play = v.get("v").and_then(|x| x.as_bool()).unwrap_or(false);
                                 let tid = settings.theme.clone();
                                 settings.params_for_mut(&tid).insert(
@@ -552,18 +561,29 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                                 );
                                 save_due = Some(Instant::now() + Duration::from_millis(600));
                             }
-                            "virtualIcons" => {
+                            OutboxAction::VirtualIcons => {
                                 if let Some(arr) = v.get("v").and_then(|x| x.as_array()) {
                                     settings.virtual_icons = arr.clone();
                                     save_due = Some(Instant::now() + Duration::from_millis(600));
                                 }
                             }
-                            "virtualBarCollapsed" => {
+                            OutboxAction::VirtualBarCollapsed => {
                                 settings.virtual_bar_collapsed =
                                     v.get("v").and_then(|x| x.as_bool());
                                 save_due = Some(Instant::now() + Duration::from_millis(600));
                             }
-                            _ => {}
+                            OutboxAction::Blocked(kind) => {
+                                if last_blocked_ev_log
+                                    .is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+                                {
+                                    last_blocked_ev_log = Some(Instant::now());
+                                    log_write(&format!(
+                                        "[THEME] Blocked '{}' from restricted theme '{}'",
+                                        kind, settings.theme
+                                    ));
+                                }
+                            }
+                            OutboxAction::Ignore => {}
                         }
                     }
                 }
@@ -614,7 +634,8 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                 .frozen_icons(vis, &live_icons)
                 .unwrap_or(live_icons);
             for (idx, w) in wallpapers.iter().enumerate() {
-                let caps = host_caps_json(w, idx == 0, i18n.lang());
+                let theme_caps = ThemeCapabilities::for_theme(&settings.theme, idx == 0);
+                let caps = host_caps_json(w, theme_caps.allow_move_icons, i18n.lang());
                 if host_caps_sent.get(idx) != Some(&caps) {
                     w.post_json(&caps);
                     host_caps_sent.resize(wallpapers.len(), String::new());
@@ -727,6 +748,7 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
 
         if !trim_theme.eq_ignore_ascii_case(&settings.theme) {
             trim_theme = settings.theme.clone();
+            input_hook.set_text_focused(false);
             trim_due = Some(Instant::now() + TRIM_AFTER_THEME);
         }
         if trim_due.is_some_and(|t| Instant::now() >= t) {
@@ -856,6 +878,110 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
     }
     log_write("DiyarDesk Rust Host exited cleanly");
     0
+}
+
+/// Per-theme host-event capability policy (mirrors the legacy `ThemeCapabilities` boundary).
+/// Built-in themes may drive host bridges (`moveIcons` remains scoped to `solar-system` on the
+/// primary/span wallpaper); custom/imported and unknown theme IDs are denied all privileged events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ThemeCapabilities {
+    allow_move_icons: bool,
+    allow_text_focus: bool,
+    allow_media_cmd: bool,
+    allow_audio_play: bool,
+    allow_virtual_icons: bool,
+}
+
+impl ThemeCapabilities {
+    fn for_builtin(theme_id: &str, owns_icons: bool) -> Self {
+        Self {
+            allow_move_icons: owns_icons && theme_id.eq_ignore_ascii_case("solar-system"),
+            allow_text_focus: true,
+            allow_media_cmd: true,
+            allow_audio_play: true,
+            allow_virtual_icons: true,
+        }
+    }
+
+    const fn for_custom() -> Self {
+        Self {
+            allow_move_icons: false,
+            allow_text_focus: false,
+            allow_media_cmd: false,
+            allow_audio_play: false,
+            allow_virtual_icons: false,
+        }
+    }
+
+    fn for_theme(theme_id: &str, owns_icons: bool) -> Self {
+        if themes::is_builtin_gl_theme(theme_id) {
+            Self::for_builtin(theme_id, owns_icons)
+        } else {
+            Self::for_custom()
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutboxAction {
+    MoveIcons,
+    RestoreIcons,
+    TextFocus,
+    MediaCmd,
+    AudioPlay,
+    VirtualIcons,
+    VirtualBarCollapsed,
+    Blocked(&'static str),
+    Ignore,
+}
+
+fn classify_outbox_event(ev_type: &str, caps: ThemeCapabilities, is_primary: bool) -> OutboxAction {
+    match ev_type {
+        "moveIcons" if is_primary => {
+            if caps.allow_move_icons {
+                OutboxAction::MoveIcons
+            } else {
+                OutboxAction::RestoreIcons
+            }
+        }
+        "moveIcons" => OutboxAction::Ignore,
+        "textFocus" | "uiTextFocus" => {
+            if caps.allow_text_focus {
+                OutboxAction::TextFocus
+            } else {
+                OutboxAction::Blocked("textFocus")
+            }
+        }
+        "mediaCmd" => {
+            if caps.allow_media_cmd {
+                OutboxAction::MediaCmd
+            } else {
+                OutboxAction::Blocked("mediaCmd")
+            }
+        }
+        "audioPlay" => {
+            if caps.allow_audio_play {
+                OutboxAction::AudioPlay
+            } else {
+                OutboxAction::Blocked("audioPlay")
+            }
+        }
+        "virtualIcons" => {
+            if caps.allow_virtual_icons {
+                OutboxAction::VirtualIcons
+            } else {
+                OutboxAction::Blocked("virtualIcons")
+            }
+        }
+        "virtualBarCollapsed" => {
+            if caps.allow_virtual_icons {
+                OutboxAction::VirtualBarCollapsed
+            } else {
+                OutboxAction::Blocked("virtualBarCollapsed")
+            }
+        }
+        _ => OutboxAction::Ignore,
+    }
 }
 
 /// What this host lets the engine do: move desktop icons and show the in-wallpaper
@@ -1613,4 +1739,102 @@ fn show_welcome_once(profile: &InstallProfile, tray: &TrayHost, i18n: &I18n) {
     let body = i18n.fmt_host("welcomeBody", &[("hotkey", &hotkey_str)]);
     tray.show_balloon(&title, &body);
     let _ = std::fs::write(&flag, Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_capabilities_gate_custom_and_builtin_outbox_events() {
+        let solar_primary = ThemeCapabilities::for_theme("solar-system", true);
+        assert!(solar_primary.allow_move_icons);
+        assert_eq!(
+            classify_outbox_event("moveIcons", solar_primary, true),
+            OutboxAction::MoveIcons
+        );
+        assert_eq!(
+            classify_outbox_event("moveIcons", solar_primary, false),
+            OutboxAction::Ignore
+        );
+
+        let solar_secondary = ThemeCapabilities::for_theme("solar-system", false);
+        assert!(!solar_secondary.allow_move_icons);
+        assert_eq!(
+            classify_outbox_event("moveIcons", solar_secondary, false),
+            OutboxAction::Ignore
+        );
+
+        let other_builtin = ThemeCapabilities::for_theme("lull-focus", true);
+        assert!(!other_builtin.allow_move_icons);
+        assert_eq!(
+            classify_outbox_event("moveIcons", other_builtin, true),
+            OutboxAction::RestoreIcons
+        );
+        assert_eq!(
+            classify_outbox_event("mediaCmd", other_builtin, true),
+            OutboxAction::MediaCmd
+        );
+        assert_eq!(
+            classify_outbox_event("textFocus", other_builtin, true),
+            OutboxAction::TextFocus
+        );
+        assert_eq!(
+            classify_outbox_event("uiTextFocus", other_builtin, true),
+            OutboxAction::TextFocus
+        );
+        assert_eq!(
+            classify_outbox_event("audioPlay", other_builtin, true),
+            OutboxAction::AudioPlay
+        );
+        assert_eq!(
+            classify_outbox_event("virtualIcons", other_builtin, true),
+            OutboxAction::VirtualIcons
+        );
+        assert_eq!(
+            classify_outbox_event("virtualBarCollapsed", other_builtin, true),
+            OutboxAction::VirtualBarCollapsed
+        );
+
+        let custom = ThemeCapabilities::for_theme("custom-shader", true);
+        assert_eq!(custom, ThemeCapabilities::for_custom());
+        assert_eq!(
+            classify_outbox_event("moveIcons", custom, true),
+            OutboxAction::RestoreIcons
+        );
+        assert_eq!(
+            classify_outbox_event("textFocus", custom, true),
+            OutboxAction::Blocked("textFocus")
+        );
+        assert_eq!(
+            classify_outbox_event("uiTextFocus", custom, true),
+            OutboxAction::Blocked("textFocus")
+        );
+        assert_eq!(
+            classify_outbox_event("mediaCmd", custom, true),
+            OutboxAction::Blocked("mediaCmd")
+        );
+        assert_eq!(
+            classify_outbox_event("audioPlay", custom, true),
+            OutboxAction::Blocked("audioPlay")
+        );
+        assert_eq!(
+            classify_outbox_event("virtualIcons", custom, true),
+            OutboxAction::Blocked("virtualIcons")
+        );
+        assert_eq!(
+            classify_outbox_event("virtualBarCollapsed", custom, true),
+            OutboxAction::Blocked("virtualBarCollapsed")
+        );
+        assert_eq!(
+            classify_outbox_event("unknownEvent", custom, true),
+            OutboxAction::Ignore
+        );
+
+        // Unknown non-builtin IDs fail closed to custom policy.
+        assert_eq!(
+            ThemeCapabilities::for_theme("unregistered-theme", true),
+            ThemeCapabilities::for_custom()
+        );
+    }
 }

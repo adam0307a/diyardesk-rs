@@ -27,7 +27,7 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/DiyarDesk"
 RUST_DIR="$ROOT/native/diyardesk-gl"
 if [[ -f "$RUST_DIR/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1; then
   echo "==> Building native Rust OpenGL renderer (libdiyardesk_gl.dylib)..."
-  cargo build --release --manifest-path "$RUST_DIR/Cargo.toml"
+  cargo build --release --locked --manifest-path "$RUST_DIR/Cargo.toml"
   DYLIB_SRC="$RUST_DIR/target/release/libdiyardesk_gl.dylib"
   if [[ -f "$DYLIB_SRC" ]]; then
     cp "$DYLIB_SRC" "$APP_BUNDLE/Contents/Frameworks/libdiyardesk_gl.dylib"

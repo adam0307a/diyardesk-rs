@@ -64,7 +64,7 @@ if command -v cargo-ndk >/dev/null 2>&1; then
     cd "${CRATE_DIR}"
     CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384" \
     CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384" \
-      cargo ndk "${TARGET_ARGS[@]}" --platform "${MIN_SDK}" -o "${JNILIBS_DIR}" build --release
+      cargo ndk "${TARGET_ARGS[@]}" --platform "${MIN_SDK}" -o "${JNILIBS_DIR}" build --release --locked
   )
 else
   HOST_TAG="linux-x86_64"
@@ -124,7 +124,7 @@ else
       if [[ -n "${EXTRA_RUSTFLAGS}" ]]; then
         ENV_ARGS+=("CARGO_TARGET_${TARGET_UPPER}_RUSTFLAGS=${EXTRA_RUSTFLAGS}")
       fi
-      env "${ENV_ARGS[@]}" cargo build --release --target "${RUST_TARGET}"
+      env "${ENV_ARGS[@]}" cargo build --release --locked --target "${RUST_TARGET}"
     )
 
     mkdir -p "${JNILIBS_DIR}/${abi}"
