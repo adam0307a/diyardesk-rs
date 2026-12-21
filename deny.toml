@@ -9,7 +9,9 @@ no-default-features = false
 feature-depth = 1
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; migration to time/jiff tracked separately" },
+]
 
 [licenses]
 allow = [
