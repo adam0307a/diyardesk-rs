@@ -394,6 +394,12 @@ pub fn inspect_import_source(file_path: &Path) -> Result<ImportScanResult, Strin
     if ext == ".zip" || ext == ".deskland" {
         let f = fs::File::open(file_path).map_err(|e| e.to_string())?;
         let mut archive = zip::ZipArchive::new(f).map_err(|e| format!("Invalid ZIP: {}", e))?;
+        archive
+            .validate_header_consistency()
+            .map_err(|e| format!("Archive header mismatch: {}", e))?;
+        if archive.len() > MAX_ARCHIVE_FILES {
+            return Err(format!("Archive exceeds {} file limit.", MAX_ARCHIVE_FILES));
+        }
         let mut has_glsl = false;
         let mut has_video = false;
         let mut has_rust_src = false;
@@ -407,7 +413,10 @@ pub fn inspect_import_source(file_path: &Path) -> Result<ImportScanResult, Strin
             if entry.is_dir() {
                 continue;
             }
-            let Some(rel) = normalize_archive_rel(entry.name()) else {
+            let Ok(raw_name) = entry.name() else {
+                continue;
+            };
+            let Some(rel) = normalize_archive_rel(&raw_name) else {
                 continue;
             };
             let rel_l = rel.to_lowercase();
@@ -648,6 +657,9 @@ fn import_archive(
 ) -> Result<Value, String> {
     let f = fs::File::open(src).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(f).map_err(|e| format!("Invalid ZIP: {}", e))?;
+    archive
+        .validate_header_consistency()
+        .map_err(|e| format!("Archive header mismatch: {}", e))?;
     if archive.len() > MAX_ARCHIVE_FILES {
         return Err(format!("Archive exceeds {} file limit.", MAX_ARCHIVE_FILES));
     }
@@ -668,8 +680,11 @@ fn import_archive(
         {
             return Err("Archive contains forbidden symlink.".into());
         }
-        let Some(rel) = normalize_archive_rel(entry.name()) else {
-            return Err(format!("Archive contains unsafe path: {}", entry.name()));
+        let raw_name = entry
+            .name()
+            .map_err(|_| "Archive contains invalid entry name.".to_string())?;
+        let Some(rel) = normalize_archive_rel(&raw_name) else {
+            return Err(format!("Archive contains unsafe path: {}", raw_name));
         };
         let ext = ext_lower(Path::new(&rel));
         if !ALLOWED_ARCHIVE_EXTS.contains(&ext.as_str()) {
