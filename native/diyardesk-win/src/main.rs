@@ -84,6 +84,12 @@ fn main() {
                 }
                 return;
             }
+            "--plugin-host" => {
+                let pipe_name = args.get(i + 1).map(|s| s.as_str()).unwrap_or("");
+                let shm_name = args.get(i + 2).map(|s| s.as_str()).unwrap_or("");
+                let code = diyardesk_win::plugin_host::run_plugin_host_child(pipe_name, shm_name);
+                std::process::exit(code);
+            }
             "--ctl" => {
                 let code = handle_ctl_cli(&profile, &args[i + 1..]);
                 std::process::exit(code);

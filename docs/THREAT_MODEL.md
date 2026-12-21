@@ -40,7 +40,7 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 - **Controls:**
   1. **Directory Containment (`custom_glsl::resolve_inside_dir`):** All shader files and textures (`u_tex0..u_tex3`) are canonicalized and verified to reside strictly inside the imported theme's directory.
   2. **Windows Host Event Scoping (`native/diyardesk-win/src/daemon.rs`):** A per-theme `ThemeCapabilities` policy (`classify_outbox_event`) allows privileged outbox events (`mediaCmd`, `textFocus`/`uiTextFocus`, `audioPlay`, `virtualIcons`, `virtualBarCollapsed`) only for built-in Rust GL themes (`is_builtin_gl_theme`), denies all of them fail-closed (with throttled `[THEME]` audit logging) for custom/imported and unknown themes, restricts `moveIcons` and `hostCaps.moveIcons` strictly to `solar-system` on the primary/span wallpaper (`wi == 0`), restores icons if any restricted theme emits `moveIcons`, and resets text focus on theme switches.
-  3. **Explicit Trust Gate for Native Rust Plugins:** Desktop `.deskland`/`.zip` packages containing `Cargo.toml` or `.dll`/`.so`/`.dylib` plugins require an explicit user security confirmation before compiling or loading.
+  3. **Explicit Trust Gate & Windows `PluginHost` Isolation:** Desktop `.deskland`/`.zip` packages containing `Cargo.toml` or `.dll`/`.so`/`.dylib` plugins require an explicit user security confirmation before compiling or loading. On Windows (`native/diyardesk-win/src/plugin_host.rs`, `native/diyardesk-gl/src/custom_plugin/mod.rs`), in-process `LoadLibraryW` is disabled by default; plugins execute inside a separate `DiyarDesk.exe --plugin-host` process constrained by a Windows Job Object (`KILL_ON_JOB_CLOSE`, `ActiveProcessLimit = 1`, `512 MiB` memory limit, `25%` CPU hard cap, `DIE_ON_UNHANDLED_EXCEPTION`, UI restrictions) and stream RGBA8 frames via a current-user-SID-protected double-buffered shared memory mapping. Only scene/data messages (`settings`, `icons`, `lowMode`, `pause`, `environment`, `audioLevel`, `audio`) are forwarded — `hostCaps`/`hwnd` are filtered out.
 
 ### Surface B — Custom Theme Archive Importer (`.zip` / `.deskland`)
 - **Risk:** Path traversal (Zip Slip), symlink escape, decompression bombs, or executable/script payloads inside imported archives.
@@ -74,6 +74,6 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 
 ## 4. Residual Risks & Non-Goals
 
-1. **User-Approved Rust `cdylib` Plugins:** Native plugins run unsandboxed machine code once explicitly approved by the user. Only import third-party Rust plugin packages from trusted authors.
+1. **User-Approved Rust `cdylib` Plugins:** On Windows, plugins are crash- and resource-isolated in `--plugin-host` under a Job Object (no in-process `LoadLibraryW`), but still execute native machine code without an AppContainer/restricted-token filesystem or network sandbox; Linux/macOS still load approved plugins in-process via `dlopen`. Only import third-party Rust plugin packages from trusted authors.
 2. **LAN Transport Confidentiality:** LAN Sync uses cleartext HTTP (not TLS) on the local LAN. Do not enable LAN pairing on untrusted public Wi-Fi networks.
 3. **Unsigned Windows Binaries:** Public CI Windows installers/binaries do not currently carry a paid Authenticode certificate; always verify the published `.sha256` checksums.

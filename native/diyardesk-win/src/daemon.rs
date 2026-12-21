@@ -612,8 +612,9 @@ pub fn run_daemon(opts: DaemonOptions) -> i32 {
                 wallpapers = spawn_wallpapers(&settings, &themes_dir);
                 last_icons_json.clear();
             } else {
-                for w in &wallpapers {
+                for w in &mut wallpapers {
                     w.ensure_z_order();
+                    w.poll_plugin_health();
                 }
             }
         }

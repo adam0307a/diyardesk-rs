@@ -11,6 +11,9 @@ mod claymorph;
 mod cosmic_eye;
 mod custom_glsl;
 mod custom_plugin;
+pub use custom_plugin::{PluginFrameData, PluginFrameSlot};
+#[cfg(target_os = "windows")]
+pub use custom_plugin::StandalonePluginSession;
 mod desert;
 mod eye_within_words;
 mod gl;
@@ -134,6 +137,11 @@ pub unsafe extern "C" fn ddgl_is_native_theme(theme_id: *const c_char) -> i32 {
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn ddgl_set_in_process_plugins_allowed(allowed: i32) {
+    custom_plugin::set_in_process_plugins_allowed(allowed != 0);
+}
+
 const ENGINE_CMD_QUEUE_CAP: usize = 512;
 const ENGINE_OUTBOX_CAP: usize = 128;
 
@@ -189,6 +197,14 @@ pub(crate) fn checked_rgba_len(width: u32, height: u32) -> Option<usize> {
         return None;
     }
     Some(bytes)
+}
+
+pub fn validate_surface_dimensions(width: i32, height: i32) -> Result<(u32, u32), String> {
+    validate_dimensions(width, height)
+}
+
+pub fn checked_surface_rgba_len(width: u32, height: u32) -> Option<usize> {
+    checked_rgba_len(width, height)
 }
 
 pub(crate) enum EngineCommand {
@@ -427,6 +443,7 @@ pub(crate) fn apply_inbox_batch(st: &mut AppState, batch: InboxBatch) -> (bool, 
 pub struct GlEngine {
     inbox: Arc<(Mutex<EngineInbox>, Condvar)>,
     outbox: Arc<Mutex<VecDeque<String>>>,
+    plugin_frame: Arc<PluginFrameSlot>,
     stop_flag: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
 }
@@ -461,11 +478,13 @@ pub unsafe extern "C" fn ddgl_create(
     let dpi_scale = sanitize_dpi_scale(dpi_scale);
     let inbox = Arc::new((Mutex::new(EngineInbox::default()), Condvar::new()));
     let outbox = Arc::new(Mutex::new(VecDeque::new()));
+    let plugin_frame = Arc::new(PluginFrameSlot::new());
     let stop_flag = Arc::new(AtomicBool::new(false));
 
     let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
     let inbox_bg = Arc::clone(&inbox);
     let outbox_bg = Arc::clone(&outbox);
+    let plugin_frame_bg = Arc::clone(&plugin_frame);
     let stop_bg = Arc::clone(&stop_flag);
 
     let worker = thread::spawn(move || {
@@ -492,6 +511,7 @@ pub unsafe extern "C" fn ddgl_create(
             }
         };
         let mut state = AppState::new(width, height, dpi_scale);
+        state.plugin_frame = Some(plugin_frame_bg);
 
         let _ = init_tx.send(Ok(()));
 
@@ -597,6 +617,7 @@ pub unsafe extern "C" fn ddgl_create(
         Ok(Ok(())) => Box::into_raw(Box::new(GlEngine {
             inbox,
             outbox,
+            plugin_frame,
             stop_flag,
             worker: Some(worker),
         })),
@@ -605,6 +626,15 @@ pub unsafe extern "C" fn ddgl_create(
             let _ = worker.join();
             std::ptr::null_mut()
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub unsafe fn ddgl_plugin_frame_slot(engine: *mut GlEngine) -> Option<Arc<PluginFrameSlot>> {
+    if engine.is_null() {
+        None
+    } else {
+        Some(Arc::clone(&(&*engine).plugin_frame))
     }
 }
 

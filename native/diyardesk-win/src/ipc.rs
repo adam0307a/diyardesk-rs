@@ -156,12 +156,12 @@ fn current_user_sid_string() -> Result<String, String> {
     }
 }
 
-struct OwnedSecurityDescriptor {
+pub(crate) struct OwnedSecurityDescriptor {
     sd: PSECURITY_DESCRIPTOR,
 }
 
 impl OwnedSecurityDescriptor {
-    fn current_user_only() -> Result<Self, String> {
+    pub(crate) fn current_user_only() -> Result<Self, String> {
         let sid = current_user_sid_string()?;
         // Protected DACL granting Generic All ONLY to the current user SID (fail-closed).
         let sddl = format!("D:P(A;;GA;;;{})", sid);
@@ -177,6 +177,10 @@ impl OwnedSecurityDescriptor {
             .map_err(|e| format!("SDDL conversion failed: {}", e))?;
         }
         Ok(Self { sd })
+    }
+
+    pub(crate) fn sd(&self) -> PSECURITY_DESCRIPTOR {
+        self.sd
     }
 }
 

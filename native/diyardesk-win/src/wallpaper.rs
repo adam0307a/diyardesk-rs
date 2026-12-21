@@ -1,4 +1,5 @@
 use crate::gl_host::GlWallpaperHost;
+use crate::plugin_host::IsolatedPluginHandle;
 use crate::profile::log_write;
 use crate::themes;
 use crate::video::NativeVideoHost;
@@ -403,6 +404,7 @@ pub struct WallpaperWindow {
     pub defview: HWND,
     pub progman: HWND,
     pub gl: Option<GlWallpaperHost>,
+    pub plugin_host: Option<IsolatedPluginHandle>,
     pub video: NativeVideoHost,
     pub paused: bool,
     pub low_mode: bool,
@@ -562,6 +564,7 @@ impl WallpaperWindow {
             defview,
             progman,
             gl,
+            plugin_host: None,
             video: NativeVideoHost::empty(),
             paused: false,
             low_mode,
@@ -608,6 +611,9 @@ impl WallpaperWindow {
     ) {
         self.current_theme = theme_id.to_string();
         if themes::is_native_video_theme(themes_dir, theme_id) {
+            if let Some(mut ph) = self.plugin_host.take() {
+                ph.shutdown();
+            }
             if let Some(ref gl) = self.gl {
                 gl.set_paused(true);
             }
@@ -620,10 +626,59 @@ impl WallpaperWindow {
         }
 
         self.video.stop();
+        let custom_msg = themes::build_custom_gl_message(themes_dir, theme_id);
+        let rust_plugin_target = custom_msg.as_deref().and_then(|raw| {
+            let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+            if v.get("engine").and_then(|x| x.as_str()) == Some("opengl-rust") {
+                let dir = v.get("dir").and_then(|x| x.as_str())?.to_string();
+                let entry = v.get("entry").and_then(|x| x.as_str())?.to_string();
+                Some((std::path::PathBuf::from(dir), entry))
+            } else {
+                None
+            }
+        });
+        if let Some((ref dir, ref entry)) = rust_plugin_target {
+            let reuse = self
+                .plugin_host
+                .as_mut()
+                .is_some_and(|ph| ph.matches(dir, entry) && ph.is_alive());
+            if !reuse {
+                if let Some(mut old) = self.plugin_host.take() {
+                    old.shutdown();
+                }
+                if let Some(slot) = self.gl.as_ref().and_then(|g| g.plugin_frame_slot()) {
+                    match IsolatedPluginHandle::start(
+                        dir,
+                        entry,
+                        self.monitor.width(),
+                        self.monitor.height(),
+                        self.monitor.dpi_scale,
+                        slot,
+                    ) {
+                        Ok(ph) => {
+                            ph.set_low_mode(self.low_mode);
+                            ph.set_paused(self.paused);
+                            ph.send_json(settings_msg);
+                            self.plugin_host = Some(ph);
+                        }
+                        Err(e) => {
+                            log_write(&format!("[PLUGIN] Failed to start isolated host: {e}"));
+                        }
+                    }
+                }
+            } else if let Some(ref ph) = self.plugin_host {
+                ph.set_low_mode(self.low_mode);
+                ph.set_paused(self.paused);
+                ph.send_json(settings_msg);
+            }
+        } else if let Some(mut old) = self.plugin_host.take() {
+            old.shutdown();
+        }
+
         if let Some(ref gl) = self.gl {
             gl.post_json(transition_msg);
-            if let Some(custom_msg) = themes::build_custom_gl_message(themes_dir, theme_id) {
-                gl.post_json(&custom_msg);
+            if let Some(ref msg) = custom_msg {
+                gl.post_json(msg);
             } else {
                 let msg = serde_json::json!({ "t": "theme", "id": theme_id }).to_string();
                 gl.post_json(&msg);
@@ -638,6 +693,9 @@ impl WallpaperWindow {
             if let Some(ref gl) = self.gl {
                 gl.post_json(json);
             }
+            if let Some(ref ph) = self.plugin_host {
+                ph.send_json(json);
+            }
         }
     }
 
@@ -648,12 +706,18 @@ impl WallpaperWindow {
         } else if let Some(ref gl) = self.gl {
             gl.set_paused(paused);
         }
+        if let Some(ref ph) = self.plugin_host {
+            ph.set_paused(paused);
+        }
     }
 
     pub fn set_low_mode(&mut self, low: bool) {
         self.low_mode = low;
         if let Some(ref gl) = self.gl {
             gl.set_low_mode(low);
+        }
+        if let Some(ref ph) = self.plugin_host {
+            ph.set_low_mode(low);
         }
     }
 
@@ -663,7 +727,20 @@ impl WallpaperWindow {
         }
     }
 
+    pub fn poll_plugin_health(&mut self) {
+        let dead = self.plugin_host.as_mut().is_some_and(|ph| !ph.is_alive());
+        if dead {
+            if let Some(mut ph) = self.plugin_host.take() {
+                log_write("[PLUGIN] Isolated plugin host exited; showing fallback shader");
+                ph.shutdown();
+            }
+        }
+    }
+
     pub fn shutdown(&mut self) {
+        if let Some(mut ph) = self.plugin_host.take() {
+            ph.shutdown();
+        }
         self.video.stop();
         self.gl = None;
         if !self.hwnd.0.is_null() {

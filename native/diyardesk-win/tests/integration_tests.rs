@@ -443,3 +443,73 @@ fn every_windows_ui_key_exists_in_all_eight_languages() {
         assert!(missing.is_empty(), "{code} is missing UI keys: {missing:?}");
     }
 }
+
+/// Opt-in end-to-end GPU test for Windows `--plugin-host` isolation.
+/// Requires `DIYARDESK_TEST_PLUGIN_DLL` (ABI v1 plugin clearing FBO 0 to (1.0, 0.25, 0.1, 1.0)
+/// and calling `abort()` when sent `{"t":"settings","v":{"crash":1}}`).
+#[test]
+#[ignore]
+fn isolated_plugin_host_renders_and_survives_plugin_crash() {
+    use diyardesk_gl::PluginFrameSlot;
+    use diyardesk_win::plugin_host::IsolatedPluginHandle;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    let dll = PathBuf::from(
+        std::env::var("DIYARDESK_TEST_PLUGIN_DLL").expect("DIYARDESK_TEST_PLUGIN_DLL not set"),
+    );
+    let exe = PathBuf::from(env!("CARGO_BIN_EXE_DiyarDesk"));
+    let theme_dir = dll.parent().expect("dll parent dir");
+    let entry = dll.file_name().expect("dll file name").to_str().unwrap();
+
+    let slot = Arc::new(PluginFrameSlot::new());
+    let mut handle = IsolatedPluginHandle::start_with_exe(
+        &exe,
+        theme_dir,
+        entry,
+        128,
+        128,
+        1.0,
+        Arc::clone(&slot),
+    )
+    .expect("start isolated plugin host");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let frame = loop {
+        if let Some(f) = slot.latest() {
+            break f;
+        }
+        assert!(handle.is_alive(), "plugin host exited before first frame");
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for plugin frame"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!((frame.width, frame.height), (128, 128));
+    assert_eq!(frame.rgba.len(), 128 * 128 * 4);
+    // Clear color (1.0, 0.25, 0.1, 1.0) -> RGBA8 (~255, ~64, ~26, 255).
+    assert!(frame.rgba[0] >= 250, "red channel got {}", frame.rgba[0]);
+    assert!(
+        (58..=70).contains(&frame.rgba[1]),
+        "green channel got {}",
+        frame.rgba[1]
+    );
+    assert!(
+        (20..=32).contains(&frame.rgba[2]),
+        "blue channel got {}",
+        frame.rgba[2]
+    );
+    assert_eq!(frame.rgba[3], 255, "alpha channel got {}", frame.rgba[3]);
+
+    // Trigger abort() inside the plugin DLL and confirm the parent survives and detects exit.
+    handle.send_json(r#"{"t":"settings","v":{"crash":1}}"#);
+    let crash_deadline = Instant::now() + Duration::from_secs(4);
+    while handle.is_alive() && Instant::now() < crash_deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(!handle.is_alive(), "crashed plugin host should exit");
+    handle.shutdown();
+    assert!(slot.latest().is_none(), "shutdown must clear stale frame");
+}

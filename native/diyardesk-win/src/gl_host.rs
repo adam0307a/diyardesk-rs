@@ -70,6 +70,10 @@ impl GlWallpaperHost {
         }
     }
 
+    pub fn plugin_frame_slot(&self) -> Option<std::sync::Arc<diyardesk_gl::PluginFrameSlot>> {
+        unsafe { diyardesk_gl::ddgl_plugin_frame_slot(self.ptr) }
+    }
+
     pub fn poll_events(&self) -> Vec<String> {
         let mut out = Vec::new();
         let mut buf = vec![0u8; 32768];

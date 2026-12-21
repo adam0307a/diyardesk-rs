@@ -41,5 +41,5 @@ For full trust boundaries, attack surfaces, and residual risks, see [docs/THREAT
 
 ## Scope Notes
 
-- User-imported Rust `cdylib` plugins execute unsandboxed native machine code and are gated behind an explicit security prompt; only import third-party plugins from sources you trust.
+- User-imported Rust `cdylib` plugins require an explicit security prompt. On Windows, they are isolated in a separate `DiyarDesk.exe --plugin-host` child process under a Job Object (512 MiB memory cap, 25% CPU hard cap, `ActiveProcessLimit = 1`, `KILL_ON_JOB_CLOSE`, UI restrictions, double-buffered RGBA8 shared memory), and in-process `LoadLibraryW` is disabled by default. Because plugins still execute native machine code without an AppContainer/network sandbox (and Linux/macOS still load them in-process), only import third-party plugins from sources you trust.
 - Windows release binaries are currently built in public CI without a paid Authenticode certificate; always verify release SHA-256 checksums published alongside each GitHub Release.
