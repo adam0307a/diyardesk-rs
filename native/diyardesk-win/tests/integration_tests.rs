@@ -3,7 +3,9 @@ use diyardesk_win::i18n::{resolve_lang, I18n, SUPPORTED_LANGS};
 use diyardesk_win::icons::win_icons::build_icons_message;
 use diyardesk_win::icons::{IconRect, IconSnapshot, IconSnapshotStore, SavedIconPos};
 use diyardesk_win::ipc::{send_ipc_request, IpcServer};
-use diyardesk_win::lan_sync::{compute_hmac_hex, LanSyncServer};
+use diyardesk_win::lan_sync::{
+    compute_auth_proof, derive_session_key, sign_request, LanSyncServer,
+};
 use diyardesk_win::profile::{export_diagnostics_zip, InstallProfile};
 use diyardesk_win::settings::Settings;
 use diyardesk_win::themes;
@@ -143,50 +145,82 @@ fn lan_sync_v3_enforces_replay_protection_and_brute_force_lockout() {
     let snap = srv.snapshot();
     let port = srv.port();
 
-    let send_raw = |req: &str| -> u16 {
+    let send_raw = |req: &str| -> (u16, String) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(req.as_bytes()).unwrap();
         let mut resp = String::new();
         let _ = s.read_to_string(&mut resp);
-        resp.lines()
+        let code = resp
+            .lines()
             .next()
             .and_then(|l| l.split_whitespace().nth(1))
             .and_then(|c| c.parse().ok())
-            .unwrap_or(0)
+            .unwrap_or(0);
+        let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (code, body)
     };
 
-    // 1. Valid HMAC-signed GET /pair/info succeeds once, then identical nonce is rejected as replay (401).
+    // 1. Obtain challenge nonce and authenticate with LAN Sync v3 proof.
+    let (code, chal_body) = send_raw("GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert_eq!(code, 200);
+    let chal: Value = serde_json::from_str(&chal_body).unwrap();
+    let nonce = chal["nonce"].as_str().unwrap();
+    let client_nonce = "00112233445566778899aabbccddeeff";
+    let proof = compute_auth_proof(&snap.secret, nonce, client_nonce);
+    let auth_body =
+        json!({ "nonce": nonce, "clientNonce": client_nonce, "proof": proof }).to_string();
+    let auth_req = format!(
+        "POST /pair/auth HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{}",
+        auth_body.len(),
+        auth_body
+    );
+    let (code, auth_resp_body) = send_raw(&auth_req);
+    assert_eq!(code, 200);
+    let auth_v: Value = serde_json::from_str(&auth_resp_body).unwrap();
+    let session_id = auth_v["sessionId"].as_str().unwrap();
+    let session_key = derive_session_key(&snap.secret, nonce, client_nonce);
+
+    // 2. Send 515 unique signed requests (> MAX_SEEN_REQ_NONCES = 512) and verify the newest
+    // nonce is still rejected on replay (proving single-entry eviction, not full cache clear).
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
-        .as_secs();
-    let nonce = "unique-nonce-001";
-    let sig = compute_hmac_hex(&snap.secret, &format!("GET:/pair/info:{}:{}", ts, nonce));
-    let signed_req = format!(
-        "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nX-DiyarDesk-Ts: {}\r\nX-DiyarDesk-Nonce: {}\r\nX-DiyarDesk-Sig: {}\r\n\r\n",
-        ts, nonce, sig
-    );
-    assert_eq!(send_raw(&signed_req), 200);
+        .as_secs() as i64;
+    let mut last_req = String::new();
+    for i in 0..515u64 {
+        let req_nonce = format!("{:032x}", i + 1);
+        let sig = sign_request("GET", "/pair/info", ts, &req_nonce, b"", &session_key);
+        let req = format!(
+            "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\n\r\n",
+            session_id, ts, req_nonce, sig
+        );
+        assert_eq!(send_raw(&req).0, 200, "request {} should succeed", i);
+        if i == 514 {
+            last_req = req;
+        }
+    }
     assert_eq!(
-        send_raw(&signed_req),
-        401,
-        "replayed nonce must be rejected"
+        send_raw(&last_req).0,
+        403,
+        "replayed recent nonce must still be rejected after cache saturation"
     );
 
-    // 2. 5 failed /pair/auth attempts trigger HTTP 429 rate-limit lockout for that IP.
-    let bad_body = json!({ "nonce": "fake", "proof": "0000" }).to_string();
+    // 3. Remaining 4 failed /pair/auth attempts reach MAX_FAILS_PER_IP = 5; next hits 410 lockout.
+    let bad_body =
+        json!({ "nonce": "0000000000000000", "clientNonce": "0000000000000000", "proof": "0".repeat(64) })
+            .to_string();
     let bad_req = format!(
         "POST /pair/auth HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{}",
         bad_body.len(),
         bad_body
     );
-    for _ in 0..5 {
-        assert_eq!(send_raw(&bad_req), 401);
+    for _ in 0..4 {
+        assert_eq!(send_raw(&bad_req).0, 403);
     }
     assert_eq!(
-        send_raw(&bad_req),
-        429,
-        "6th failed attempt must hit 429 lockout"
+        send_raw(&bad_req).0,
+        410,
+        "6th failed attempt must hit 410 lockout"
     );
 
     srv.stop();

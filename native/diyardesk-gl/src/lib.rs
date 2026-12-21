@@ -137,6 +137,60 @@ pub unsafe extern "C" fn ddgl_is_native_theme(theme_id: *const c_char) -> i32 {
 const ENGINE_CMD_QUEUE_CAP: usize = 512;
 const ENGINE_OUTBOX_CAP: usize = 128;
 
+pub(crate) const MIN_DIM_PX: i32 = 64;
+pub(crate) const MAX_DIM_PX: u32 = 16_384;
+/// Upper bound on framebuffer pixel count (64 MP -> 256 MiB RGBA8, safely under `i32::MAX`).
+pub(crate) const MAX_PIXELS: u64 = 64_000_000;
+pub(crate) const MIN_DPI_SCALE: f32 = 0.5;
+pub(crate) const MAX_DPI_SCALE: f32 = 8.0;
+
+pub(crate) fn sanitize_dpi_scale(dpi_scale: f32) -> f32 {
+    if !dpi_scale.is_finite() {
+        1.0
+    } else {
+        dpi_scale.clamp(MIN_DPI_SCALE, MAX_DPI_SCALE)
+    }
+}
+
+pub(crate) fn validate_dimensions(width: i32, height: i32) -> Result<(u32, u32), String> {
+    if width <= 0 || height <= 0 {
+        return Err(format!("invalid dimensions: {}x{}", width, height));
+    }
+    let w = width as u32;
+    let h = height as u32;
+    if w > MAX_DIM_PX || h > MAX_DIM_PX {
+        return Err(format!(
+            "dimensions exceed maximum {}x{}: {}x{}",
+            MAX_DIM_PX, MAX_DIM_PX, w, h
+        ));
+    }
+    let pixels = (w as u64)
+        .checked_mul(h as u64)
+        .ok_or_else(|| format!("pixel count overflow: {}x{}", w, h))?;
+    if pixels > MAX_PIXELS {
+        return Err(format!(
+            "pixel count {} exceeds maximum {} ({}x{})",
+            pixels, MAX_PIXELS, w, h
+        ));
+    }
+    Ok((w, h))
+}
+
+pub(crate) fn checked_rgba_len(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 || width > MAX_DIM_PX || height > MAX_DIM_PX {
+        return None;
+    }
+    let pixels = (width as u64).checked_mul(height as u64)?;
+    if pixels > MAX_PIXELS {
+        return None;
+    }
+    let bytes = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if bytes > i32::MAX as usize {
+        return None;
+    }
+    Some(bytes)
+}
+
 pub(crate) enum EngineCommand {
     Resize {
         width: i32,
@@ -196,9 +250,12 @@ pub(crate) fn apply_engine_command(st: &mut AppState, cmd: EngineCommand) -> boo
             height,
             dpi_scale,
         } => {
-            st.width_px = width.max(64);
-            st.height_px = height.max(64);
-            st.dpi_scale = dpi_scale.max(0.5);
+            let Ok((w, h)) = validate_dimensions(width, height) else {
+                return false;
+            };
+            st.width_px = (w as i32).max(MIN_DIM_PX);
+            st.height_px = (h as i32).max(MIN_DIM_PX);
+            st.dpi_scale = sanitize_dpi_scale(dpi_scale);
             st.recompute_layout();
             true
         }
@@ -396,6 +453,12 @@ pub unsafe extern "C" fn ddgl_create(
     if hwnd == 0 {
         return std::ptr::null_mut();
     }
+    let Ok((w, h)) = validate_dimensions(width, height) else {
+        return std::ptr::null_mut();
+    };
+    let width = (w as i32).max(MIN_DIM_PX);
+    let height = (h as i32).max(MIN_DIM_PX);
+    let dpi_scale = sanitize_dpi_scale(dpi_scale);
     let inbox = Arc::new((Mutex::new(EngineInbox::default()), Condvar::new()));
     let outbox = Arc::new(Mutex::new(VecDeque::new()));
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -664,6 +727,10 @@ pub(crate) unsafe fn create_embedded_engine_checked(
     height: i32,
     dpi_scale: f32,
 ) -> Result<*mut GlEmbeddedEngine, String> {
+    let (w, h) = validate_dimensions(width, height)?;
+    let width = (w as i32).max(MIN_DIM_PX);
+    let height = (h as i32).max(MIN_DIM_PX);
+    let dpi_scale = sanitize_dpi_scale(dpi_scale);
     let gl = GlFns::load()?;
     let renderer = Renderer::new(&gl)?;
     let state = AppState::new(width, height, dpi_scale);
@@ -706,10 +773,13 @@ pub unsafe extern "C" fn ddgl_embedded_resize(
     if engine.is_null() {
         return;
     }
+    let Ok((w, h)) = validate_dimensions(width, height) else {
+        return;
+    };
     let eng = &mut *engine;
-    eng.state.width_px = width.max(64);
-    eng.state.height_px = height.max(64);
-    eng.state.dpi_scale = dpi_scale.max(0.5);
+    eng.state.width_px = (w as i32).max(MIN_DIM_PX);
+    eng.state.height_px = (h as i32).max(MIN_DIM_PX);
+    eng.state.dpi_scale = sanitize_dpi_scale(dpi_scale);
     eng.state.recompute_layout();
 }
 
@@ -849,9 +919,14 @@ pub unsafe extern "C" fn ddgl_embedded_read_rgba(
         return 0;
     }
     let eng = &mut *engine;
-    let w = eng.state.width_px.max(1) as usize;
-    let h = eng.state.height_px.max(1) as usize;
-    let needed = w.saturating_mul(h).saturating_mul(4);
+    let Ok((w_u32, h_u32)) = validate_dimensions(eng.state.width_px, eng.state.height_px) else {
+        return 0;
+    };
+    let Some(needed) = checked_rgba_len(w_u32, h_u32) else {
+        return 0;
+    };
+    let w = w_u32 as usize;
+    let h = h_u32 as usize;
     if (buf_len as usize) < needed {
         return 0;
     }
@@ -896,14 +971,18 @@ pub unsafe extern "C" fn ddgl_embedded_render_png(
         return 0;
     };
     let eng = &mut *engine;
-    let w = eng.state.width_px.max(1) as usize;
-    let h = eng.state.height_px.max(1) as usize;
-    let mut rgba = vec![0u8; w * h * 4];
-    let n = ddgl_embedded_read_rgba(engine, target_fbo, rgba.as_mut_ptr(), rgba.len() as i32);
+    let Ok((w, h)) = validate_dimensions(eng.state.width_px, eng.state.height_px) else {
+        return 0;
+    };
+    let Some(needed) = checked_rgba_len(w, h) else {
+        return 0;
+    };
+    let mut rgba = vec![0u8; needed];
+    let n = ddgl_embedded_read_rgba(engine, target_fbo, rgba.as_mut_ptr(), needed as i32);
     if n <= 0 {
         return 0;
     }
-    if image::save_buffer(path, &rgba, w as u32, h as u32, image::ColorType::Rgba8).is_ok() {
+    if image::save_buffer(path, &rgba, w, h, image::ColorType::Rgba8).is_ok() {
         1
     } else {
         0
@@ -933,8 +1012,11 @@ struct HeadlessInner {
 #[cfg(not(target_os = "windows"))]
 impl HeadlessInner {
     unsafe fn ensure_fbo(&mut self, w: i32, h: i32) -> bool {
-        let w = w.max(64);
-        let h = h.max(64);
+        let Ok((wu, hu)) = validate_dimensions(w, h) else {
+            return false;
+        };
+        let w = (wu as i32).max(MIN_DIM_PX);
+        let h = (hu as i32).max(MIN_DIM_PX);
         if self.fbo != 0 && self.fbo_w == w && self.fbo_h == h {
             return true;
         }
@@ -1034,7 +1116,11 @@ impl HeadlessInner {
         (self.gl.BindFramebuffer)(gl::GL_FRAMEBUFFER, 0);
         (self.gl.Finish)();
 
-        let needed = (w as usize) * (h as usize) * 4;
+        let Some(needed) = checked_rgba_len(w as u32, h as u32) else {
+            drop(_guard);
+            self.ctx.release_current();
+            return None;
+        };
         if self.scratch.len() != needed {
             self.scratch.resize(needed, 0);
         }
@@ -1065,6 +1151,12 @@ pub unsafe extern "C" fn ddgl_headless_create(
     height: i32,
     dpi_scale: f32,
 ) -> *mut GlHeadlessEngine {
+    let Ok((w, h)) = validate_dimensions(width, height) else {
+        return std::ptr::null_mut();
+    };
+    let width = (w as i32).max(MIN_DIM_PX);
+    let height = (h as i32).max(MIN_DIM_PX);
+    let dpi_scale = sanitize_dpi_scale(dpi_scale);
     let ctx = match EglHeadlessContext::create() {
         Ok(c) => c,
         Err(_) => return std::ptr::null_mut(),
@@ -1144,9 +1236,12 @@ pub unsafe extern "C" fn ddgl_headless_resize(
         return;
     }
     if let Ok(mut inner) = (&*engine).inner.lock() {
-        inner.state.width_px = width.max(64);
-        inner.state.height_px = height.max(64);
-        inner.state.dpi_scale = dpi_scale.max(0.5);
+        let Ok((w, h)) = validate_dimensions(width, height) else {
+            return;
+        };
+        inner.state.width_px = (w as i32).max(MIN_DIM_PX);
+        inner.state.height_px = (h as i32).max(MIN_DIM_PX);
+        inner.state.dpi_scale = sanitize_dpi_scale(dpi_scale);
         inner.state.recompute_layout();
     }
 }
@@ -1269,7 +1364,9 @@ pub unsafe extern "C" fn ddgl_headless_render_rgba(
     let Some((w, h)) = inner.render_to_scratch(dt) else {
         return 0;
     };
-    let needed = w * h * 4;
+    let Some(needed) = checked_rgba_len(w as u32, h as u32) else {
+        return 0;
+    };
     if (buf_len as usize) < needed {
         return 0;
     }
@@ -1297,7 +1394,10 @@ pub unsafe extern "C" fn ddgl_headless_render_png(
     let Some((w, h)) = inner.render_to_scratch(dt) else {
         return 0;
     };
-    let mut flipped = vec![0u8; w * h * 4];
+    let Some(needed) = checked_rgba_len(w as u32, h as u32) else {
+        return 0;
+    };
+    let mut flipped = vec![0u8; needed];
     flip_rgba_vertical(&inner.scratch, &mut flipped, w, h);
     if image::save_buffer(path, &flipped, w as u32, h as u32, image::ColorType::Rgba8).is_ok() {
         1
@@ -1314,6 +1414,53 @@ pub(crate) fn skip_gpu_tests_in_headless_ci() -> bool {
 #[cfg(test)]
 mod engine_loop_tests {
     use super::*;
+
+    #[test]
+    fn dimension_and_dpi_validation_enforces_bounds() {
+        assert_eq!(validate_dimensions(1920, 1080), Ok((1920, 1080)));
+        assert_eq!(validate_dimensions(7680, 4320), Ok((7680, 4320)));
+        assert_eq!(validate_dimensions(11520, 2160), Ok((11520, 2160)));
+        assert_eq!(validate_dimensions(16384, 3840), Ok((16384, 3840)));
+        assert!(validate_dimensions(0, 1080).is_err());
+        assert!(validate_dimensions(-1, 600).is_err());
+        assert!(validate_dimensions(1920, -10).is_err());
+        assert!(validate_dimensions(i32::MAX, i32::MAX).is_err());
+        assert!(validate_dimensions(50_000, 50_000).is_err());
+        assert!(validate_dimensions(16_385, 100).is_err());
+        assert!(validate_dimensions(16_384, 16_384).is_err());
+
+        assert_eq!(checked_rgba_len(1920, 1080), Some(1920 * 1080 * 4));
+        assert_eq!(checked_rgba_len(8000, 8000), Some(256_000_000));
+        assert_eq!(checked_rgba_len(16_384, 16_384), None);
+        assert_eq!(checked_rgba_len(50_000, 50_000), None);
+        assert_eq!(checked_rgba_len(u32::MAX, u32::MAX), None);
+        assert_eq!(checked_rgba_len(0, 100), None);
+
+        assert!((sanitize_dpi_scale(1.5) - 1.5).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(0.1) - MIN_DPI_SCALE).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(-3.0) - MIN_DPI_SCALE).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(20.0) - MAX_DPI_SCALE).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(f32::NAN) - 1.0).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(f32::INFINITY) - 1.0).abs() < 1e-6);
+        assert!((sanitize_dpi_scale(f32::NEG_INFINITY) - 1.0).abs() < 1e-6);
+
+        let mut st = AppState::new(800, 600, 1.0);
+        assert!(!apply_engine_command(
+            &mut st,
+            EngineCommand::Resize {
+                width: 50_000,
+                height: 50_000,
+                dpi_scale: f32::INFINITY,
+            }
+        ));
+        assert_eq!(st.width_px, 800);
+        assert_eq!(st.height_px, 600);
+        assert!((st.dpi_scale - 1.0).abs() < 1e-6);
+
+        let clamped = AppState::new(50_000, -10, f32::NAN);
+        assert!(validate_dimensions(clamped.width_px, clamped.height_px).is_ok());
+        assert!((clamped.dpi_scale - 1.0).abs() < 1e-6);
+    }
 
     #[test]
     fn target_frame_duration_profiles() {

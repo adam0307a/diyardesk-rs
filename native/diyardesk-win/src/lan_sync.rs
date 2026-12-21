@@ -1,23 +1,36 @@
 use crate::profile::{hex_lower, log_write};
+use crate::themes::{load_custom_themes, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES};
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use serde_json::{json, Value};
-use sha2::Sha256;
-use std::collections::{HashMap, HashSet};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type HmacSha256 = Hmac<Sha256>;
 
 const SESSION_TTL_SECS: u64 = 600; // 10 minutes
+const CHALLENGE_TTL_SECS: u64 = 60;
+const MAX_CLOCK_SKEW_SECS: i64 = 120;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-const MAX_BODY_BYTES: usize = 256 * 1024;
+const MAX_AUTH_BODY_BYTES: usize = 4 * 1024;
+const MAX_HANDOFF_BYTES: usize = 262_144;
 const MAX_FAILS_PER_IP: u32 = 5;
 const MAX_GLOBAL_FAILS: u32 = 50;
+const MAX_TRACKED_FAILED_IPS: usize = 64;
+const MAX_PENDING_NONCES: usize = 16;
+const MAX_ACTIVE_SESSIONS: usize = 8;
+const MAX_SEEN_REQ_NONCES: usize = 512;
+const MAX_CONCURRENT_CONNS: usize = 16;
+const CONN_TOTAL_DEADLINE: Duration = Duration::from_secs(10);
+const DEVICE_LOCAL_PARAMS: &[&str] = &["audioFile"];
 
 #[derive(Clone, Debug)]
 pub struct LanSyncSnapshot {
@@ -35,46 +48,84 @@ pub struct LanHandoffPayload {
     pub params: serde_json::Map<String, Value>,
 }
 
+struct LanSession {
+    key: [u8; 32],
+    expires_at: Instant,
+    /// Maps lowercase request nonce -> Unix expiry timestamp (`ts + MAX_CLOCK_SKEW_SECS`).
+    seen_nonces: HashMap<String, i64>,
+}
+
 struct LanState {
     secret: String,
-    pin: String,
     host_ip: String,
     port: u16,
-    started_at: Instant,
+    expires_at: Instant,
     active_theme: String,
     active_params: Value,
     themes_dir: PathBuf,
     challenges: HashMap<String, Instant>,
-    sessions: HashMap<String, Instant>,
-    used_nonces: HashSet<String>,
+    sessions: HashMap<String, LanSession>,
     ip_fails: HashMap<String, u32>,
     global_fails: u32,
+}
+
+impl LanState {
+    fn is_locked_out(&self, peer_ip: &str, now: Instant) -> bool {
+        now >= self.expires_at
+            || self.global_fails >= MAX_GLOBAL_FAILS
+            || self.ip_fails.get(peer_ip).copied().unwrap_or(0) >= MAX_FAILS_PER_IP
+    }
+
+    fn record_failure(&mut self, peer_ip: &str) {
+        self.global_fails = self.global_fails.saturating_add(1);
+        let ip = if peer_ip.is_empty() {
+            "unknown"
+        } else {
+            peer_ip
+        };
+        if !self.ip_fails.contains_key(ip) && self.ip_fails.len() >= MAX_TRACKED_FAILED_IPS {
+            if let Some(lowest_ip) = self
+                .ip_fails
+                .iter()
+                .min_by_key(|(_, count)| *count)
+                .map(|(k, _)| k.clone())
+            {
+                self.ip_fails.remove(&lowest_ip);
+            }
+        }
+        let entry = self.ip_fails.entry(ip.to_string()).or_insert(0);
+        *entry = entry.saturating_add(1);
+    }
+}
+
+struct ConnGuard(Arc<AtomicUsize>);
+
+impl Drop for ConnGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 pub struct LanSyncServer {
     stop: Arc<AtomicBool>,
     state: Arc<Mutex<LanState>>,
     port: u16,
+    accept_thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl LanSyncServer {
-    /// Starts pairing, reachable from the local network. Only called when the user presses
-    /// "Start pairing": listening on the network is what makes Windows Firewall ask for
-    /// permission, so it must never happen at app start.
+    /// Starts pairing on the detected active LAN IPv4 interface (with loopback fallback).
+    /// Only called when the user explicitly clicks "Start pairing".
     pub fn start(
         active_theme: String,
         active_params: Value,
         themes_dir: PathBuf,
     ) -> Result<(Self, mpsc::Receiver<LanHandoffPayload>), String> {
-        Self::start_on(
-            Ipv4Addr::UNSPECIFIED,
-            active_theme,
-            active_params,
-            themes_dir,
-        )
+        let lan_ip: Ipv4Addr = detect_lan_ip().parse().unwrap_or(Ipv4Addr::LOCALHOST);
+        Self::start_on(lan_ip, active_theme, active_params, themes_dir)
     }
 
-    /// Same server, reachable from this machine only (tests): no firewall prompt.
+    /// Starts the server on loopback only (for tests — avoids firewall prompts).
     pub fn start_loopback(
         active_theme: String,
         active_params: Value,
@@ -89,39 +140,35 @@ impl LanSyncServer {
         active_params: Value,
         themes_dir: PathBuf,
     ) -> Result<(Self, mpsc::Receiver<LanHandoffPayload>), String> {
-        let listener =
-            TcpListener::bind((bind_ip, 0)).map_err(|e| format!("TCP bind failed: {}", e))?;
+        let (listener, actual_ip) = match TcpListener::bind((bind_ip, 0)) {
+            Ok(l) => (l, bind_ip),
+            Err(_) if !bind_ip.is_loopback() => {
+                let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                    .map_err(|e| format!("TCP bind failed: {}", e))?;
+                (l, Ipv4Addr::LOCALHOST)
+            }
+            Err(e) => return Err(format!("TCP bind failed: {}", e)),
+        };
         listener
             .set_nonblocking(true)
             .map_err(|e| format!("set_nonblocking failed: {}", e))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let host_ip = if bind_ip.is_loopback() {
-            bind_ip.to_string()
-        } else {
-            detect_lan_ip()
-        };
+        let host_ip = actual_ip.to_string();
 
         let mut sec_bytes = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut sec_bytes);
         let secret = hex_lower(&sec_bytes);
 
-        let mut pin_bytes = [0u8; 4];
-        rand::thread_rng().fill_bytes(&mut pin_bytes);
-        let pin_num = u32::from_le_bytes(pin_bytes) % 1_000_000;
-        let pin = format!("{:06}", pin_num);
-
         let state = Arc::new(Mutex::new(LanState {
             secret,
-            pin,
             host_ip: host_ip.clone(),
             port,
-            started_at: Instant::now(),
+            expires_at: Instant::now() + Duration::from_secs(SESSION_TTL_SECS),
             active_theme,
             active_params,
             themes_dir,
             challenges: HashMap::new(),
             sessions: HashMap::new(),
-            used_nonces: HashSet::new(),
             ip_fails: HashMap::new(),
             global_fails: 0,
         }));
@@ -131,7 +178,7 @@ impl LanSyncServer {
 
         let stop_c = stop.clone();
         let state_c = state.clone();
-        std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("diyardesk-lansync".into())
             .spawn(move || {
                 accept_loop(listener, stop_c, state_c, handoff_tx);
@@ -142,7 +189,15 @@ impl LanSyncServer {
             "LAN Sync v3 listening on http://{}:{}",
             host_ip, port
         ));
-        Ok((Self { stop, state, port }, handoff_rx))
+        Ok((
+            Self {
+                stop,
+                state,
+                port,
+                accept_thread: Mutex::new(Some(handle)),
+            },
+            handoff_rx,
+        ))
     }
 
     pub fn update_active_theme(&self, theme: &str, params: Value) {
@@ -155,18 +210,21 @@ impl LanSyncServer {
     pub fn snapshot(&self) -> LanSyncSnapshot {
         let running = !self.stop.load(Ordering::Relaxed);
         if let Ok(st) = self.state.lock() {
-            let elapsed = st.started_at.elapsed().as_secs();
-            let rem = SESSION_TTL_SECS.saturating_sub(elapsed);
-            let active = running && rem > 0;
+            let rem = st
+                .expires_at
+                .saturating_duration_since(Instant::now())
+                .as_secs();
+            let active = running && rem > 0 && st.global_fails < MAX_GLOBAL_FAILS;
             let url = format!("http://{}:{}", st.host_ip, st.port);
             let pair_uri = format!(
-                "diyardesk://pair?v=3&host={}&port={}&pin={}&secret={}",
-                st.host_ip, st.port, st.pin, st.secret
+                "diyardesk://pair?host={}&port={}&secret={}",
+                st.host_ip, st.port, st.secret
             );
             LanSyncSnapshot {
                 active,
                 url,
-                pin: st.pin.clone(),
+                // Matches Linux/Android v3: `pin` carries the 128-bit hex pairing secret.
+                pin: st.secret.clone(),
                 secret: st.secret.clone(),
                 pair_uri,
                 remaining_secs: rem,
@@ -189,6 +247,10 @@ impl LanSyncServer {
 
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
+        let handle = self.accept_thread.lock().ok().and_then(|mut g| g.take());
+        if let Some(h) = handle {
+            let _ = h.join();
+        }
     }
 }
 
@@ -200,11 +262,13 @@ impl Drop for LanSyncServer {
 
 fn detect_lan_ip() -> String {
     if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("8.8.8.8:80").is_ok() {
+        // TEST-NET-1 documentation IP (no packets sent; selects primary LAN routing interface).
+        if sock.connect("192.0.2.1:80").is_ok() {
             if let Ok(addr) = sock.local_addr() {
-                let ip = addr.ip().to_string();
-                if !ip.starts_with("127.") && ip != "0.0.0.0" {
-                    return ip;
+                if let IpAddr::V4(v4) = addr.ip() {
+                    if !v4.is_loopback() && !v4.is_unspecified() {
+                        return v4.to_string();
+                    }
                 }
             }
         }
@@ -218,10 +282,11 @@ fn accept_loop(
     state: Arc<Mutex<LanState>>,
     handoff_tx: mpsc::Sender<LanHandoffPayload>,
 ) {
+    let active_conns = Arc::new(AtomicUsize::new(0));
     while !stop.load(Ordering::Relaxed) {
         let expired = state
             .lock()
-            .map(|st| st.started_at.elapsed().as_secs() >= SESSION_TTL_SECS)
+            .map(|st| Instant::now() >= st.expires_at)
             .unwrap_or(true);
         if expired {
             stop.store(true, Ordering::SeqCst);
@@ -229,11 +294,26 @@ fn accept_loop(
         }
         match listener.accept() {
             Ok((mut stream, addr)) => {
-                let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                if active_conns.load(Ordering::Acquire) >= MAX_CONCURRENT_CONNS {
+                    write_json_resp(&mut stream, 503, &json!({ "error": "server busy" }));
+                    continue;
+                }
+                active_conns.fetch_add(1, Ordering::AcqRel);
+                let guard = ConnGuard(active_conns.clone());
+                let st_c = state.clone();
+                let tx_c = handoff_tx.clone();
                 let ip = addr.ip().to_string();
-                handle_http_conn(&mut stream, &ip, &state, &handoff_tx);
+                let spawned = std::thread::Builder::new()
+                    .name("diyardesk-lan-conn".into())
+                    .spawn(move || {
+                        let _g = guard;
+                        let _ = stream.set_nonblocking(false);
+                        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                        handle_http_conn(&mut stream, &ip, &st_c, &tx_c);
+                    });
+                if spawned.is_err() {
+                    let _ = spawned;
+                }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(60));
@@ -252,92 +332,180 @@ fn handle_http_conn(
     state: &Arc<Mutex<LanState>>,
     handoff_tx: &mpsc::Sender<LanHandoffPayload>,
 ) {
-    let Some((method, path, headers, body)) = read_bounded_http(stream) else {
-        write_json_resp(stream, 400, &json!({ "error": "bad request" }));
-        return;
+    let deadline = Instant::now() + CONN_TOTAL_DEADLINE;
+    let (method, raw_path, headers, body) = match read_bounded_http(stream, deadline) {
+        Ok(req) => req,
+        Err((code, msg)) => {
+            write_json_resp(stream, code, &json!({ "error": msg }));
+            return;
+        }
     };
 
-    let clean_path = path.split('?').next().unwrap_or(&path);
-
-    if method == "GET" && clean_path == "/pair/challenge" {
-        let mut nonce = [0u8; 16];
-        rand::thread_rng().fill_bytes(&mut nonce);
-        let nonce_hex = hex_lower(&nonce);
-        if let Ok(mut st) = state.lock() {
-            if st.challenges.len() > 64 {
-                st.challenges.retain(|_, t| t.elapsed().as_secs() < 60);
-            }
-            st.challenges.insert(nonce_hex.clone(), Instant::now());
-        }
-        write_json_resp(
-            stream,
-            200,
-            &json!({ "v": 3, "nonce": nonce_hex, "ts": unix_secs() }),
-        );
+    if raw_path.contains('?') {
+        write_json_resp(stream, 400, &json!({ "error": "unexpected query string" }));
         return;
     }
 
-    if method == "POST" && clean_path == "/pair/auth" {
+    if method == "GET" && raw_path == "/pair/challenge" {
+        let mut nonce = [0u8; 16];
+        rand::thread_rng().fill_bytes(&mut nonce);
+        let nonce_hex = hex_lower(&nonce);
+        let res = state.lock().map(|mut st| {
+            let now = Instant::now();
+            if st.is_locked_out(peer_ip, now) {
+                return Err(410u16);
+            }
+            st.challenges
+                .retain(|_, t| t.elapsed() < Duration::from_secs(CHALLENGE_TTL_SECS));
+            while st.challenges.len() >= MAX_PENDING_NONCES {
+                if let Some(oldest) = st
+                    .challenges
+                    .iter()
+                    .min_by_key(|(_, t)| *t)
+                    .map(|(k, _)| k.clone())
+                {
+                    st.challenges.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+            st.challenges.insert(nonce_hex.clone(), now);
+            Ok(())
+        });
+        match res {
+            Ok(Ok(())) => write_json_resp(stream, 200, &json!({ "v": 3, "nonce": nonce_hex })),
+            Ok(Err(410)) => {
+                write_json_resp(stream, 410, &json!({ "error": "pairing session expired" }));
+            }
+            _ => write_json_resp(stream, 500, &json!({ "error": "internal error" })),
+        }
+        return;
+    }
+
+    if method == "POST" && raw_path == "/pair/auth" {
+        if body.is_empty() || body.len() > MAX_AUTH_BODY_BYTES {
+            write_json_resp(stream, 400, &json!({ "error": "invalid payload size" }));
+            return;
+        }
         let Ok(req) = serde_json::from_slice::<Value>(&body) else {
             write_json_resp(stream, 400, &json!({ "error": "invalid json" }));
             return;
         };
-        let nonce = req.get("nonce").and_then(|v| v.as_str()).unwrap_or("");
-        let proof = req.get("proof").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(obj) = req.as_object() else {
+            write_json_resp(stream, 400, &json!({ "error": "invalid json" }));
+            return;
+        };
+        let nonce = obj.get("nonce").and_then(|v| v.as_str()).unwrap_or("");
+        let client_nonce = obj
+            .get("clientNonce")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let proof = obj.get("proof").and_then(|v| v.as_str()).unwrap_or("");
 
         let result = state.lock().map(|mut st| {
-            if st.global_fails >= MAX_GLOBAL_FAILS
-                || *st.ip_fails.get(peer_ip).unwrap_or(&0) >= MAX_FAILS_PER_IP
+            let now = Instant::now();
+            if st.is_locked_out(peer_ip, now) {
+                return Err((410u16, "pairing session expired"));
+            }
+            if !is_hex_len(nonce, 16, 64)
+                || !is_hex_len(client_nonce, 16, 64)
+                || !is_hex_len(proof, 64, 64)
             {
-                return Err((429u16, "rate limited"));
+                st.record_failure(peer_ip);
+                return Err((403u16, "invalid pairing proof"));
             }
             let valid_nonce = st
                 .challenges
                 .remove(nonce)
-                .map(|t| t.elapsed().as_secs() <= 60)
+                .map(|t| t.elapsed() < Duration::from_secs(CHALLENGE_TTL_SECS))
                 .unwrap_or(false);
             if !valid_nonce {
-                *st.ip_fails.entry(peer_ip.to_string()).or_insert(0) += 1;
-                st.global_fails += 1;
-                return Err((401u16, "invalid or expired challenge"));
+                st.record_failure(peer_ip);
+                return Err((403u16, "invalid or expired challenge"));
             }
-            let expected = compute_hmac_hex(&st.secret, &format!("pair:{}:{}", nonce, st.pin));
-            if !const_time_eq(expected.as_bytes(), proof.trim().to_lowercase().as_bytes()) {
-                *st.ip_fails.entry(peer_ip.to_string()).or_insert(0) += 1;
-                st.global_fails += 1;
-                return Err((401u16, "authentication failed"));
+            let expected = compute_auth_proof(&st.secret, nonce, client_nonce);
+            if !const_time_eq(expected.as_bytes(), proof.to_ascii_lowercase().as_bytes()) {
+                st.record_failure(peer_ip);
+                return Err((403u16, "invalid pairing proof"));
             }
-            let mut tok = [0u8; 24];
-            rand::thread_rng().fill_bytes(&mut tok);
-            let token = hex_lower(&tok);
-            st.sessions.insert(token.clone(), Instant::now());
-            Ok(token)
+
+            let session_key = derive_session_key(&st.secret, nonce, client_nonce);
+            st.sessions.retain(|_, s| now < s.expires_at);
+            while st.sessions.len() >= MAX_ACTIVE_SESSIONS {
+                if let Some(oldest_sid) = st
+                    .sessions
+                    .iter()
+                    .min_by_key(|(_, s)| s.expires_at)
+                    .map(|(k, _)| k.clone())
+                {
+                    st.sessions.remove(&oldest_sid);
+                } else {
+                    break;
+                }
+            }
+            let mut sid_bytes = [0u8; 16];
+            rand::thread_rng().fill_bytes(&mut sid_bytes);
+            let session_id = hex_lower(&sid_bytes);
+            let expires_at = st.expires_at;
+            st.sessions.insert(
+                session_id.clone(),
+                LanSession {
+                    key: session_key,
+                    expires_at,
+                    seen_nonces: HashMap::new(),
+                },
+            );
+            let rem = expires_at.saturating_duration_since(now).as_secs();
+            Ok((session_id, rem))
         });
 
         match result {
-            Ok(Ok(token)) => write_json_resp(stream, 200, &json!({ "ok": true, "token": token })),
+            Ok(Ok((session_id, rem))) => write_json_resp(
+                stream,
+                200,
+                &json!({ "ok": true, "v": 3, "sessionId": session_id, "expiresIn": rem }),
+            ),
             Ok(Err((code, msg))) => write_json_resp(stream, code, &json!({ "error": msg })),
-            Err(_) => write_json_resp(stream, 500, &json!({ "error": "lock error" })),
+            Err(_) => write_json_resp(stream, 500, &json!({ "error": "internal error" })),
         }
         return;
     }
 
-    // All remaining endpoints require either a valid Bearer token or valid HMAC signature headers.
-    if !is_authorized(&method, clean_path, &headers, state) {
-        write_json_resp(stream, 401, &json!({ "error": "unauthorized" }));
+    // All remaining endpoints require valid LAN Sync v3 signed headers over method/path/ts/nonce/bodyHash.
+    if let Err(code) = verify_signed(&method, &raw_path, &body, &headers, peer_ip, state) {
+        let msg = if code == 410 {
+            "pairing session expired"
+        } else {
+            "invalid or expired session signature"
+        };
+        write_json_resp(stream, code, &json!({ "error": msg }));
         return;
     }
 
-    if method == "GET" && clean_path == "/pair/info" {
+    if method == "GET" && raw_path == "/pair/info" {
         let payload = state
             .lock()
             .map(|st| {
+                let custom_themes: Vec<Value> = load_custom_themes(&st.themes_dir)
+                    .into_iter()
+                    .filter_map(|t| {
+                        let id = t.get("id")?.as_str()?;
+                        if id.is_empty() {
+                            return None;
+                        }
+                        Some(json!({
+                            "id": id,
+                            "name": t.get("name").and_then(|v| v.as_str()).unwrap_or(id),
+                            "desc": t.get("desc").and_then(|v| v.as_str()).unwrap_or(""),
+                        }))
+                    })
+                    .collect();
                 json!({
-                    "v": 3,
                     "app": "DiyarDesk",
                     "version": crate::APP_VERSION,
                     "activeTheme": st.active_theme,
                     "params": st.active_params,
+                    "customThemes": custom_themes,
                 })
             })
             .unwrap_or_else(|_| json!({}));
@@ -345,12 +513,20 @@ fn handle_http_conn(
         return;
     }
 
-    if method == "POST" && clean_path == "/pair/handoff" {
+    if method == "POST" && raw_path == "/pair/handoff" {
+        if body.is_empty() {
+            write_json_resp(stream, 400, &json!({ "error": "invalid payload size" }));
+            return;
+        }
         let Ok(req) = serde_json::from_slice::<Value>(&body) else {
             write_json_resp(stream, 400, &json!({ "error": "invalid json" }));
             return;
         };
-        let active_theme = req
+        let Some(obj) = req.as_object() else {
+            write_json_resp(stream, 400, &json!({ "error": "invalid json" }));
+            return;
+        };
+        let active_theme = obj
             .get("activeTheme")
             .and_then(|v| v.as_str())
             .unwrap_or("")
@@ -360,11 +536,16 @@ fn handle_http_conn(
             write_json_resp(stream, 400, &json!({ "error": "missing activeTheme" }));
             return;
         }
-        let params = req
-            .get("params")
-            .and_then(|v| v.as_object())
-            .cloned()
-            .unwrap_or_default();
+        let mut params = serde_json::Map::new();
+        if let Some(raw_params) = obj.get("params").and_then(|v| v.as_object()) {
+            for (k, v) in raw_params {
+                if !DEVICE_LOCAL_PARAMS.contains(&k.as_str())
+                    && (v.is_string() || v.is_number() || v.is_boolean())
+                {
+                    params.insert(k.clone(), v.clone());
+                }
+            }
+        }
         let _ = handoff_tx.send(LanHandoffPayload {
             active_theme,
             params,
@@ -373,24 +554,20 @@ fn handle_http_conn(
         return;
     }
 
-    if method == "GET"
-        && clean_path.starts_with("/pair/theme/")
-        && clean_path.ends_with(".deskland")
-    {
-        let tid = clean_path
-            .trim_start_matches("/pair/theme/")
-            .trim_end_matches(".deskland");
-        let dir = state.lock().ok().map(|st| st.themes_dir.join(tid));
-        if let Some(theme_dir) = dir {
-            if theme_dir.is_dir()
-                && !tid.contains("..")
-                && !tid.contains('/')
-                && !tid.contains('\\')
-            {
-                if let Ok(zip_bytes) = zip_dir_to_bytes(&theme_dir) {
-                    write_binary_resp(stream, 200, "application/zip", &zip_bytes);
-                    return;
-                }
+    if method == "GET" && raw_path.starts_with("/pair/theme/") && raw_path.ends_with(".deskland") {
+        let tid = &raw_path["/pair/theme/".len()..raw_path.len() - ".deskland".len()];
+        let themes_dir = state.lock().ok().map(|st| st.themes_dir.clone());
+        if let Some(base_dir) = themes_dir {
+            if let Ok(zip_bytes) = build_theme_deskland_bytes(&base_dir, tid) {
+                let disp = format!("attachment; filename=\"{}.deskland\"", tid);
+                write_binary_resp(
+                    stream,
+                    200,
+                    "application/zip",
+                    &zip_bytes,
+                    Some(("Content-Disposition", &disp)),
+                );
+                return;
             }
         }
         write_json_resp(stream, 404, &json!({ "error": "theme not found" }));
@@ -400,54 +577,144 @@ fn handle_http_conn(
     write_json_resp(stream, 404, &json!({ "error": "not found" }));
 }
 
-fn is_authorized(
+fn verify_signed(
     method: &str,
     path: &str,
+    body: &[u8],
     headers: &HashMap<String, String>,
+    peer_ip: &str,
     state: &Arc<Mutex<LanState>>,
-) -> bool {
-    let Ok(mut st) = state.lock() else {
-        return false;
+) -> Result<(), u16> {
+    let body_hash = sha256_hex(body);
+    let mut st = state.lock().map_err(|_| 403u16)?;
+    let now = Instant::now();
+    if st.is_locked_out(peer_ip, now) {
+        return Err(410);
+    }
+
+    let (Some(session_id), Some(ts_str), Some(req_nonce), Some(sig_hex)) = (
+        headers.get("x-diyar-session"),
+        headers.get("x-diyar-ts"),
+        headers.get("x-diyar-reqnonce"),
+        headers.get("x-diyar-sig"),
+    ) else {
+        st.record_failure(peer_ip);
+        return Err(403);
     };
-    if let Some(auth) = headers.get("authorization") {
-        if let Some(tok) = auth.strip_prefix("Bearer ").map(|s| s.trim()) {
-            if let Some(t) = st.sessions.get(tok) {
-                if t.elapsed().as_secs() < SESSION_TTL_SECS {
-                    return true;
-                }
-            }
+
+    if !is_hex_len(req_nonce, 16, 64) || !is_hex_len(sig_hex, 64, 64) {
+        st.record_failure(peer_ip);
+        return Err(403);
+    }
+    let Ok(ts_val) = ts_str.trim().parse::<i64>() else {
+        st.record_failure(peer_ip);
+        return Err(403);
+    };
+    let now_unix = unix_secs() as i64;
+    if now_unix.abs_diff(ts_val) > MAX_CLOCK_SKEW_SECS as u64 {
+        st.record_failure(peer_ip);
+        return Err(403);
+    }
+
+    let Some(sess) = st.sessions.get_mut(session_id.as_str()) else {
+        st.record_failure(peer_ip);
+        return Err(403);
+    };
+    if now >= sess.expires_at {
+        st.record_failure(peer_ip);
+        return Err(403);
+    }
+
+    sess.seen_nonces.retain(|_, &mut exp| exp > now_unix);
+    let nonce_low = req_nonce.to_ascii_lowercase();
+    if sess.seen_nonces.contains_key(&nonce_low) {
+        st.record_failure(peer_ip);
+        return Err(403);
+    }
+
+    let canonical = format!(
+        "{}\n{}\n{}\n{}\n{}",
+        method,
+        path,
+        ts_str.trim(),
+        req_nonce,
+        body_hash
+    );
+    let expected = hmac_sha256_hex(&sess.key, canonical.as_bytes());
+    if !const_time_eq(expected.as_bytes(), sig_hex.to_ascii_lowercase().as_bytes()) {
+        st.record_failure(peer_ip);
+        return Err(403);
+    }
+
+    // Evict only the single earliest-expiring nonce when saturated (never clear the whole set).
+    while sess.seen_nonces.len() >= MAX_SEEN_REQ_NONCES {
+        if let Some(earliest) = sess
+            .seen_nonces
+            .iter()
+            .min_by_key(|(_, exp)| **exp)
+            .map(|(k, _)| k.clone())
+        {
+            sess.seen_nonces.remove(&earliest);
+        } else {
+            break;
         }
     }
-    // Check signed HMAC headers: X-DiyarDesk-Ts, X-DiyarDesk-Nonce, X-DiyarDesk-Sig
-    if let (Some(ts_s), Some(nonce), Some(sig)) = (
-        headers.get("x-diyardesk-ts"),
-        headers.get("x-diyardesk-nonce"),
-        headers.get("x-diyardesk-sig"),
-    ) {
-        let Ok(ts) = ts_s.trim().parse::<u64>() else {
-            return false;
-        };
-        let now = unix_secs();
-        if now.abs_diff(ts) > 120 || nonce.is_empty() || st.used_nonces.contains(nonce) {
-            return false;
-        }
-        let msg = format!("{}:{}:{}:{}", method, path, ts, nonce);
-        let expected = compute_hmac_hex(&st.secret, &msg);
-        if const_time_eq(expected.as_bytes(), sig.trim().to_lowercase().as_bytes()) {
-            if st.used_nonces.len() > 256 {
-                st.used_nonces.clear();
-            }
-            st.used_nonces.insert(nonce.clone());
-            return true;
-        }
-    }
-    false
+    sess.seen_nonces
+        .insert(nonce_low, ts_val.saturating_add(MAX_CLOCK_SKEW_SECS));
+    Ok(())
 }
 
-pub fn compute_hmac_hex(secret: &str, msg: &str) -> String {
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
-    mac.update(msg.as_bytes());
-    hex_lower(&mac.finalize().into_bytes())
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hex_lower(&hasher.finalize())
+}
+
+pub fn hmac_sha256_bytes(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts any key");
+    mac.update(msg);
+    let out = mac.finalize().into_bytes();
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(&out);
+    arr
+}
+
+pub fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    hex_lower(&hmac_sha256_bytes(key, msg))
+}
+
+pub fn compute_auth_proof(secret: &str, nonce: &str, client_nonce: &str) -> String {
+    let key = format!("diyardesk-lan-v3:{}", secret.trim().to_ascii_lowercase());
+    hmac_sha256_hex(
+        key.as_bytes(),
+        format!("{}:{}", nonce, client_nonce).as_bytes(),
+    )
+}
+
+pub fn derive_session_key(secret: &str, nonce: &str, client_nonce: &str) -> [u8; 32] {
+    let key = format!("diyardesk-lan-v3:{}", secret.trim().to_ascii_lowercase());
+    hmac_sha256_bytes(
+        key.as_bytes(),
+        format!("session:{}:{}", nonce, client_nonce).as_bytes(),
+    )
+}
+
+pub fn sign_request(
+    method: &str,
+    path: &str,
+    ts: i64,
+    req_nonce: &str,
+    body: &[u8],
+    session_key: &[u8; 32],
+) -> String {
+    let body_hash = sha256_hex(body);
+    let canonical = format!("{}\n{}\n{}\n{}\n{}", method, path, ts, req_nonce, body_hash);
+    hmac_sha256_hex(session_key, canonical.as_bytes())
+}
+
+fn is_hex_len(s: &str, min_len: usize, max_len: usize) -> bool {
+    let len = s.len();
+    len >= min_len && len <= max_len && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn const_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -470,60 +737,94 @@ fn unix_secs() -> u64 {
 
 type ParsedHttpRequest = (String, String, HashMap<String, String>, Vec<u8>);
 
-fn read_bounded_http(stream: &mut TcpStream) -> Option<ParsedHttpRequest> {
+fn set_remaining_read_timeout(
+    stream: &TcpStream,
+    deadline: Instant,
+) -> Result<(), (u16, &'static str)> {
+    let rem = deadline
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+        .ok_or((408u16, "request timeout"))?;
+    let _ = stream.set_read_timeout(Some(rem));
+    Ok(())
+}
+
+fn read_bounded_http(
+    stream: &mut TcpStream,
+    deadline: Instant,
+) -> Result<ParsedHttpRequest, (u16, &'static str)> {
     let mut buf = Vec::with_capacity(2048);
     let mut tmp = [0u8; 2048];
-    let header_end;
-    loop {
-        let n = stream.read(&mut tmp).ok()?;
+    let header_end = loop {
+        set_remaining_read_timeout(stream, deadline)?;
+        let n = stream
+            .read(&mut tmp)
+            .map_err(|_| (408u16, "read timeout"))?;
         if n == 0 {
-            return None;
+            return Err((400, "empty request"));
         }
         buf.extend_from_slice(&tmp[..n]);
         if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
-            header_end = pos + 4;
-            break;
+            break pos + 4;
         }
         if buf.len() > MAX_HEADER_BYTES {
-            return None;
+            return Err((400, "headers too large"));
         }
-    }
+    };
 
-    let head_str = std::str::from_utf8(&buf[..header_end - 4]).ok()?;
+    let head_str = std::str::from_utf8(&buf[..header_end - 4])
+        .map_err(|_| (400u16, "invalid header encoding"))?;
     let mut lines = head_str.split("\r\n");
-    let first = lines.next()?;
+    let first = lines.next().ok_or((400u16, "missing request line"))?;
     let mut parts = first.split_whitespace();
-    let method = parts.next()?.to_uppercase();
-    let path = parts.next()?.to_string();
+    let method = parts
+        .next()
+        .ok_or((400u16, "missing method"))?
+        .to_uppercase();
+    let path = parts.next().ok_or((400u16, "missing path"))?.to_string();
 
     let mut headers = HashMap::new();
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
-            headers.insert(k.trim().to_lowercase(), v.trim().to_string());
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
     }
 
-    let content_len: usize = headers
-        .get("content-length")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
-    if content_len > MAX_BODY_BYTES {
-        return None;
+    if headers.contains_key("transfer-encoding") {
+        return Err((400, "chunked encoding unsupported"));
+    }
+
+    let max_body = if path == "/pair/auth" {
+        MAX_AUTH_BODY_BYTES
+    } else {
+        MAX_HANDOFF_BYTES
+    };
+    let content_len: usize = match headers.get("content-length") {
+        None => 0,
+        Some(v) => v
+            .parse::<usize>()
+            .map_err(|_| (400u16, "invalid content-length"))?,
+    };
+    if content_len > max_body {
+        return Err((413, "payload too large"));
     }
 
     let mut body = buf[header_end..].to_vec();
     while body.len() < content_len {
-        let n = stream.read(&mut tmp).ok()?;
+        set_remaining_read_timeout(stream, deadline)?;
+        let n = stream
+            .read(&mut tmp)
+            .map_err(|_| (408u16, "read timeout"))?;
         if n == 0 {
-            break;
+            return Err((400, "incomplete request body"));
         }
         body.extend_from_slice(&tmp[..n]);
-        if body.len() > MAX_BODY_BYTES {
-            return None;
+        if body.len() > max_body {
+            return Err((413, "payload too large"));
         }
     }
     body.truncate(content_len);
-    Some((method, path, headers, body))
+    Ok((method, path, headers, body))
 }
 
 fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -532,59 +833,139 @@ fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
 
 fn write_json_resp(stream: &mut TcpStream, code: u16, body: &Value) {
     let bytes = body.to_string().into_bytes();
-    write_binary_resp(stream, code, "application/json; charset=utf-8", &bytes);
+    write_binary_resp(
+        stream,
+        code,
+        "application/json; charset=utf-8",
+        &bytes,
+        None,
+    );
 }
 
-fn write_binary_resp(stream: &mut TcpStream, code: u16, content_type: &str, body: &[u8]) {
+fn write_binary_resp(
+    stream: &mut TcpStream,
+    code: u16,
+    content_type: &str,
+    body: &[u8],
+    extra_header: Option<(&str, &str)>,
+) {
     let status = match code {
         200 => "OK",
         400 => "Bad Request",
-        401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
-        429 => "Too Many Requests",
+        408 => "Request Timeout",
+        410 => "Gone",
+        413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Error",
     };
-    let head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
         code,
         status,
         content_type,
         body.len()
     );
+    if let Some((k, v)) = extra_header {
+        head.push_str(&format!("{}: {}\r\n", k, v));
+    }
+    head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(body);
 }
 
-fn zip_dir_to_bytes(dir: &std::path::Path) -> Result<Vec<u8>, String> {
+/// Validates a custom theme ID and packs its directory into an in-memory `.deskland` ZIP,
+/// enforcing canonical containment, symlink skipping, file count, and total size limits.
+pub(crate) fn build_theme_deskland_bytes(
+    themes_dir: &Path,
+    theme_id: &str,
+) -> Result<Vec<u8>, String> {
+    if !theme_id.starts_with("custom-")
+        || theme_id.contains("..")
+        || theme_id.contains('/')
+        || theme_id.contains('\\')
+        || theme_id.chars().any(|c| c.is_control() || c == '"')
+    {
+        return Err("invalid custom theme id".into());
+    }
+    let mut comps = Path::new(theme_id).components();
+    match (comps.next(), comps.next()) {
+        (Some(Component::Normal(_)), None) => {}
+        _ => return Err("invalid custom theme id".into()),
+    }
+
+    let base_canon = themes_dir.canonicalize().map_err(|e| e.to_string())?;
+    let theme_dir = base_canon.join(theme_id);
+    let theme_canon = theme_dir.canonicalize().map_err(|e| e.to_string())?;
+    if !theme_canon.starts_with(&base_canon) || !theme_canon.is_dir() {
+        return Err("theme not found".into());
+    }
+
     let mut cursor = std::io::Cursor::new(Vec::new());
+    let mut total_bytes: u64 = 0;
+    let mut file_count: usize = 0;
     {
         let mut zip = zip::ZipWriter::new(&mut cursor);
         let opts = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         fn add_rec(
-            base: &std::path::Path,
-            cur: &std::path::Path,
+            base: &Path,
+            cur: &Path,
             zip: &mut zip::ZipWriter<&mut std::io::Cursor<Vec<u8>>>,
             opts: zip::write::SimpleFileOptions,
+            total_bytes: &mut u64,
+            file_count: &mut usize,
         ) -> Result<(), String> {
-            for entry in std::fs::read_dir(cur).map_err(|e| e.to_string())?.flatten() {
+            let mut entries: Vec<_> = fs::read_dir(cur)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .collect();
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries {
                 let p = entry.path();
-                if p.is_dir() {
-                    add_rec(base, &p, zip, opts)?;
-                } else if p.is_file() {
-                    let rel = p
+                let meta = fs::symlink_metadata(&p).map_err(|e| e.to_string())?;
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                let resolved = p.canonicalize().map_err(|e| e.to_string())?;
+                if !resolved.starts_with(base) {
+                    continue;
+                }
+                if resolved.is_dir() {
+                    add_rec(base, &resolved, zip, opts, total_bytes, file_count)?;
+                } else if resolved.is_file() {
+                    *file_count += 1;
+                    if *file_count > MAX_ARCHIVE_FILES {
+                        return Err("theme exceeds file limit".into());
+                    }
+                    let size = resolved.metadata().map_err(|e| e.to_string())?.len();
+                    *total_bytes = total_bytes
+                        .checked_add(size)
+                        .ok_or_else(|| "theme size overflow".to_string())?;
+                    if *total_bytes > MAX_ARCHIVE_BYTES {
+                        return Err("theme exceeds maximum transfer size".into());
+                    }
+                    let rel = resolved
                         .strip_prefix(base)
                         .map_err(|e| e.to_string())?
                         .to_string_lossy()
                         .replace('\\', "/");
-                    let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+                    let bytes = fs::read(&resolved).map_err(|e| e.to_string())?;
                     zip.start_file(rel, opts).map_err(|e| e.to_string())?;
                     zip.write_all(&bytes).map_err(|e| e.to_string())?;
                 }
             }
             Ok(())
         }
-        add_rec(dir, dir, &mut zip, opts)?;
+        add_rec(
+            &theme_canon,
+            &theme_canon,
+            &mut zip,
+            opts,
+            &mut total_bytes,
+            &mut file_count,
+        )?;
         zip.finish().map_err(|e| e.to_string())?;
     }
     Ok(cursor.into_inner())
@@ -594,8 +975,23 @@ fn zip_dir_to_bytes(dir: &std::path::Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
+    fn http_call(port: u16, req: &str) -> (u16, String) {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        let status: u16 = resp
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0);
+        let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, body)
+    }
+
     #[test]
-    fn lan_sync_v3_challenge_auth_and_handoff() {
+    fn lan_sync_v3_matches_linux_android_contract_and_filters_handoff() {
         let (srv, rx) = LanSyncServer::start_loopback(
             "papercut".into(),
             json!({ "speed": 1.0 }),
@@ -604,56 +1000,107 @@ mod tests {
         .expect("start lan sync");
         let snap = srv.snapshot();
         assert!(snap.active);
+        assert_eq!(snap.secret.len(), 32);
+        assert_eq!(snap.pin, snap.secret);
+        assert!(snap.pair_uri.starts_with("diyardesk://pair?host="));
+        assert!(snap.pair_uri.contains(&format!("&secret={}", snap.secret)));
+        assert!(!snap.pair_uri.contains("&pin="));
         let port = srv.port();
 
-        let http_call = |req: &str| -> (u16, String) {
-            let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            s.write_all(req.as_bytes()).unwrap();
-            let mut resp = String::new();
-            s.read_to_string(&mut resp).unwrap();
-            let status: u16 = resp
-                .lines()
-                .next()
-                .and_then(|l| l.split_whitespace().nth(1))
-                .and_then(|c| c.parse().ok())
-                .unwrap_or(0);
-            let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-            (status, body)
-        };
+        // 1. Unauthenticated /pair/info is rejected (403).
+        let (code, _) = http_call(port, "GET /pair/info HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert_eq!(code, 403);
 
-        // 1. Unauthenticated /pair/info is rejected (401).
-        let (code, _) = http_call("GET /pair/info HTTP/1.1\r\nHost: localhost\r\n\r\n");
-        assert_eq!(code, 401);
+        // 2. Query string is rejected (400).
+        let (code, _) = http_call(
+            port,
+            "GET /pair/challenge?foo=bar HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
+        assert_eq!(code, 400);
 
-        // 2. Get challenge nonce.
-        let (code, body) = http_call("GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        // 3. Challenge + v3 auth proof + derived session key.
+        let (code, body) = http_call(
+            port,
+            "GET /pair/challenge HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
         assert_eq!(code, 200);
         let chal: Value = serde_json::from_str(&body).unwrap();
         let nonce = chal["nonce"].as_str().unwrap();
-
-        // 3. Authenticate with HMAC(secret, "pair:<nonce>:<pin>").
-        let proof = compute_hmac_hex(&snap.secret, &format!("pair:{}:{}", nonce, snap.pin));
-        let auth_body = json!({ "nonce": nonce, "proof": proof }).to_string();
+        let client_nonce = "0123456789abcdef0123456789abcdef";
+        let proof = compute_auth_proof(&snap.secret, nonce, client_nonce);
+        let auth_body =
+            json!({ "nonce": nonce, "clientNonce": client_nonce, "proof": proof }).to_string();
         let auth_req = format!(
             "POST /pair/auth HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{}",
             auth_body.len(),
             auth_body
         );
-        let (code, body) = http_call(&auth_req);
+        let (code, body) = http_call(port, &auth_req);
         assert_eq!(code, 200);
         let auth_v: Value = serde_json::from_str(&body).unwrap();
-        let token = auth_v["token"].as_str().unwrap();
+        assert_eq!(auth_v["v"], 3);
+        let session_id = auth_v["sessionId"].as_str().unwrap();
+        let session_key = derive_session_key(&snap.secret, nonce, client_nonce);
 
-        // 4. Handoff with Bearer token delivers payload to daemon.
-        let ho_body =
-            json!({ "activeTheme": "aurora", "params": { "intensity": 0.9 } }).to_string();
-        let ho_req = format!(
-            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n\r\n{}",
-            token,
-            ho_body.len(),
-            ho_body
+        // 4. Signed GET /pair/info works with v3 headers.
+        let ts = unix_secs() as i64;
+        let info_nonce = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let info_sig = sign_request("GET", "/pair/info", ts, info_nonce, b"", &session_key);
+        let info_req = format!(
+            "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\n\r\n",
+            session_id, ts, info_nonce, info_sig
         );
-        let (code, _) = http_call(&ho_req);
+        let (code, body) = http_call(port, &info_req);
+        assert_eq!(code, 200);
+        let info_v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(info_v["activeTheme"], "papercut");
+        assert!(info_v["customThemes"].is_array());
+
+        // 5. Bearer token alone is rejected (no legacy bypass).
+        let bearer_req = format!(
+            "GET /pair/info HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\n\r\n",
+            session_id
+        );
+        let (code, _) = http_call(port, &bearer_req);
+        assert_eq!(code, 403);
+
+        // 6. Body tampering invalidates HMAC signature (403).
+        let orig_body =
+            json!({ "activeTheme": "aurora", "params": { "intensity": 0.9, "audioFile": "C:/x.mp3" } })
+                .to_string();
+        let ho_nonce = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let ho_sig = sign_request(
+            "POST",
+            "/pair/handoff",
+            ts,
+            ho_nonce,
+            orig_body.as_bytes(),
+            &session_key,
+        );
+        let tampered_body =
+            json!({ "activeTheme": "istanbul", "params": { "intensity": 0.1 } }).to_string();
+        let tampered_req = format!(
+            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nContent-Length: {}\r\n\r\n{}",
+            session_id, ts, ho_nonce, ho_sig, tampered_body.len(), tampered_body
+        );
+        let (code, _) = http_call(port, &tampered_req);
+        assert_eq!(code, 403);
+
+        // 7. Valid signed handoff delivers payload and strips device-local audioFile.
+        let ok_nonce = "cccccccccccccccccccccccccccccccc";
+        let ok_sig = sign_request(
+            "POST",
+            "/pair/handoff",
+            ts,
+            ok_nonce,
+            orig_body.as_bytes(),
+            &session_key,
+        );
+        let ok_req = format!(
+            "POST /pair/handoff HTTP/1.1\r\nHost: localhost\r\nX-Diyar-Session: {}\r\nX-Diyar-Ts: {}\r\nX-Diyar-ReqNonce: {}\r\nX-Diyar-Sig: {}\r\nContent-Length: {}\r\n\r\n{}",
+            session_id, ts, ok_nonce, ok_sig, orig_body.len(), orig_body
+        );
+        let (code, _) = http_call(port, &ok_req);
         assert_eq!(code, 200);
 
         let payload = rx
@@ -664,7 +1111,24 @@ mod tests {
             payload.params.get("intensity").and_then(|v| v.as_f64()),
             Some(0.9)
         );
+        assert!(!payload.params.contains_key("audioFile"));
 
         srv.stop();
+    }
+
+    #[test]
+    fn build_theme_deskland_rejects_non_custom_and_traversal() {
+        let base = std::env::temp_dir().join(format!("dd_lan_zip_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("custom-ok")).unwrap();
+        fs::write(base.join("custom-ok").join("main.frag"), "void main(){}").unwrap();
+
+        assert!(build_theme_deskland_bytes(&base, "papercut").is_err());
+        assert!(build_theme_deskland_bytes(&base, "custom-../etc").is_err());
+        assert!(build_theme_deskland_bytes(&base, "../custom-ok").is_err());
+        let bytes = build_theme_deskland_bytes(&base, "custom-ok").expect("zip custom-ok");
+        assert!(!bytes.is_empty());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

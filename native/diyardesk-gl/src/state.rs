@@ -581,9 +581,13 @@ impl AppState {
         let mut st = Self {
             theme_id: "material-impulse-gl".into(),
             raw_params: HashMap::new(),
-            width_px: w.max(64),
-            height_px: h.max(64),
-            dpi_scale: dpi.max(0.5),
+            width_px: crate::validate_dimensions(w, h)
+                .map(|(uw, _)| (uw as i32).max(crate::MIN_DIM_PX))
+                .unwrap_or_else(|_| w.clamp(crate::MIN_DIM_PX, 8000)),
+            height_px: crate::validate_dimensions(w, h)
+                .map(|(_, uh)| (uh as i32).max(crate::MIN_DIM_PX))
+                .unwrap_or_else(|_| h.clamp(crate::MIN_DIM_PX, 8000)),
+            dpi_scale: crate::sanitize_dpi_scale(dpi),
             paused: false,
             low_mode: false,
             params: ThemeParams::default(),

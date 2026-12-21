@@ -6,8 +6,8 @@ DiyarDesk is maintained as a community fork of Deskland Preview (GPL-3.0). Secur
 
 | Version | Supported |
 | --- | --- |
-| `0.6.x` | Yes |
-| `< 0.6.0` | No |
+| `0.7.x` | Yes |
+| `< 0.7.0` | No |
 
 ## Reporting a Vulnerability
 
@@ -29,15 +29,17 @@ We aim to acknowledge reports within **72 hours** and coordinate a fix and relea
 
 DiyarDesk is designed to run **100% locally** with zero accounts, zero telemetry, and zero background network calls:
 
-- **Zero Browser / WebView Attack Surface:** DiyarDesk renders 100% natively via Rust + OpenGL 3.3 Core / ES 3.0 (`native/diyardesk-gl`) and native platform UIs with no embedded browser, HTML parser, JavaScript runtime, or loopback asset HTTP server.
-- **Capability-Gated Host Bridge (`ThemeCapabilities`):** Custom/imported themes are denied privileged host commands (`mediaCmd`, `mediaSubscribe`, `textFocus`, `moveIcons`, and layout persistence) by default (`host/WallpaperForm.cs`).
-- **Hardened Local IPC & LAN Sync v3:** Windows Named Pipe IPC (`DiyarDesk_IPC`) enforces a fail-closed current-user SID `PipeSecurity` ACL, 5-second per-client timeout, and `64 KB` request cap (`host/IpcControl.cs`). Optional LAN Sync binds to the active LAN interface and uses a 128-bit pairing secret with single-use challenge nonces, `HMAC-SHA256` request signing, and replay protection (`host/LanSync.cs`, `linux/deskland_linux/lan_sync.py`, `android/.../LanSyncClient.kt`).
-- **Custom Theme Archive Hardening:** Importing `.zip` / `.deskland` packages enforces Zip Slip path-traversal checks, symlink rejection, an allowlist of safe shader/media/font/asset file extensions (HTML and executables rejected; native Rust `cdylib` plugins require explicit user trust approval on desktop), and strict uncompressed size (`150 MB`) and file count (`2,000` files) limits across Windows, Linux, macOS, and Android.
+- **Zero Browser / WebView Attack Surface:** DiyarDesk renders 100% natively via Rust + OpenGL 3.3 Core / ES 3.0 (`native/diyardesk-gl`) and native platform UIs (`native/diyardesk-win`, Linux GTK3, macOS AppKit, Android Views) with no embedded browser, HTML parser, JavaScript runtime, or loopback asset HTTP server.
+- **Bounded Native FFI Surface (`native/diyardesk-gl/src/lib.rs`):** All FFI `create`, `resize`, `read_rgba`, `render_png`, and headless framebuffer paths enforce `validate_dimensions` (`<= 16,384 px` per side, `<= 64,000,000` total pixels), checked RGBA buffer math (`<= i32::MAX` bytes), and finite clamped DPI scale (`0.5..=8.0`).
+- **Host Event Controls (`native/diyardesk-win/src/daemon.rs`):** `moveIcons` is restricted to the primary/span wallpaper (`wi == 0`) and only active for `solar-system`. Note: fine-grained `ThemeCapabilities` gating from the legacy C# host has not yet been re-introduced across all remaining daemon outbox events.
+- **Hardened Local IPC (`native/diyardesk-win/src/ipc.rs`):** Windows Named Pipe IPC (`DiyarDesk_IPC`) enforces a fail-closed current-user SID protected DACL (`D:P(A;;GA;;;SID)`), `PIPE_REJECT_REMOTE_CLIENTS`, overlapped I/O with a real **5-second total per-client deadline** (plus immediate `CancelIoEx` on shutdown), `4` concurrent pipe slots, `64 KB` request cap, and `256 KB` response cap.
+- **LAN Sync v3 (`native/diyardesk-win/src/lan_sync.rs`, `linux/deskland_linux/lan_sync.py`, `android/.../LanSyncClient.kt`):** Opt-in, active LAN IPv4 bind, 10-minute pairing TTL, 128-bit pairing secret, `diyardesk-lan-v3:` challenge-response `HMAC-SHA256` session derivation, per-request `X-Diyar-*` signing over method/path/timestamp/nonce/SHA-256(body), TTL-evicted replay cache (never cleared wholesale), per-IP (`5`) and global (`50`) `410` lockout, concurrent connection cap with total deadline, and canonicalized/bounded `.deskland` re-zipping. Traffic uses cleartext HTTP on the local LAN (see [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for residual risks).
+- **Custom Theme Archive Hardening (`native/diyardesk-win/src/themes.rs`, `linux/deskland_linux/importer.py`, `macos/.../ThemeStore.swift`, `android/.../CustomThemeImporter.kt`):** Importing `.zip` / `.deskland` packages enforces Zip Slip path-traversal checks (`Component::ParentDir`), symlink rejection, an allowlist of safe shader/media/font/asset extensions (HTML and shell/Windows executables rejected; native Rust `cdylib` plugins require explicit user trust approval on desktop), and uncompressed size (`150 MB`) and file count (`2,000` files) limits.
 - **Privacy-Safe Snapshots:** Engine snapshots render directly from the OpenGL framebuffer so real desktop windows and filenames are never captured.
 
 For full trust boundaries, attack surfaces, and residual risks, see [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Scope Notes
 
-- User-imported Rust `cdylib` plugins execute native machine code and are gated behind an explicit security prompt; only import third-party plugins from sources you trust.
+- User-imported Rust `cdylib` plugins execute unsandboxed native machine code and are gated behind an explicit security prompt; only import third-party plugins from sources you trust.
 - Windows release binaries are currently built in public CI without a paid Authenticode certificate; always verify release SHA-256 checksums published alongside each GitHub Release.

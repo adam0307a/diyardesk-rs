@@ -9,7 +9,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Win%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Tablet-6e56cf.svg)](#quick-install--download)
 [![Privacy: Zero Telemetry](https://img.shields.io/badge/Telemetry-Zero%20%C2%B7%20100%25%20Offline-1f6feb.svg)](#features)
 
-**English** · [Türkçe](#türkçe) · [Download (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Engine](#native-rust--opengl-33-engine-zero-webview) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [40 Themes](#included-themes-40-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
+**English** · [Türkçe](#türkçe) · [Download (v0.7.0)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Engine](#native-rust--opengl-33-engine-zero-webview) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [40 Themes](#included-themes-40-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
 
 <img width="2688" height="1518" alt="Gemini_Generated_Image" src="https://github.com/user-attachments/assets/4992ccb4-69ae-4f1b-867c-1c2ec46f611a" />
 
@@ -20,7 +20,7 @@ DiyarDesk turns the space around your desktop icons into a living interactive la
 
 ## Quick Install & Download
 
-Download prebuilt installers from **[GitHub Releases (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
+Download prebuilt installers from **[GitHub Releases (v0.7.0)](https://github.com/adam0307a/DiyarDesk/releases/latest)**:
 
 - **Windows (x64):** `DiyarDesk-*-win-x64-Setup.exe` *(NSIS installer; `winget` package `DiyarDesk.DiyarDesk` submitted at [`microsoft/winget-pkgs#488642`](https://github.com/microsoft/winget-pkgs/pull/488642))*, or the standalone `DiyarDesk.exe`: themes, translations and thumbnails are built in, so the single file runs from anywhere (unpacked to `%LOCALAPPDATA%\DesklandPreview\resources` on first start when no `resources/` folder sits beside it)
 - **Linux:** `.deb` (Debian/Ubuntu), `.pkg.tar.zst` (Arch), or portable `.tar.gz`
@@ -260,7 +260,7 @@ If you enjoy DiyarDesk, starring the repository helps more people discover it �
 
 ## Türkçe
 
-[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest)
+[English](#diyardesk) · **Türkçe** · [Sürümleri İndir (v0.7.0)](https://github.com/adam0307a/DiyarDesk/releases/latest)
 
 **Masaüstü simgelerinizi manzaranın bir parçasına dönüştüren uyarlanabilir duvar kağıdı — WebView, Electron ve HTML olmadan %100 yerel Rust + OpenGL 3.3 Core / ES 3.0 motoruyla.**
 

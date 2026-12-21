@@ -15,13 +15,10 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
   Native Rust + OpenGL 3.3 / ES 3.0         CustomGlslRenderer / Native Video /
   (AppState owned by render thread)         Trust-Gated Rust cdylib Plugin
             │                                            │
-            └───────────────► Capability Gate ◄────────┘
-                              (ThemeCapabilities)
-                                     │
-                                     ▼
-                       OS Host (Windows / Linux / macOS / Android)
-                       ├── Named Pipe IPC (Current-User SID ACL, 64 KB cap)
-                       └── LAN Sync v3 (Active LAN bind, 128-bit secret + HMAC-SHA256)
+            └───────────────► Native OS Host ◄───────────┘
+                   (Windows pure Rust / Linux / macOS / Android)
+                   ├── Named Pipe IPC (Current-User SID ACL, 5s overlapped deadline, 64 KB cap)
+                   └── Opt-in LAN Sync (128-bit secret + HMAC-SHA256)
 ```
 
 ---
@@ -30,50 +27,54 @@ DiyarDesk operates **100% locally** with zero cloud accounts, zero telemetry, ze
 
 | Trust Level | Principals & Assets | Allowed Capabilities |
 | --- | --- | --- |
-| **Trusted** | DiyarDesk host binary, `diyardesk_gl` native library, current OS user, compiled built-in Rust GL themes | Full wallpaper rendering, settings persistence, media/icon/window bridges (scoped per theme, e.g., `moveIcons` limited to `solar-system` on primary/span screens) |
-| **Semi-Trusted** | User-imported GLSL shaders, images, videos, and LAN-paired Android companion devices on RFC1918 Wi-Fi | Sandboxed shader/media rendering with `ThemeCapabilities.ForCustom()`; LAN Sync v3 authenticated theme/settings handoff after 128-bit secret challenge-response |
-| **Untrusted** | Unverified theme archives from the web, other local OS user accounts / lower-privilege processes, unauthenticated or hostile LAN peers | Blocked at archive validation, capability gate, Named Pipe SID ACL, and LAN Sync v3 HMAC verification |
+| **Trusted** | DiyarDesk host binary (`native/diyardesk-win` on Windows), `diyardesk_gl` native library, current OS user, compiled built-in Rust GL themes | Full wallpaper rendering, settings persistence, media/icon/window bridges (`moveIcons` scoped to `solar-system` on primary/span wallpaper) |
+| **Semi-Trusted** | User-imported GLSL shaders, images, videos, and LAN-paired Android companion devices on RFC1918 Wi-Fi | Shader/media rendering confined to the theme directory; opt-in authenticated theme/settings handoff after 128-bit secret challenge-response |
+| **Untrusted** | Unverified theme archives from the web, other local OS user accounts / lower-privilege processes, unauthenticated or hostile LAN peers | Blocked at archive validation, Named Pipe SID ACL, FFI dimension bounds, and LAN Sync authentication |
 
 ---
 
 ## 3. Attack Surfaces & Mitigations
 
 ### Surface A — Custom GLSL Shaders, Media & Rust `cdylib` Plugins
-- **Risk:** A malicious imported shader attempts to read files outside its theme directory, or an imported archive attempts to invoke privileged host bridges (`mediaCmd`, `moveIcons`, `textFocus`, `uiRects`) or execute unapproved native binaries.
+- **Risk:** A malicious imported shader attempts to read files outside its theme directory, or an imported archive attempts to execute unapproved native binaries or abuse host outbox events.
 - **Controls:**
   1. **Directory Containment (`custom_glsl::resolve_inside_dir`):** All shader files and textures (`u_tex0..u_tex3`) are canonicalized and verified to reside strictly inside the imported theme's directory.
-  2. **Capability-Gated Host Bridge (`ThemeCapabilities` in `host/WallpaperForm.cs`):** Custom themes receive `ThemeCapabilities.ForCustom()`, blocking `uiRect`/`uiRects`, `setAudioPlay`, `saveVirtualIcons`, `saveVirtualBarCollapsed`, `textFocus`, `mediaSubscribe`, `mediaCmd`, and `moveIcons` with `[THEME]` audit logging.
+  2. **Windows Host Event Scoping (`native/diyardesk-win/src/daemon.rs`):** `moveIcons` is restricted to the first wallpaper (`wi == 0`) and only moves icons when `settings.theme` is `solar-system`. Other outbox events (`mediaCmd`, `audioPlay`, `virtualIcons`, `virtualBarCollapsed`, `uiTextFocus`) are not yet wrapped in a dedicated per-theme `ThemeCapabilities` struct in the pure Rust Windows host.
   3. **Explicit Trust Gate for Native Rust Plugins:** Desktop `.deskland`/`.zip` packages containing `Cargo.toml` or `.dll`/`.so`/`.dylib` plugins require an explicit user security confirmation before compiling or loading.
 
 ### Surface B — Custom Theme Archive Importer (`.zip` / `.deskland`)
 - **Risk:** Path traversal (Zip Slip), symlink escape, decompression bombs, or executable/script payloads inside imported archives.
-- **Controls (`host/Themes.cs`, `linux/deskland_linux/importer.py`, `macos/.../ThemeStore.swift`, `android/.../CustomThemeImporter.kt`):**
-  - Rejects `..` segments, absolute paths, drive prefixes, and symbolic links/reparse points.
-  - Enforces a strict extension allowlist (GLSL shaders, images, videos, audio, fonts, 3D assets, JSON manifests — HTML/JS and executables like `.exe`, `.bat`, `.ps1`, `.sh` are rejected).
-  - Caps archive size at **150 MB** (`MaxArchiveBytes`) and **2,000 files** (`MaxArchiveFiles`) with byte-counted extraction.
+- **Controls (`native/diyardesk-win/src/themes.rs`, `linux/deskland_linux/importer.py`, `macos/.../ThemeStore.swift`, `android/.../CustomThemeImporter.kt`):**
+  - Rejects `..` segments (`Component::ParentDir`), absolute paths, drive prefixes, and symbolic links (`entry.is_symlink()` / Unix symlink mode bits).
+  - Enforces an extension allowlist (GLSL shaders, images, videos, audio, fonts, JSON manifests, plus Rust plugin files gated by explicit trust prompt on desktop; HTML/JS and script/executable formats such as `.exe`, `.bat`, `.ps1`, `.sh` are rejected).
+  - Caps archive size at **150 MB** (`MAX_ARCHIVE_BYTES`) and **2,000 files** (`MAX_ARCHIVE_FILES`) with byte-counted extraction.
 
 ### Surface C — Local Named Pipe IPC (`DiyarDesk_IPC`)
-- **Risk:** Another local user account or sandboxed process sends oversized payloads or unauthorized `--ctl` commands to `DiyarDesk.exe`.
-- **Controls (`host/IpcControl.cs`):**
-  - Explicit **fail-closed** `PipeSecurity` ACL granting `PipeAccessRights.FullControl` solely to the current Windows user SID (`WindowsIdentity.GetCurrent().User`); if the SID/ACL cannot be constructed, the IPC server refuses to start.
-  - Bounded overlapped read with a **5-second per-client timeout** and **4 concurrent client slots** prevents slow-client local DoS, while capping incoming requests at **64 KB** (`MaxRequestBytes`) and both server and client responses at **256 KB** (`MaxResponseBytes`).
+- **Risk:** Another local user account sends unauthorized commands, or a same-user slow client stalls all pipe slots with an incomplete request.
+- **Controls (`native/diyardesk-win/src/ipc.rs`):**
+  - Explicit **fail-closed** protected DACL (`D:P(A;;GA;;;SID)`) granting access solely to the current Windows user SID; if the SID/DACL cannot be constructed, the IPC server refuses to start.
+  - `PIPE_REJECT_REMOTE_CLIENTS` blocks remote SMB clients.
+  - **Overlapped I/O (`FILE_FLAG_OVERLAPPED`)** with a **5-second total per-client deadline** across request read, daemon reply wait, and response write (`CancelIoEx` + `GetOverlappedResult(..., true)` on timeout or shutdown).
+  - `4` concurrent pipe slots (`MAX_INSTANCES`), **64 KB** request cap (`MAX_REQ_BYTES`), and **256 KB** response cap (`MAX_RESP_BYTES`).
 
 ### Surface D — Cloud-Free LAN Sync (Protocol v3)
-- **Risk:** Unauthorized LAN peers brute-forcing pairing secrets offline/online, sniffing credentials in URLs/headers, replaying captured requests, or exploiting malformed HTTP framing.
-- **Controls (`host/LanSync.cs`, `linux/deskland_linux/lan_sync.py`, `android/.../LanSyncClient.kt`):**
-  - **Opt-in & Short-Lived:** Disabled by default; `10 min` (`600s`) TTL; per-IP `410 Gone` lockout after **5** failed authentication or signature attempts (with a **50**-attempt global ceiling).
-  - **Scoped Interface Bind:** Binds to the detected active LAN IP (`DetectLanIp()`) with loopback fallback rather than `0.0.0.0` / `IPAddress.Any`.
-  - **High-Entropy Challenge-Response + HMAC-SHA256 (v3):** Uses a **128-bit random pairing secret** (32 hex chars) and never transmits the secret on the wire. Clients request a single-use 32-hex server nonce (`GET /pair/challenge`, 60s TTL), submit `HMAC-SHA256("diyardesk-lan-v3:" + secret, nonce + ":" + clientNonce)` to `POST /pair/auth`, and both peers locally derive a 32-byte `sessionKey`.
-  - **Per-Request Signature & Replay Protection:** `/pair/info`, `/pair/theme/<id>.deskland`, and `/pair/handoff` require `X-Diyar-Session`, `X-Diyar-Ts` (±120s clock skew window), unique `X-Diyar-ReqNonce`, and `X-Diyar-Sig`.
+- **Risk:** Unauthorized LAN peers brute-forcing pairing secrets, replaying captured requests, tampering with payloads, escaping theme paths, or stalling the server.
+- **Controls (`native/diyardesk-win/src/lan_sync.rs`, `linux/deskland_linux/lan_sync.py`, `android/.../LanSyncClient.kt`):**
+  - **Opt-in & Scoped Bind:** Disabled by default; `10 min` (`600s`) TTL; binds to the detected active LAN IPv4 address (with `127.0.0.1` fallback) instead of `0.0.0.0`; `410 Gone` lockout after **5** failed attempts per IP (**50** global ceiling, `64` tracked IPs).
+  - **Challenge-Response + Body-Bound `HMAC-SHA256` (v3):** Uses a **128-bit random pairing secret** (32 hex chars), single-use `GET /pair/challenge` nonces (60s TTL), `POST /pair/auth` with `clientNonce` and `diyardesk-lan-v3:` HMAC proof, and locally derived 32-byte session keys.
+  - **Signed Requests & TTL Replay Cache:** `/pair/info`, `/pair/theme/<id>.deskland`, and `/pair/handoff` reject query strings and require `X-Diyar-Session`, `X-Diyar-Ts` (±120s), `X-Diyar-ReqNonce`, and `X-Diyar-Sig` covering `method\npath\nts\nreqNonce\nsha256(body)`. Replay nonces expire by TTL and evict only the earliest-expiring entry at cap (`512`) instead of clearing the full set.
+  - **Bounded Concurrency & Export Containment:** Windows enforces `MAX_CONCURRENT_CONNS = 16`, a **10-second total connection deadline** (updated per `read()`), rejects `Transfer-Encoding: chunked`, strips `audioFile` / non-scalar handoff params, and `build_theme_deskland_bytes` enforces `custom-` prefix, canonical containment, symlink skipping, `150 MB`, and `2,000`-file caps.
   - **Android Client Guardrails (`LanSyncClient.kt`):** Restricts connections strictly to RFC1918 private IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`, `127.0.0.1`).
 
-### Surface E — Native Render Thread & Diagnostics
-- **Render-Thread State Ownership (`native/diyardesk-gl/src/lib.rs`):** `AppState` is owned exclusively by the render thread behind a bounded `SyncSender<EngineCommand>` (`512` capacity) and bounded outbox (`128` capacity), preventing cross-thread state mutex stalls.
+### Surface E — Native FFI & Render Thread (`native/diyardesk-gl/src/lib.rs`)
+- **Dimension & Allocation Bounds:** `validate_dimensions`, `checked_rgba_len`, and `sanitize_dpi_scale` enforce `1..=16,384` px per axis, `<= 64,000,000` total pixels (`<= 256 MB` RGBA8, safely below `i32::MAX`), checked overflow-free byte arithmetic, and finite clamped DPI (`0.5..=8.0`) across `ddgl_create`, `ddgl_resize`, `ddgl_embedded_*`, `ddgl_headless_*`, and `AppState::new`.
+- **Render-Thread State Ownership:** `AppState` is owned by the render thread behind coalescing queues (`ENGINE_CMD_QUEUE_CAP = 512`, `ENGINE_OUTBOX_CAP = 128`).
 
 ---
 
 ## 4. Residual Risks & Non-Goals
 
 1. **User-Approved Rust `cdylib` Plugins:** Native plugins run unsandboxed machine code once explicitly approved by the user. Only import third-party Rust plugin packages from trusted authors.
-2. **LAN Transport Confidentiality:** LAN Sync v3 provides 128-bit pairing secret protection, request integrity, and replay protection over private Wi-Fi, but uses cleartext HTTP (not TLS) on the local RFC1918 LAN. Do not enable LAN pairing on untrusted public Wi-Fi networks.
+2. **LAN Transport Confidentiality:** LAN Sync uses cleartext HTTP (not TLS) on the local LAN. Do not enable LAN pairing on untrusted public Wi-Fi networks.
 3. **Unsigned Windows Binaries:** Public CI Windows installers/binaries do not currently carry a paid Authenticode certificate; always verify the published `.sha256` checksums.
+4. **Windows `ThemeCapabilities` Re-port:** Full per-theme capability gating across non-`moveIcons` outbox events (`mediaCmd`, `audioPlay`, `virtualIcons`, `virtualBarCollapsed`) is not yet implemented in `native/diyardesk-win/src/daemon.rs`.
