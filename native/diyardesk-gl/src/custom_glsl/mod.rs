@@ -20,6 +20,32 @@ use std::path::{Component, Path, PathBuf};
 
 pub const MAX_CUSTOM_ICONS: usize = 64;
 pub const MAX_CUSTOM_TEXTURES: usize = 4;
+pub const MAX_SHADER_SOURCE_BYTES: u64 = 1024 * 1024;
+const MAX_CUSTOM_TEX_DIM: u32 = 8192;
+const MAX_CUSTOM_TEX_PIXELS: u64 = 32_000_000;
+
+pub fn read_shader_bounded(path: &Path) -> Result<String, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("Failed to stat shader: {e}"))?;
+    if meta.len() > MAX_SHADER_SOURCE_BYTES {
+        return Err(format!(
+            "Shader exceeds maximum size of {} bytes",
+            MAX_SHADER_SOURCE_BYTES
+        ));
+    }
+    std::fs::read_to_string(path).map_err(|e| format!("Failed to read shader: {e}"))
+}
+
+fn custom_texture_dims_allowed(path: &Path) -> bool {
+    let Ok((w, h)) = image::image_dimensions(path) else {
+        return false;
+    };
+    if w == 0 || h == 0 || w > MAX_CUSTOM_TEX_DIM || h > MAX_CUSTOM_TEX_DIM {
+        return false;
+    }
+    (w as u64)
+        .checked_mul(h as u64)
+        .is_some_and(|px| px <= MAX_CUSTOM_TEX_PIXELS)
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct CustomGlSpec {
@@ -214,19 +240,17 @@ impl CustomGlslRenderer {
                 return;
             }
         };
-        let raw_frag = match std::fs::read_to_string(&frag_path) {
+        let raw_frag = match read_shader_bounded(&frag_path) {
             Ok(s) => s,
             Err(e) => {
-                self.last_error = Some(format!("Failed to read fragment shader: {e}"));
+                self.last_error = Some(e);
                 return;
             }
         };
         let frag_src = prepare_fragment_source(&raw_frag);
 
         let vert_src = if let Some(ref ve) = spec.vert_entry {
-            match resolve_inside_dir(&spec.theme_dir, ve).and_then(|p| {
-                std::fs::read_to_string(p).map_err(|e| format!("Failed to read vertex shader: {e}"))
-            }) {
+            match resolve_inside_dir(&spec.theme_dir, ve).and_then(|p| read_shader_bounded(&p)) {
                 Ok(s) => s,
                 Err(e) => {
                     self.last_error = Some(e);
@@ -250,10 +274,18 @@ impl CustomGlslRenderer {
         // Upload up to 4 optional textures
         for (slot, rel_tex) in spec.textures.iter().take(MAX_CUSTOM_TEXTURES).enumerate() {
             if let Ok(tp) = resolve_inside_dir(&spec.theme_dir, rel_tex) {
+                if !custom_texture_dims_allowed(&tp) {
+                    continue;
+                }
                 if let Ok(img) = image::open(&tp) {
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
-                    if w > 0 && h > 0 {
+                    if w > 0
+                        && h > 0
+                        && w <= MAX_CUSTOM_TEX_DIM
+                        && h <= MAX_CUSTOM_TEX_DIM
+                        && (w as u64) * (h as u64) <= MAX_CUSTOM_TEX_PIXELS
+                    {
                         self.tex_sizes[slot] = [w as f32, h as f32];
                         (gl.BindTexture)(GL_TEXTURE_2D, self.textures[slot]);
                         (gl.PixelStorei)(GL_UNPACK_ALIGNMENT, 1);
@@ -268,6 +300,7 @@ impl CustomGlslRenderer {
                             GL_UNSIGNED_BYTE,
                             rgba.as_raw().as_ptr() as *const c_void,
                         );
+                        (gl.PixelStorei)(GL_UNPACK_ALIGNMENT, 4);
                         (gl.TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
                         (gl.TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                         (gl.TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -447,5 +480,39 @@ impl CustomGlslRenderer {
             self.vao = 0;
         }
         self.uniform_cache.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shader_reader_and_path_resolution_enforce_bounds() {
+        let dir = std::env::temp_dir().join(format!("dd_glsl_sec_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let ok_shader = dir.join("ok.frag");
+        std::fs::write(&ok_shader, "void main(){ fragColor = vec4(1.0); }").unwrap();
+        assert!(read_shader_bounded(&ok_shader).is_ok());
+        assert!(resolve_inside_dir(&dir, "ok.frag").is_ok());
+
+        let big_shader = dir.join("huge.frag");
+        std::fs::write(&big_shader, vec![b' '; (MAX_SHADER_SOURCE_BYTES + 1) as usize]).unwrap();
+        assert!(read_shader_bounded(&big_shader).is_err());
+
+        for bad in ["", "../secret.frag", "../../etc/passwd", "C:\\Windows\\win.ini"] {
+            assert!(
+                resolve_inside_dir(&dir, bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
+        assert!(parse_hex_color("#fff").is_some());
+        assert!(parse_hex_color("#12345678").is_some());
+        assert!(parse_hex_color("#12345").is_none());
+        assert!(parse_hex_color("not-a-color").is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

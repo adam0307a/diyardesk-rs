@@ -305,6 +305,8 @@ jobs:
     name: Publish GitHub Release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     needs:
       - build-windows
       - build-android
@@ -360,6 +362,11 @@ jobs:
               matches = list(root.glob(pattern))
               assert len(matches) == 1, f"Expected 1 file for {pattern}, found {matches}"
           PY
+
+      - name: Attest build provenance for release assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: release-assets/*
 
       - name: Create or update GitHub Release
         env:

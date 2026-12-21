@@ -555,9 +555,16 @@ pub fn remove_custom_theme(themes_dir: &Path, theme_id: &str) -> Result<bool, St
         return Ok(false);
     }
     save_custom_themes(themes_dir, &list)?;
-    let folder = themes_dir.join(theme_id);
-    if is_under_dir(&folder, themes_dir) && folder.exists() {
-        let _ = fs::remove_dir_all(&folder);
+    if !theme_id.is_empty()
+        && theme_id != "."
+        && theme_id != ".."
+        && !theme_id.contains('/')
+        && !theme_id.contains('\\')
+    {
+        let folder = themes_dir.join(theme_id);
+        if is_under_dir(&folder, themes_dir) && folder.exists() {
+            let _ = fs::remove_dir_all(&folder);
+        }
     }
     Ok(true)
 }
@@ -1051,7 +1058,7 @@ fn is_under_dir(path: &Path, base: &Path) -> bool {
     };
     let np = norm(path);
     let nb = norm(base);
-    np.starts_with(&nb)
+    np != nb && np.starts_with(&nb)
 }
 
 fn ext_lower(p: &Path) -> String {
@@ -1179,6 +1186,28 @@ mod tests {
         // 3. Remove imported theme cleans folder & registry.
         assert!(remove_custom_theme(&themes_dir, &id).unwrap());
         assert!(!themes_dir.join(&id).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_custom_theme_cannot_delete_base_dir_or_escape() {
+        let dir = std::env::temp_dir().join(format!("dd-rm-sec-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let themes_dir = dir.join("themes");
+        let keep = themes_dir.join("custom-keep");
+        fs::create_dir_all(&keep).unwrap();
+        assert!(!is_under_dir(&themes_dir, &themes_dir));
+        assert!(!is_under_dir(&themes_dir.join("."), &themes_dir));
+        assert!(!is_under_dir(&themes_dir.join(".."), &themes_dir));
+        assert!(is_under_dir(&keep, &themes_dir));
+
+        save_custom_themes(
+            &themes_dir,
+            &[json!({ "id": ".", "name": "evil", "engine": "opengl-glsl" })],
+        )
+        .unwrap();
+        assert!(remove_custom_theme(&themes_dir, ".").unwrap());
+        assert!(keep.exists(), "themes_dir must never be wiped by id='.'");
         let _ = fs::remove_dir_all(&dir);
     }
 }

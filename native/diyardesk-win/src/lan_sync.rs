@@ -782,12 +782,30 @@ fn read_bounded_http(
         .ok_or((400u16, "missing method"))?
         .to_uppercase();
     let path = parts.next().ok_or((400u16, "missing path"))?.to_string();
+    if path.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err((400, "invalid path"));
+    }
 
     let mut headers = HashMap::new();
     for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        if line.is_empty() {
+            continue;
         }
+        let Some((k, v)) = line.split_once(':') else {
+            return Err((400, "malformed header"));
+        };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if key.is_empty()
+            || key.bytes().any(|b| b <= 0x20 || b == 0x7f)
+            || val.bytes().any(|b| b < 0x20 || b == 0x7f)
+        {
+            return Err((400, "malformed header"));
+        }
+        if key == "content-length" && headers.contains_key("content-length") {
+            return Err((400, "duplicate content-length"));
+        }
+        headers.insert(key, val.to_string());
     }
 
     if headers.contains_key("transfer-encoding") {
@@ -1130,5 +1148,50 @@ mod tests {
         assert!(!bytes.is_empty());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn http_parser_rejects_smuggling_and_malformed_requests() {
+        let cases: &[(&[u8], u16)] = &[
+            (b"", 400),
+            (
+                b"POST /pair/auth HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 5\r\n\r\n{}",
+                400,
+            ),
+            (
+                b"POST /pair/auth HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+                400,
+            ),
+            (b"POST /pair/auth HTTP/1.1\r\nBadHeaderNoColon\r\n\r\n", 400),
+            (
+                b"POST /pair/auth HTTP/1.1\r\nContent-Length: -1\r\n\r\n",
+                400,
+            ),
+            (
+                b"POST /pair/auth HTTP/1.1\r\nContent-Length: 9999999999999999999999\r\n\r\n",
+                400,
+            ),
+            (
+                b"POST /pair/auth HTTP/1.1\r\nContent-Length: 99999\r\n\r\n{}",
+                413,
+            ),
+            (b"GET /pair/info HTTP/1.1\r\nX-Bad: \xff\xfe\r\n\r\n", 400),
+        ];
+
+        for (raw, expected) in cases {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let payload = raw.to_vec();
+            let client = std::thread::spawn(move || {
+                let mut s = TcpStream::connect(addr).unwrap();
+                let _ = s.write_all(&payload);
+                let _ = s.shutdown(std::net::Shutdown::Write);
+            });
+            let (mut srv_stream, _) = listener.accept().unwrap();
+            let err = read_bounded_http(&mut srv_stream, Instant::now() + Duration::from_secs(2))
+                .expect_err("malformed HTTP must be rejected");
+            assert_eq!(err.0, *expected, "unexpected code for {raw:?}: {err:?}");
+            client.join().unwrap();
+        }
     }
 }

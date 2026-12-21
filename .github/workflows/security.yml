@@ -38,3 +38,13 @@ jobs:
           arguments: --locked --config deny.toml
           command: check
           command-arguments: advisories licenses sources
+
+  version-sync:
+    name: Verify Version Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check version sync across manifests and docs
+        run: python3 tools/check-version-sync.py
