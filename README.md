@@ -11,7 +11,8 @@
 
 **English** · [Türkçe](#türkçe) · [Download (v0.6.1)](https://github.com/adam0307a/DiyarDesk/releases/latest) · [Why DiyarDesk?](#why-diyardesk-comparison) · [Rust OpenGL Engine](#native-rust--opengl-33-engine-zero-webview) · [Benchmarks](docs/BENCHMARKS.md) · [Compatibility](docs/COMPATIBILITY.md) · [Threat Model](docs/THREAT_MODEL.md) · [40 Themes](#included-themes-40-built-in) · [Linux](#linux-setup) · [Windows](#windows-build) · [macOS](#macos-build) · [Android Tablets](#android-tablets-sw600dp)
 
-![DiyarDesk — Adaptive Wallpaper Showcase](docs/images/showcase-hero.webp)
+<img width="2688" height="1518" alt="Gemini_Generated_Image" src="https://github.com/user-attachments/assets/4992ccb4-69ae-4f1b-867c-1c2ec46f611a" />
+
 
 DiyarDesk turns the space around your desktop icons into a living interactive landscape on **Windows**, **Linux** (KDE Plasma 6, GNOME, COSMIC, X11, wlroots Wayland), **macOS**, and **Android Tablets (`sw600dp+`)**. Move, add, or remove an icon and paper-cut arches, snowdrifts, dunes, clouds, aurora glow, AI mascots, or ocean waves reshape smoothly around it — locally in real time, without cloud accounts, paywalls, or telemetry.
 
