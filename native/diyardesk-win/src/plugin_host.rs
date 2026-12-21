@@ -3,12 +3,16 @@
 //! Architecture:
 //! - Main `DiyarDesk.exe` never calls `LoadLibraryW` on plugin binaries (enforced by
 //!   `IN_PROCESS_PLUGINS_ALLOWED = false` by default on Windows in `diyardesk-gl`).
-//! - When an `opengl-rust` theme is selected, the parent spawns `DiyarDesk.exe --plugin-host <pipe> <shm>`,
+//! - When an `opengl-rust` theme is selected, the parent spawns `DiyarDesk.exe --plugin-host <pipe> <shm>`
+//!   under a **restricted Low-integrity token** (`CreateRestrictedToken` with `DISABLE_MAX_PRIVILEGE`,
+//!   admin/power-user SIDs disabled, and `S-1-16-4096` mandatory integrity level) created `CREATE_SUSPENDED`,
 //!   assigns it to a restricted Windows Job Object (`KILL_ON_JOB_CLOSE`, single process, 512 MiB cap,
-//!   25% CPU hard cap, UI restrictions, die-on-unhandled-exception) *before* sending the `init` command.
+//!   25% CPU hard cap, UI restrictions, die-on-unhandled-exception) *before* resuming the main thread,
+//!   and only then sends the `init` command.
 //! - The child creates a hidden Win32 window + offscreen WGL 3.3 Core FBO (`StandalonePluginSession`),
 //!   renders frames at 30 fps (15 fps in Eco/Low mode, 0 fps when paused), and publishes RGBA8 pixels
-//!   into a double-buffered `CreateFileMappingW` shared-memory region protected by the current-user SID DACL.
+//!   into a double-buffered `CreateFileMappingW` shared-memory region protected by a current-user-only
+//!   DACL with a Low Mandatory Integrity label (`NW;LW`).
 //! - If the plugin crashes or exceeds Job Object limits, the parent stays alive and shows the fallback shader.
 
 use crate::ipc::OwnedSecurityDescriptor;
@@ -18,22 +22,25 @@ use rand::RngCore;
 use serde_json::{json, Value};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::io::AsRawHandle;
-use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
-    HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+    CloseHandle, GetLastError, LocalFree, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GENERIC_READ,
+    GENERIC_WRITE, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Graphics::Gdi::HBRUSH;
-use windows::Win32::Security::SECURITY_ATTRIBUTES;
+use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
+use windows::Win32::Security::{
+    CreateRestrictedToken, EqualSid, GetTokenInformation, SetTokenInformation, TokenGroups,
+    TokenIntegrityLevel, DISABLE_MAX_PRIVILEGE, PSID, SECURITY_ATTRIBUTES, SID_AND_ATTRIBUTES,
+    TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS,
+    TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES,
     FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
@@ -59,7 +66,11 @@ use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PeekNamedPipe, WaitNamedPipeW, PIPE_READMODE_BYTE,
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
-use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, CREATE_NO_WINDOW};
+use windows::Win32::System::Threading::{
+    CreateEventW, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken, ResumeThread,
+    TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, PROCESS_INFORMATION,
+    STARTUPINFOW,
+};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, PeekMessageW, RegisterClassW,
@@ -166,6 +177,217 @@ impl Drop for OwnedHandle {
     }
 }
 
+const SE_GROUP_INTEGRITY_FLAG: u32 = 0x0000_0020;
+const LOW_INTEGRITY_SID: &str = "S-1-16-4096";
+const DISABLE_GROUP_SIDS: &[&str] = &[
+    "S-1-5-32-544", // BUILTIN\Administrators
+    "S-1-5-32-547", // BUILTIN\Power Users
+];
+
+struct OwnedLocalSid(PSID);
+
+impl OwnedLocalSid {
+    fn from_str(sddl_sid: &str) -> Result<Self, String> {
+        let wide = to_wide(sddl_sid);
+        let mut sid = PSID::default();
+        unsafe {
+            ConvertStringSidToSidW(PCWSTR(wide.as_ptr()), &mut sid)
+                .map_err(|e| format!("ConvertStringSidToSidW({sddl_sid}) failed: {e}"))?;
+        }
+        if sid.0.is_null() {
+            return Err(format!("ConvertStringSidToSidW({sddl_sid}) returned null"));
+        }
+        Ok(Self(sid))
+    }
+
+    fn raw(&self) -> PSID {
+        self.0
+    }
+}
+
+impl Drop for OwnedLocalSid {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = LocalFree(HLOCAL(self.0 .0));
+            }
+            self.0 = PSID::default();
+        }
+    }
+}
+
+/// Builds a restricted primary token derived from the current process token:
+/// - `DISABLE_MAX_PRIVILEGE` strips all privileges except `SeChangeNotifyPrivilege`
+/// - Disables `BUILTIN\Administrators` and `BUILTIN\Power Users` if present
+/// - Lowers `TokenIntegrityLevel` to Low Mandatory Level (`S-1-16-4096`)
+fn create_restricted_low_token() -> Result<OwnedHandle, String> {
+    unsafe {
+        let mut raw_proc_tok = HANDLE::default();
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY,
+            &mut raw_proc_tok,
+        )
+        .map_err(|e| format!("OpenProcessToken(plugin host) failed: {e}"))?;
+        let proc_tok = OwnedHandle(raw_proc_tok);
+
+        // Identify privileged groups actually present in the caller token to mark deny-only.
+        let mut needed = 0u32;
+        let _ = GetTokenInformation(proc_tok.0, TokenGroups, None, 0, &mut needed);
+        let mut groups_buf = vec![0u8; needed as usize];
+        let mut disable_sids_owned: Vec<OwnedLocalSid> = Vec::new();
+        for s in DISABLE_GROUP_SIDS {
+            if let Ok(sid) = OwnedLocalSid::from_str(s) {
+                disable_sids_owned.push(sid);
+            }
+        }
+        let mut sids_to_disable: Vec<SID_AND_ATTRIBUTES> = Vec::new();
+        if needed > 0
+            && GetTokenInformation(
+                proc_tok.0,
+                TokenGroups,
+                Some(groups_buf.as_mut_ptr() as *mut _),
+                needed,
+                &mut needed,
+            )
+            .is_ok()
+        {
+            let tg = &*(groups_buf.as_ptr() as *const TOKEN_GROUPS);
+            let slice = std::slice::from_raw_parts(tg.Groups.as_ptr(), tg.GroupCount as usize);
+            for target in &disable_sids_owned {
+                if slice.iter().any(|g| EqualSid(g.Sid, target.raw()).is_ok()) {
+                    sids_to_disable.push(SID_AND_ATTRIBUTES {
+                        Sid: target.raw(),
+                        Attributes: 0,
+                    });
+                }
+            }
+        }
+
+        let mut raw_restricted = HANDLE::default();
+        let disable_arg = if sids_to_disable.is_empty() {
+            None
+        } else {
+            Some(sids_to_disable.as_slice())
+        };
+        CreateRestrictedToken(
+            proc_tok.0,
+            DISABLE_MAX_PRIVILEGE,
+            disable_arg,
+            None,
+            None,
+            &mut raw_restricted,
+        )
+        .map_err(|e| format!("CreateRestrictedToken failed: {e}"))?;
+        let restricted = OwnedHandle(raw_restricted);
+
+        let low_sid = OwnedLocalSid::from_str(LOW_INTEGRITY_SID)?;
+        let tml = TOKEN_MANDATORY_LABEL {
+            Label: SID_AND_ATTRIBUTES {
+                Sid: low_sid.raw(),
+                Attributes: SE_GROUP_INTEGRITY_FLAG,
+            },
+        };
+        SetTokenInformation(
+            restricted.0,
+            TokenIntegrityLevel,
+            &tml as *const _ as *const _,
+            std::mem::size_of::<TOKEN_MANDATORY_LABEL>() as u32,
+        )
+        .map_err(|e| format!("SetTokenInformation(Low integrity) failed: {e}"))?;
+
+        Ok(restricted)
+    }
+}
+
+fn quote_win_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+        } else if ch == '"' {
+            out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+            out.push('"');
+            backslashes = 0;
+        } else {
+            out.extend(std::iter::repeat_n('\\', backslashes));
+            backslashes = 0;
+            out.push(ch);
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
+}
+
+fn spawn_restricted_plugin_host(
+    exe: &Path,
+    pipe_name: &str,
+    shm_name: &str,
+    job: &PluginJob,
+) -> Result<OwnedHandle, String> {
+    let token = create_restricted_low_token()?;
+    let exe_str = exe.to_string_lossy();
+    let app_w = to_wide(&exe_str);
+    let cmdline = format!(
+        "{} --plugin-host {} {}",
+        quote_win_arg(&exe_str),
+        quote_win_arg(pipe_name),
+        quote_win_arg(shm_name)
+    );
+    let mut cmd_w = to_wide(&cmdline);
+    let si = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut pi = PROCESS_INFORMATION::default();
+    let flags = CREATE_NO_WINDOW | CREATE_SUSPENDED;
+    // Pin CWD to System32 so DLL resolution never probes the plugin directory.
+    let cwd_w = to_wide(r"C:\Windows\System32");
+    unsafe {
+        CreateProcessAsUserW(
+            token.0,
+            PCWSTR(app_w.as_ptr()),
+            PWSTR(cmd_w.as_mut_ptr()),
+            None,
+            None,
+            false,
+            flags,
+            None,
+            PCWSTR(cwd_w.as_ptr()),
+            &si,
+            &mut pi,
+        )
+        .map_err(|e| format!("CreateProcessAsUserW(restricted --plugin-host) failed: {e}"))?;
+    }
+    let proc_handle = OwnedHandle(pi.hProcess);
+    let thread_handle = OwnedHandle(pi.hThread);
+
+    // Attach Job Object BEFORE resuming the main thread so zero CRT/DLL code runs outside limits.
+    if let Err(e) = job.assign_process(proc_handle.0) {
+        unsafe {
+            let _ = TerminateProcess(proc_handle.0, 1);
+            let _ = WaitForSingleObject(proc_handle.0, 2000);
+        }
+        return Err(e);
+    }
+
+    let resume_rc = unsafe { ResumeThread(thread_handle.0) };
+    if resume_rc == u32::MAX {
+        unsafe {
+            let _ = TerminateProcess(proc_handle.0, 1);
+            let _ = WaitForSingleObject(proc_handle.0, 2000);
+        }
+        return Err("ResumeThread(plugin host) failed".into());
+    }
+    Ok(proc_handle)
+}
+
 struct SharedFrameMapping {
     _handle: OwnedHandle,
     view: MEMORY_MAPPED_VIEW_ADDRESS,
@@ -182,7 +404,7 @@ impl SharedFrameMapping {
             .checked_mul(2)
             .and_then(|b| b.checked_add(SHM_HEADER_BYTES))
             .ok_or_else(|| "shared memory size overflow".to_string())?;
-        let sd = OwnedSecurityDescriptor::current_user_only()?;
+        let sd = OwnedSecurityDescriptor::current_user_low_integrity()?;
         let sa = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: sd.sd().0,
@@ -412,10 +634,9 @@ impl PluginJob {
         }
     }
 
-    fn assign(&self, child: &Child) -> Result<(), String> {
+    fn assign_process(&self, process: HANDLE) -> Result<(), String> {
         unsafe {
-            let raw = child.as_raw_handle();
-            AssignProcessToJobObject(self.handle.0, HANDLE(raw as *mut _))
+            AssignProcessToJobObject(self.handle.0, process)
                 .map_err(|e| format!("AssignProcessToJobObject: {e}"))
         }
     }
@@ -509,7 +730,7 @@ fn write_pipe_line_overlapped(pipe: HANDLE, line: &[u8], timeout: Duration) -> R
 
 pub struct IsolatedPluginHandle {
     job: Option<PluginJob>,
-    child: Option<Child>,
+    child: Option<OwnedHandle>,
     cmd_tx: Option<mpsc::SyncSender<String>>,
     stop: Arc<AtomicBool>,
     frame_slot: Arc<PluginFrameSlot>,
@@ -517,6 +738,13 @@ pub struct IsolatedPluginHandle {
     writer_thread: Option<JoinHandle<()>>,
     theme_dir: String,
     entry: String,
+}
+
+fn terminate_and_wait(proc_handle: &OwnedHandle) {
+    unsafe {
+        let _ = TerminateProcess(proc_handle.0, 1);
+        let _ = WaitForSingleObject(proc_handle.0, 2000);
+    }
 }
 
 impl IsolatedPluginHandle {
@@ -551,7 +779,7 @@ impl IsolatedPluginHandle {
         let pipe_name = format!(r"\\.\pipe\DiyarDeskPlugin_{pid}_{tok}");
         let shm_name = format!(r"Local\DiyarDeskPlugin_{pid}_{tok}");
 
-        let sd = OwnedSecurityDescriptor::current_user_only()?;
+        let sd = OwnedSecurityDescriptor::current_user_low_integrity()?;
         let sa = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: sd.sd().0,
@@ -577,24 +805,11 @@ impl IsolatedPluginHandle {
         let shm = Arc::new(SharedFrameMapping::create_named(&shm_name, cap_per_buf)?);
         let job = PluginJob::new()?;
 
-        let mut child = Command::new(exe)
-            .arg("--plugin-host")
-            .arg(&pipe_name)
-            .arg(&shm_name)
-            .creation_flags(CREATE_NO_WINDOW.0)
-            .spawn()
-            .map_err(|e| format!("failed to spawn --plugin-host: {e}"))?;
-
-        // Attach Job Object BEFORE sending `init` so zero plugin DLL code ever executes outside limits.
-        if let Err(e) = job.assign(&child) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(e);
-        }
+        // Spawn suspended under a restricted Low-integrity token and attach Job Object before resume.
+        let child = spawn_restricted_plugin_host(exe, &pipe_name, &shm_name, &job)?;
 
         if let Err(e) = connect_pipe_overlapped(pipe.0, HANDSHAKE_TIMEOUT) {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate_and_wait(&child);
             return Err(e);
         }
 
@@ -610,8 +825,7 @@ impl IsolatedPluginHandle {
         let mut init_line = init_msg.into_bytes();
         init_line.push(b'\n');
         if let Err(e) = write_pipe_line_overlapped(pipe.0, &init_line, HANDSHAKE_TIMEOUT) {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate_and_wait(&child);
             return Err(e);
         }
 
@@ -662,7 +876,7 @@ impl IsolatedPluginHandle {
         });
 
         log_write(&format!(
-            "[PLUGIN] Started isolated host for '{}' ({}x{}, job limits active)",
+            "[PLUGIN] Started restricted Low-integrity host for '{}' ({}x{}, job limits active)",
             entry, pw, ph
         ));
 
@@ -705,8 +919,8 @@ impl IsolatedPluginHandle {
     }
 
     pub fn is_alive(&mut self) -> bool {
-        match self.child.as_mut() {
-            Some(c) => matches!(c.try_wait(), Ok(None)),
+        match self.child.as_ref() {
+            Some(c) => unsafe { WaitForSingleObject(c.0, 0) == WAIT_TIMEOUT },
             None => false,
         }
     }
@@ -723,19 +937,10 @@ impl IsolatedPluginHandle {
         if let Some(h) = self.reader_thread.take() {
             let _ = h.join();
         }
-        if let Some(mut c) = self.child.take() {
-            let deadline = Instant::now() + Duration::from_millis(250);
-            let mut exited = false;
-            while Instant::now() < deadline {
-                if let Ok(Some(_)) = c.try_wait() {
-                    exited = true;
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
+        if let Some(c) = self.child.take() {
+            let exited = unsafe { WaitForSingleObject(c.0, 250) == WAIT_OBJECT_0 };
             if !exited {
-                let _ = c.kill();
-                let _ = c.wait();
+                terminate_and_wait(&c);
             }
         }
         // Dropping `job` ensures any leftover handle terminates immediately via KILL_ON_JOB_CLOSE.
@@ -1087,5 +1292,39 @@ mod tests {
     #[test]
     fn plugin_job_object_configures_limits_cleanly() {
         let _job = PluginJob::new().expect("PluginJob limits accepted by Windows");
+    }
+
+    #[test]
+    fn restricted_low_integrity_token_and_sd_succeed() {
+        let _sd = OwnedSecurityDescriptor::current_user_low_integrity()
+            .expect("current_user_low_integrity SDDL accepted");
+        let tok = create_restricted_low_token().expect("create_restricted_low_token succeeds");
+        unsafe {
+            let mut needed = 0u32;
+            let _ = GetTokenInformation(tok.0, TokenIntegrityLevel, None, 0, &mut needed);
+            assert!(needed > 0);
+            let mut buf = vec![0u8; needed as usize];
+            GetTokenInformation(
+                tok.0,
+                TokenIntegrityLevel,
+                Some(buf.as_mut_ptr() as *mut _),
+                needed,
+                &mut needed,
+            )
+            .expect("GetTokenInformation(TokenIntegrityLevel)");
+            let tml = &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL);
+            let low = OwnedLocalSid::from_str(LOW_INTEGRITY_SID).expect("low sid");
+            assert!(EqualSid(tml.Label.Sid, low.raw()).is_ok());
+        }
+    }
+
+    #[test]
+    fn quote_win_arg_handles_spaces_and_quotes() {
+        assert_eq!(quote_win_arg("plain"), "plain");
+        assert_eq!(
+            quote_win_arg(r"C:\My Dir\app.exe"),
+            r#""C:\My Dir\app.exe""#
+        );
+        assert_eq!(quote_win_arg(r#"a"b\"#), r#""a\"b\\""#);
     }
 }

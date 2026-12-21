@@ -165,7 +165,20 @@ impl OwnedSecurityDescriptor {
         let sid = current_user_sid_string()?;
         // Protected DACL granting Generic All ONLY to the current user SID (fail-closed).
         let sddl = format!("D:P(A;;GA;;;{})", sid);
-        let wsddl = to_wide(&sddl);
+        Self::from_sddl(&sddl)
+    }
+
+    /// Protected current-user-only DACL paired with a Low Mandatory Integrity label (`S-1-16-4096`)
+    /// so our own restricted Low-integrity `--plugin-host` child can open the IPC pipe and SHM
+    /// mapping while other users remain blocked and the child cannot write up to Medium objects.
+    pub(crate) fn current_user_low_integrity() -> Result<Self, String> {
+        let sid = current_user_sid_string()?;
+        let sddl = format!("D:P(A;;GA;;;{})S:(ML;;NW;;;LW)", sid);
+        Self::from_sddl(&sddl)
+    }
+
+    fn from_sddl(sddl: &str) -> Result<Self, String> {
+        let wsddl = to_wide(sddl);
         let mut sd = PSECURITY_DESCRIPTOR::default();
         unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
